@@ -18,7 +18,8 @@ export interface MetaClient {
   sendText(fbPageId: string, pageToken: string, psid: string, text: string, tag?: 'HUMAN_AGENT'): Promise<SendResult>;
   sendUtilityTemplate(fbPageId: string, pageToken: string, psid: string, t: { name: string; language: string; values: string[] }): Promise<SendResult>;
   createTemplate(fbPageId: string, pageToken: string, t: { name: string; language: string; body: string; examples: string[]; header?: string | null; buttons?: any[]; libraryTemplateName?: string }): Promise<{ id: string; status: 'PENDING' | 'APPROVED' | 'REJECTED' }>;
-  searchLibrary(query: string, language?: string): Promise<LibraryTemplate[]>;
+  /** pageToken: a Page token from the workspace, which Meta's docs list as the prerequisite. Falls back to the app token. */
+  searchLibrary(query: string, language?: string, pageToken?: string): Promise<LibraryTemplate[]>;
   listPageTemplates(fbPageId: string, pageToken: string): Promise<{ id: string; name: string; language: string; status: string; body: string }[]>;
 }
 
@@ -31,7 +32,11 @@ class GraphMetaClient implements MetaClient {
     for (const [k, v] of Object.entries(init.params ?? {})) url.searchParams.set(k, v);
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     // Token goes in the Authorization header so it never appears in URLs or access logs.
-    if (init.token) headers.authorization = `Bearer ${init.token}`;
+    if (init.token) {
+      headers.authorization = `Bearer ${init.token}`;
+      // Sent on every user/Page-token call so the app works with "Require App Secret" turned on.
+      if (config.meta.appSecret && !init.token.includes('|')) url.searchParams.set('appsecret_proof', this.appSecretProof(init.token));
+    }
     const r = await fetch(url, { method: init.method ?? 'GET', headers, body: init.body ? JSON.stringify(init.body) : undefined });
     const json: any = await r.json().catch(() => ({}));
     if (!r.ok || json.error) {
@@ -50,7 +55,9 @@ class GraphMetaClient implements MetaClient {
     u.searchParams.set('client_id', config.meta.appId);
     u.searchParams.set('redirect_uri', redirectUri);
     u.searchParams.set('state', state);
-    u.searchParams.set('scope', config.meta.scopes.join(','));
+    // Facebook Login for Business: a configuration (FB_LOGIN_CONFIG_ID) replaces the scope list.
+    if (config.meta.loginConfigId) u.searchParams.set('config_id', config.meta.loginConfigId);
+    else u.searchParams.set('scope', config.meta.scopes.join(','));
     u.searchParams.set('response_type', 'code');
     return u.toString();
   }
@@ -59,7 +66,7 @@ class GraphMetaClient implements MetaClient {
     const short = await this.call('/oauth/access_token', { params: { client_id: config.meta.appId, client_secret: config.meta.appSecret, redirect_uri: redirectUri, code } });
     const long = await this.call('/oauth/access_token', { params: { grant_type: 'fb_exchange_token', client_id: config.meta.appId, client_secret: config.meta.appSecret, fb_exchange_token: short.access_token } });
     // Page tokens fetched with a long-lived user token are themselves long-lived.
-    const accounts = await this.call('/me/accounts', { token: long.access_token, params: { fields: 'id,name,category,access_token,link,picture{url}', limit: '100', appsecret_proof: this.appSecretProof(long.access_token) } });
+    const accounts = await this.call('/me/accounts', { token: long.access_token, params: { fields: 'id,name,category,access_token,link,picture{url}', limit: '100' } });
     return (accounts.data ?? []).map((p: any) => ({ id: p.id, name: p.name, category: p.category, access_token: p.access_token, link: p.link, picture_url: p.picture?.data?.url }));
   }
 
@@ -95,7 +102,8 @@ class GraphMetaClient implements MetaClient {
     const body: any = { name: t.name, language: t.language, category: 'UTILITY' };
     if (t.libraryTemplateName) {
       body.library_template_name = t.libraryTemplateName;
-      if (t.examples.length) body.library_template_body_inputs = { example: t.examples };
+      // Meta's docs: an array of { type: 'body', text } holding the library body text.
+      if (t.body) body.library_template_body_inputs = [{ type: 'body', text: t.body }];
     } else {
       body.components = [
         ...(t.header ? [{ type: 'HEADER', format: 'TEXT', text: t.header }] : []),
@@ -107,8 +115,10 @@ class GraphMetaClient implements MetaClient {
     return { id: r.id, status: r.status };
   }
 
-  async searchLibrary(query: string, language?: string) {
-    const r = await this.call('/message_template_library', { token: `${config.meta.appId}|${config.meta.appSecret}`, params: { name_or_content: query, ...(language ? { language } : {}) } });
+  async searchLibrary(query: string, language?: string, pageToken?: string) {
+    const token = pageToken ?? `${config.meta.appId}|${config.meta.appSecret}`;
+    const r = await this.call('/message_template_library', { token, params: { name_or_content: query, ...(language ? { language } : {}) } });
+    // Documented fields: name, language, category, topic, usecase, industry, body, body_params, body_param_types, buttons, id.
     return (r.data ?? []).map((t: any) => ({ name: t.name, language: t.language, category: 'UTILITY', topic: t.topic ?? t.usecase ?? 'General', body: t.body ?? '', example: t.body_params ?? [], buttons: t.buttons }));
   }
 

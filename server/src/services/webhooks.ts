@@ -34,10 +34,12 @@ export async function ingestWebhook(body: any): Promise<{ processed: number; dup
     for (const ch of entry.changes ?? []) {
       if (ch.field !== 'message_template_status_update') continue;
       const v = ch.value ?? {};
-      const key = sha256(`tmpl:${v.message_template_id}:${v.event}:${entry.time ?? ''}`);
+      // Meta's Messenger docs don't show this payload; this follows the WhatsApp shape and tolerates `status`.
+      const event = String(v.event ?? v.status ?? '');
+      const key = sha256(`tmpl:${v.message_template_id}:${event}:${entry.time ?? ''}`);
       const ins = await one(`INSERT INTO webhook_events (event_key, object, payload) VALUES ($1,'page',$2) ON CONFLICT (event_key) DO NOTHING RETURNING id`, [key, JSON.stringify(ch)]);
       if (!ins) { duplicates++; continue; }
-      await applyTemplateStatus(String(v.message_template_id), String(v.event), v.reason);
+      await applyTemplateStatus(String(v.message_template_id), event, v.reason);
       await q('UPDATE webhook_events SET processed_at=now() WHERE id=$1', [ins.id]);
       processed++;
     }

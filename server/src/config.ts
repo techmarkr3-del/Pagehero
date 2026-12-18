@@ -26,10 +26,12 @@ export const config = {
     appId: process.env.FB_APP_ID ?? '',
     appSecret: process.env.FB_APP_SECRET ?? '',
     webhookVerifyToken: process.env.FB_WEBHOOK_VERIFY_TOKEN ?? 'dev-verify-token',
-    graphVersion: process.env.FB_GRAPH_API_VERSION ?? 'v24.0',
+    graphVersion: process.env.FB_GRAPH_API_VERSION ?? 'v26.0',
     // Scopes must be re-checked against Meta's Messenger Platform docs before launch.
     scopes: (process.env.FB_SCOPES ??
-      'pages_show_list,pages_manage_metadata,pages_messaging,pages_read_engagement,page_utility_messaging,business_management').split(','),
+      'pages_show_list,pages_manage_metadata,pages_messaging,pages_read_engagement,pages_utility_messaging,business_management').split(','),
+    // Facebook Login for Business configuration ID. When set, it is sent instead of FB_SCOPES.
+    loginConfigId: process.env.FB_LOGIN_CONFIG_ID ?? '',
   },
   storage: {
     driver: (process.env.STORAGE_DRIVER ?? 'local') as 'local' | 's3',
