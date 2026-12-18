@@ -29,7 +29,7 @@ export function MarketingLayout() {
         <div className="mx-auto grid max-w-6xl gap-12 px-6 py-16 md:grid-cols-4">
           <div className="md:col-span-2">
             <Logo />
-            <p className="mt-4 max-w-sm text-sm leading-6 text-ink-2">One workspace for every Facebook Page you run: a shared Messenger inbox, organised leads, and compliant Utility updates sent at a steady, safe pace.</p>
+            <p className="mt-4 max-w-sm text-sm leading-6 text-ink-2">One workspace for every Facebook Page you run: a shared Messenger inbox, labelled leads, and Utility updates sent at a steady pace.</p>
             <p className="mt-4 max-w-sm text-xs leading-5 text-ink-3">Page Hero is an independent product and is not affiliated with, endorsed or sponsored by Meta Platforms, Inc. Facebook and Messenger are trademarks of Meta.</p>
           </div>
           <div>

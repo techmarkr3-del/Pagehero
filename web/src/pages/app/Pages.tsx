@@ -49,7 +49,7 @@ export function PagesScreen() {
           </ul>
         )}
       </Card>
-      <p className="muted mt-4 flex gap-2 text-xs"><Info className="h-4 w-4 shrink-0" />Page connections use a long-lived token that usually keeps working, but Facebook can invalidate it if you change your password, remove the app, or Meta takes action on the Page. If that happens, the Page shows as revoked — just reconnect.</p>
+      <p className="muted mt-4 flex gap-2 text-xs"><Info className="h-4 w-4 shrink-0" />Page connections use a long-lived token that usually keeps working, but Facebook can invalidate it if you change your password, remove the app, or Meta takes action on the Page. If that happens, the Page shows as revoked. Reconnect it here.</p>
       <SimulateModal page={sim} onClose={() => setSim(null)} />
     </div>
   );
