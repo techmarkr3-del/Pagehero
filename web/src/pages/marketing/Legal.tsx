@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 
-const H = ({ children }: { children: ReactNode }) => <h2 className="mt-10 text-xl font-bold">{children}</h2>;
+const H = ({ children }: { children: ReactNode }) => <h2 className="mt-10 text-xl font-semibold">{children}</h2>;
 const Doc = ({ title, children }: { title: string; children: ReactNode }) => (
   <main className="mx-auto max-w-3xl px-5 py-16 text-[15px] leading-7 [&_li]:mt-1.5 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-6">
-    <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
+    <h1 className="text-3xl font-medium tracking-[-0.02em]">{title}</h1>
     <p className="muted">Last updated: {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>
     <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Template text for review by your own legal counsel before launch.</p>
     {children}
@@ -37,8 +37,8 @@ export function Privacy() {
       <p>We never sell or rent data to data brokers or advertisers.</p>
       <H>5. Retention</H>
       <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead><tr className="border-b border-slate-200 dark:border-slate-800"><th className="py-2 pr-4">Data</th><th className="py-2 pr-4">Kept until</th></tr></thead>
-        <tbody className="[&_td]:py-2 [&_td]:pr-4 [&_tr]:border-b [&_tr]:border-slate-100 dark:[&_tr]:border-slate-800">
+        <thead><tr className="border-b border-stone-200 dark:border-stone-800"><th className="py-2 pr-4">Data</th><th className="py-2 pr-4">Kept until</th></tr></thead>
+        <tbody className="[&_td]:py-2 [&_td]:pr-4 [&_tr]:border-b [&_tr]:border-stone-100 dark:[&_tr]:border-stone-800">
           <tr><td>Page access tokens</td><td>Deleted immediately when you disconnect a Page or close your account</td></tr>
           <tr><td>PSIDs, profiles and conversations</td><td>While the workspace is active; deleted within 30 days of account deletion or on request</td></tr>
           <tr><td>Message and delivery logs</td><td>12 months, then deleted or anonymised</td></tr>
@@ -70,7 +70,7 @@ export function Terms() {
       <ul>
         <li>Only connect Pages you own or are authorised to manage.</li>
         <li>Comply with Meta’s Platform Terms, Messenger policies and all applicable law.</li>
-        <li>Send only transactional content in Utility templates — no promotions, spam, or illegal content.</li>
+        <li>Send only transactional content in Utility templates, with no promotions, spam, or illegal content.</li>
         <li>Keep any records of customer consent that the law requires of you.</li>
       </ul>
       <H>4. What connecting a Page grants us</H>

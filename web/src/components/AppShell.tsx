@@ -61,28 +61,28 @@ export function AppShell() {
   const pct = me.usage.limit ? Math.min(100, Math.round((me.usage.used / me.usage.limit) * 100)) : 0;
 
   const sidebar = (
-    <aside className="flex h-full w-64 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <aside className="flex h-full w-64 flex-col border-r border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
       <Link to="/dashboard" className="flex h-16 items-center px-5"><Logo /></Link>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
         {groups.map((g) => (
           <div key={g.title}>
-            <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.title}</p>
+            <p className="px-3 pb-2 text-xs text-stone-400 dark:text-stone-500">{g.title}</p>
             {g.items.filter((i) => i.show !== false).map((i) => (
               <NavLink key={i.to} to={i.to} onClick={() => setMobile(false)}
-                className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition [&_svg]:h-4 [&_svg]:w-4 ${isActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'}`}>
+                className={({ isActive }) => `mb-0.5 flex h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.75] ${isActive ? 'bg-stone-100 font-medium text-stone-900 shadow-[inset_0_0_0_1px_rgb(28_25_23/0.06)] dark:bg-stone-800 dark:text-white [&_svg]:text-brand-600 dark:[&_svg]:text-brand-500' : 'text-stone-600 hover:bg-stone-100/70 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800/60 dark:hover:text-white [&_svg]:text-stone-400'}`}>
                 {i.icon}{i.label}
               </NavLink>
             ))}
           </div>
         ))}
       </nav>
-      <div className="flex items-center gap-3 border-t border-slate-200 p-4 dark:border-slate-800">
+      <div className="flex items-center gap-3 border-t border-stone-200 p-4 dark:border-stone-800">
         <Avatar name={me.user.name || me.user.email} size={32} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{me.user.name || 'You'}</p>
           <p className="muted truncate text-xs">{me.user.email}</p>
         </div>
-        <button title="Sign out" onClick={async () => { await logout(); nav('/auth'); }} className="rounded p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><LogOut className="h-4 w-4" /></button>
+        <button title="Sign out" onClick={async () => { await logout(); nav('/auth'); }} className="rounded p-1.5 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"><LogOut className="h-4 w-4" /></button>
       </div>
     </aside>
   );
@@ -90,31 +90,31 @@ export function AppShell() {
   return (
     <div className="flex h-full">
       <div className="hidden lg:block">{sidebar}</div>
-      {mobile && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className="flex-1 bg-slate-950/40" /></div>}
+      {mobile && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className="flex-1 bg-stone-950/40" /></div>}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900 lg:px-6">
+        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
           <button className="lg:hidden" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
-          <button onClick={() => setPalette(true)} className="flex w-full max-w-sm items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800">
-            <Search className="h-4 w-4" /> Search leads, templates, campaigns… <kbd className="ml-auto rounded border border-slate-300 px-1.5 text-[10px] dark:border-slate-600">⌘K</kbd>
+          <button onClick={() => setPalette(true)} className="flex h-9 w-full max-w-sm items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500 transition-colors hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800">
+            <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-white px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
             <Link to={isAdmin ? '/billing' : '#'} title="Messages used this billing cycle (shared by the whole workspace)"
-              className="hidden items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium sm:flex dark:border-slate-700">
-              <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><span className={`absolute inset-y-0 left-0 ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
-              <span className="tabular-nums">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
+              className="hidden h-9 items-center gap-3 rounded-lg px-3 text-xs transition-colors hover:bg-stone-100 sm:flex dark:hover:bg-stone-800">
+              <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
+              <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
             </Link>
-            <button onClick={toggleTheme} className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800" title="Toggle theme">{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
+            <button onClick={toggleTheme} className="rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800" title="Toggle theme">{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
             <div className="relative">
-              <button onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} className="relative rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800" title="Notifications">
+              <button onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} className="relative rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800" title="Notifications">
                 <Bell className="h-4 w-4" />{unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />}
               </button>
               {bell && (
                 <div className="card absolute right-0 z-30 mt-2 w-80 overflow-hidden">
-                  <p className="border-b border-slate-200 px-4 py-2.5 text-sm font-semibold dark:border-slate-800">Notifications</p>
+                  <p className="flex h-11 items-center border-b border-stone-200 px-4 text-sm font-medium dark:border-stone-800">Notifications</p>
                   <div className="max-h-96 overflow-y-auto">
                     {(notes.data ?? []).length === 0 && <p className="muted p-4 text-sm">You're all caught up.</p>}
                     {(notes.data ?? []).map((n) => (
-                      <Link key={n.id} to={n.link ?? '#'} onClick={() => setBell(false)} className="block border-b border-slate-100 px-4 py-3 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800">
+                      <Link key={n.id} to={n.link ?? '#'} onClick={() => setBell(false)} className="block border-b border-stone-100 px-4 py-3 hover:bg-stone-50 dark:border-stone-800 dark:hover:bg-stone-800">
                         <p className="text-sm font-medium">{n.title}</p>{n.body && <p className="muted text-xs">{n.body}</p>}<p className="muted mt-0.5 text-[11px]">{ago(n.created_at)}</p>
                       </Link>
                     ))}
@@ -139,7 +139,7 @@ function VerifyBanner() {
   return (
     <div className="flex items-center gap-3 bg-amber-50 px-6 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
       <FileText className="h-4 w-4" /> Please verify your email address.
-      <button className="font-semibold underline" disabled={sent} onClick={() => api.post('/api/auth/resend-verification').then(() => setSent(true))}>{sent ? 'Sent — check your inbox' : 'Resend link'}</button>
+      <button className="font-semibold underline" disabled={sent} onClick={() => api.post('/api/auth/resend-verification').then(() => setSent(true))}>{sent ? 'Sent, check your inbox' : 'Resend link'}</button>
     </div>
   );
 }
@@ -148,7 +148,7 @@ export function SupportWidget({ number }: { number?: string }) {
   const href = number ? `https://wa.me/${number.replace(/\D/g, '')}` : 'mailto:support@pagehero.example';
   return (
     <a href={href} target="_blank" rel="noreferrer" title="Talk to support"
-      className="fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg transition hover:scale-105">
+      className="fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
       <MessageCircle className="h-5 w-5" />
     </a>
   );

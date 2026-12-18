@@ -22,9 +22,9 @@ export function AdminLogin() {
     } catch (x: any) { setErr(x.message); }
   };
   return (
-    <div className="flex min-h-full items-center justify-center bg-slate-900 p-4">
+    <div className="flex min-h-full items-center justify-center bg-stone-900 p-4">
       <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-8">
-        <div className="text-center"><Logo /><p className="muted mt-1 text-xs uppercase tracking-wider">Staff console</p></div>
+        <div className="text-center"><Logo /><p className="muted mt-1 text-xs">Staff console</p></div>
         {step === 'pw' && <>
           <Field label="Email"><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>
           <Field label="Password"><input className="input" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
@@ -46,13 +46,13 @@ export function AdminLayout() {
   const items = [['/admin', 'Overview', Activity], ['/admin/payments', 'Payments', CreditCard], ['/admin/accounts', 'Accounts', Building], ['/admin/plans', 'Plans & pricing', SlidersHorizontal], ['/admin/settings', 'Settings', Settings], ['/admin/audit', 'Audit log', ShieldAlert]] as const;
   return (
     <div className="flex h-full">
-      <aside className="flex w-60 flex-col bg-slate-900 text-slate-300">
-        <div className="flex h-16 items-center px-5 text-white"><Logo /><span className="ml-2 rounded bg-amber-400 px-1.5 text-[10px] font-bold text-slate-900">ADMIN</span></div>
+      <aside className="flex w-60 flex-col bg-stone-900 text-stone-300">
+        <div className="flex h-16 items-center px-5 text-white"><Logo /><span className="ml-2 text-xs text-stone-400">Admin</span></div>
         <nav className="flex-1 space-y-1 px-3">
           {items.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/admin'} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-white/10 text-white' : 'hover:bg-white/5'}`}><Icon className="h-4 w-4" />{label}</NavLink>)}
         </nav>
         <div className="border-t border-white/10 p-4 text-xs"><p className="truncate">{me.data.email}</p>
-          <button className="mt-2 flex items-center gap-1 text-slate-400 hover:text-white" onClick={async () => { await api.post('/api/admin/logout'); nav('/admin/login'); }}><LogOut className="h-3.5 w-3.5" />Sign out</button></div>
+          <button className="mt-2 flex items-center gap-1 text-stone-400 hover:text-white" onClick={async () => { await api.post('/api/admin/logout'); nav('/admin/login'); }}><LogOut className="h-3.5 w-3.5" />Sign out</button></div>
       </aside>
       <main className="flex-1 overflow-y-auto p-8"><Outlet /></main>
     </div>
@@ -77,9 +77,9 @@ export function AdminOverview() {
       </div>
       <Card title="Queue health" className="mt-6">
         <div className="grid gap-4 sm:grid-cols-3 text-sm">
-          <div><p className="muted">Pending jobs</p><p className="text-xl font-bold">{fmt(data.queue.pending)}</p></div>
-          <div><p className="muted">Oldest due job</p><p className="text-xl font-bold">{data.queue.oldest_due ? `${Math.round((Date.now() - new Date(data.queue.oldest_due).getTime()) / 1000)}s overdue` : 'None'}</p></div>
-          <div><p className="muted">Dead jobs</p><p className="text-xl font-bold">{fmt(data.queue.dead)}</p></div>
+          <div><p className="muted">Pending jobs</p><p className="text-xl font-semibold">{fmt(data.queue.pending)}</p></div>
+          <div><p className="muted">Oldest due job</p><p className="text-xl font-semibold">{data.queue.oldest_due ? `${Math.round((Date.now() - new Date(data.queue.oldest_due).getTime()) / 1000)}s overdue` : 'None'}</p></div>
+          <div><p className="muted">Dead jobs</p><p className="text-xl font-semibold">{fmt(data.queue.dead)}</p></div>
         </div>
       </Card>
     </div>
@@ -95,8 +95,8 @@ export function AdminPayments() {
       <PageHeader title="Payments" subtitle="Check each receipt against the bank or blockchain record before approving." actions={<select className="input" value={status} onChange={(e) => setStatus(e.target.value)}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>} />
       <Card pad={false}>
         {!data ? <Spinner /> : !data.length ? <p className="muted p-6 text-sm">Nothing here.</p> : (
-          <table className="w-full"><thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Submitted</th><th className="th">Customer</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th" /></tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{data.map((p) => (
+          <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Submitted</th><th className="th">Customer</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th" /></tr></thead>
+            <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.map((p) => (
               <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td"><Link to={`/admin/accounts/${p.tenant_id}`} className="font-medium hover:text-brand-600">{p.tenant_name}</Link><p className="muted text-xs">{p.user_email}</p></td>
                 <td className="td">{p.plan_name}</td><td className="td">{money(p.amount_usd)}</td><td className="td text-xs">{p.method === 'crypto' ? <>USDT TRC20<br /><span className="font-mono">{p.crypto_tx_id}</span></> : 'Bank transfer'}</td>
                 <td className="td"><StatusBadge status={p.status} />{p.reviewed_by && <p className="muted text-xs">{p.reviewed_by}</p>}</td>
@@ -118,7 +118,7 @@ function ReviewModal({ p, onClose }: { p: any; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title={`${p.tenant_name} · ${p.plan_name} · ${money(p.amount_usd)}`} wide>
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">{!url ? <Spinner /> : p.receipt_mime === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="text-brand-600">Open PDF receipt</a> : <img src={url} alt="Receipt" className="max-h-[60vh] w-full object-contain" />}</div>
+        <div className="rounded-lg bg-stone-100 p-2 dark:bg-stone-800">{!url ? <Spinner /> : p.receipt_mime === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="text-brand-600">Open PDF receipt</a> : <img src={url} alt="Receipt" className="max-h-[60vh] w-full object-contain" />}</div>
         <div className="space-y-3 text-sm">
           <p><span className="muted">Method:</span> {p.method === 'crypto' ? 'USDT (TRC20)' : 'Bank transfer'}</p>
           {p.crypto_tx_id && <p className="break-all"><span className="muted">TXID:</span> <span className="font-mono">{p.crypto_tx_id}</span></p>}
@@ -145,9 +145,9 @@ export function AdminAccounts() {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Customer accounts" actions={<><input className="input w-64" placeholder="Search name or email" value={search} onChange={(e) => setSearch(e.target.value)} /><Button onClick={() => setCreate(true)}>Create account</Button></>} />
       <Card pad={false}>{!data ? <Spinner /> : (
-        <div className="overflow-x-auto"><table className="w-full"><thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Customer</th><th className="th">Plan</th><th className="th">Usage</th><th className="th">Seats</th><th className="th">Pages</th><th className="th">Campaigns</th><th className="th">Billing</th><th className="th">Status</th></tr></thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{data.map((t) => (
-            <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50"><td className="td"><Link to={`/admin/accounts/${t.id}`} className="font-medium hover:text-brand-600">{t.name}</Link><p className="muted text-xs">{t.admin_email}</p></td>
+        <div className="overflow-x-auto"><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Customer</th><th className="th">Plan</th><th className="th">Usage</th><th className="th">Seats</th><th className="th">Pages</th><th className="th">Campaigns</th><th className="th">Billing</th><th className="th">Status</th></tr></thead>
+          <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.map((t) => (
+            <tr key={t.id} className="hover:bg-stone-50 dark:hover:bg-stone-800/50"><td className="td"><Link to={`/admin/accounts/${t.id}`} className="font-medium hover:text-brand-600">{t.name}</Link><p className="muted text-xs">{t.admin_email}</p></td>
               <td className="td">{t.plan_name}<p className="muted text-xs">{money(t.price_usd)}</p></td><td className="td text-xs tabular-nums">{fmt(t.messages_used)} / {fmt(t.message_quota + t.bonus_message_quota)}</td>
               <td className="td text-xs">{t.employees} / {t.employee_limit}</td><td className="td">{t.pages}</td><td className="td">{t.campaigns}</td><td className="td"><StatusBadge status={t.billing_status ?? 'expired'} /></td><td className="td"><StatusBadge status={t.status} /></td></tr>
           ))}</tbody></table></div>
@@ -183,7 +183,7 @@ export function AdminAccount() {
             : <Button onClick={() => run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'active' }), 'Reactivated.')}>Reactivate</Button>}
           <Button variant="secondary" onClick={async () => { if (confirm('Delete this account? Data is retained per retention policy but the workspace is closed.')) { await api.del(`/api/admin/accounts/${id}`); nav('/admin/accounts'); } }}>Delete</Button>
         </>} />
-      {msg && <p className="mb-4 rounded-lg bg-slate-100 px-4 py-2 text-sm dark:bg-slate-800">{msg}</p>}
+      {msg && <p className="mb-4 rounded-lg bg-stone-100 px-4 py-2 text-sm dark:bg-stone-800">{msg}</p>}
       <div className="grid gap-4 sm:grid-cols-4">
         <Stat label="Plan" value={data.plan?.name} /><Stat label="Messages used" value={fmt(data.messages_used)} hint={`of ${fmt(data.message_quota + data.bonus_message_quota)} (${fmt(data.bonus_message_quota)} bonus)`} />
         <Stat label="Users" value={data.users.length} hint={`seat limit ${data.employee_limit}`} /><Stat label="Pages" value={data.pages.length} />
@@ -200,22 +200,22 @@ export function AdminAccount() {
             {f.plan_key !== data.plan?.key && <Button variant="secondary" onClick={() => run(() => api.put(`/api/admin/accounts/${id}`, { plan_key: f.plan_key }), 'Plan changed.')}>Apply plan</Button>}
             <Button variant="ghost" onClick={() => run(() => api.post(`/api/admin/accounts/${id}/reset-usage`), 'Usage reset.')}>Reset usage</Button>
           </div>
-          <div className="mt-4 flex gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><input className="input" type="number" placeholder="Bonus messages (negative to remove)" value={bonus} onChange={(e) => setBonus(e.target.value)} />
+          <div className="mt-4 flex gap-2 border-t border-stone-200 pt-4 dark:border-stone-800"><input className="input" type="number" placeholder="Bonus messages (negative to remove)" value={bonus} onChange={(e) => setBonus(e.target.value)} />
             <Button variant="secondary" onClick={() => run(() => api.put(`/api/admin/accounts/${id}`, { add_bonus_messages: Number(bonus) }), 'Bonus updated.').then(() => setBonus(''))}>Add bonus</Button></div>
         </Card>
         <Card title="Users" pad={false}>
-          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">{data.users.map((u: any) => (
+          <ul className="divide-y divide-stone-100 text-sm dark:divide-stone-800">{data.users.map((u: any) => (
             <li key={u.id} className="flex items-center justify-between px-5 py-2.5"><span>{u.email}<span className="muted ml-2 text-xs">{u.role.replace('_', ' ')}</span></span>
               <span className="flex items-center gap-2"><StatusBadge status={u.status} />{u.status !== 'invited' && <button className="text-xs text-brand-600" onClick={() => run(() => api.post(`/api/admin/accounts/${id}/users/${u.id}/status`, { active: u.status !== 'active' }), 'User updated.')}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>}</span></li>
           ))}</ul>
           <AddUser id={id!} onDone={reload} />
         </Card>
         <Card title="Recent campaigns" pad={false}>
-          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">{data.campaigns.map((c: any) => <li key={c.id} className="flex justify-between px-5 py-2.5"><span>{c.name}</span><span className="muted text-xs">{c.sent_count}/{c.total_recipients} · <StatusBadge status={c.status} /></span></li>)}
+          <ul className="divide-y divide-stone-100 text-sm dark:divide-stone-800">{data.campaigns.map((c: any) => <li key={c.id} className="flex justify-between px-5 py-2.5"><span>{c.name}</span><span className="muted text-xs">{c.sent_count}/{c.total_recipients} · <StatusBadge status={c.status} /></span></li>)}
             {!data.campaigns.length && <li className="muted px-5 py-3">None</li>}</ul>
         </Card>
         <Card title="Security log" pad={false}>
-          <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto text-xs dark:divide-slate-800">{data.security.map((s: any, i: number) => <li key={i} className="flex justify-between px-5 py-2"><span className="font-mono">{s.action}</span><span className="muted">{s.actor_role} · {dt(s.created_at)}</span></li>)}</ul>
+          <ul className="max-h-80 divide-y divide-stone-100 overflow-y-auto text-xs dark:divide-stone-800">{data.security.map((s: any, i: number) => <li key={i} className="flex justify-between px-5 py-2"><span className="font-mono">{s.action}</span><span className="muted">{s.actor_role} · {dt(s.created_at)}</span></li>)}</ul>
         </Card>
       </div>
     </div>
@@ -224,7 +224,7 @@ export function AdminAccount() {
 
 function AddUser({ id, onDone }: { id: string; onDone: () => void }) {
   const [email, setEmail] = useState('');
-  return <div className="flex gap-2 border-t border-slate-200 p-4 dark:border-slate-800"><input className="input" type="email" placeholder="Add customer admin by email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button variant="secondary" onClick={async () => { try { await api.post(`/api/admin/accounts/${id}/users`, { email }); setEmail(''); onDone(); } catch (e: any) { alert(e.message); } }}>Invite</Button></div>;
+  return <div className="flex gap-2 border-t border-stone-200 p-4 dark:border-stone-800"><input className="input" type="email" placeholder="Add customer admin by email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button variant="secondary" onClick={async () => { try { await api.post(`/api/admin/accounts/${id}/users`, { email }); setEmail(''); onDone(); } catch (e: any) { alert(e.message); } }}>Invite</Button></div>;
 }
 
 export function AdminPlans() {
@@ -242,8 +242,8 @@ export function AdminPlans() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Plans & pricing" subtitle="Changes apply to new purchases and renewals. Existing customers keep their current quota until their next approval." />
-      <Card pad={false}><table className="w-full"><thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Plan</th><th className="th">Price (USD)</th><th className="th">Messages / month</th><th className="th">Seats</th><th className="th">Public</th><th className="th" /></tr></thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{data.plans.map((p: any) => (
+      <Card pad={false}><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Plan</th><th className="th">Price (USD)</th><th className="th">Messages / month</th><th className="th">Seats</th><th className="th">Public</th><th className="th" /></tr></thead>
+        <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.plans.map((p: any) => (
           <tr key={p.key}><td className="td"><input className="input" value={val(p, 'name')} onChange={(e) => set(p, 'name', e.target.value)} /><p className="muted mt-1 font-mono text-xs">{p.key}</p></td>
             <td className="td"><input className="input" type="number" value={val(p, 'price_usd')} onChange={(e) => set(p, 'price_usd', e.target.value)} /></td>
             <td className="td"><input className="input" type="number" value={val(p, 'monthly_message_quota')} onChange={(e) => set(p, 'monthly_message_quota', e.target.value)} /></td>
@@ -252,7 +252,7 @@ export function AdminPlans() {
             <td className="td"><Button size="sm" disabled={!edits[p.key]} onClick={() => save(p)}>Save</Button></td></tr>
         ))}</tbody></table></Card>
       <Card title="Referral bonus (messages awarded to the referrer)" className="mt-6" pad={false}>
-        <table className="w-full"><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{data.referral_bonus.map((b: any) => <BonusRow key={b.plan_key} b={b} onSaved={reload} />)}</tbody></table>
+        <table className="w-full"><tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.referral_bonus.map((b: any) => <BonusRow key={b.plan_key} b={b} onSaved={reload} />)}</tbody></table>
       </Card>
     </div>
   );
@@ -292,8 +292,8 @@ export function AdminAudit() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Audit log" subtitle="Every privileged and security-sensitive action across the platform. Append-only." />
-      <Card pad={false}><div className="overflow-x-auto"><table className="w-full"><thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">When</th><th className="th">Actor</th><th className="th">Action</th><th className="th">Customer</th><th className="th">Details</th><th className="th">IP</th></tr></thead>
-        <tbody className="divide-y divide-slate-100 text-xs dark:divide-slate-800">{data.map((a) => (
+      <Card pad={false}><div className="overflow-x-auto"><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">When</th><th className="th">Actor</th><th className="th">Action</th><th className="th">Customer</th><th className="th">Details</th><th className="th">IP</th></tr></thead>
+        <tbody className="divide-y divide-stone-100 text-xs dark:divide-stone-800">{data.map((a) => (
           <tr key={a.id}><td className="td whitespace-nowrap text-xs">{dt(a.created_at)}</td><td className="td text-xs">{a.actor_role}</td><td className="td font-mono text-xs">{a.action}</td><td className="td text-xs">{a.tenant_name ?? '—'}</td>
             <td className="td muted max-w-sm truncate text-xs" title={JSON.stringify(a.metadata_json)}>{JSON.stringify(a.metadata_json)}</td><td className="td muted text-xs">{a.ip_address}</td></tr>
         ))}</tbody></table></div></Card>
