@@ -1,0 +1,233 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Check, Download, Megaphone, Plus } from 'lucide-react';
+import { api } from '../../lib/api';
+import { useApi, useRealtime } from '../../lib/hooks';
+import { useAuth } from '../../lib/auth';
+import { Avatar, Button, Card, Empty, ErrorNote, PageHeader, Spinner, Stat, StatusBadge } from '../../components/ui';
+import { ago, dt, fmt, renderTemplate } from '../../lib/format';
+
+export function CampaignList() {
+  const { data, loading, reload } = useApi<any[]>('/api/campaigns');
+  const { can, isAdmin } = useAuth();
+  useRealtime('campaign', () => reload());
+  const act = async (id: string, a: string) => { try { await api.post(`/api/campaigns/${id}/${a}`); reload(); } catch (e: any) { alert(e.message); } };
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Campaigns" subtitle="Bulk Utility messages, sent at a steady pace to stay within Meta’s limits."
+        actions={can('create_campaigns') && <Link to="/campaigns/new"><Button><Plus className="h-4 w-4" />New campaign</Button></Link>} />
+      <Card pad={false}>
+        {loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Megaphone className="h-5 w-5" />} title="No campaigns yet" body="Send an approved Utility template to a group of leads." action={can('create_campaigns') && <Link to="/campaigns/new"><Button>Create campaign</Button></Link>} /> : (
+          <div className="overflow-x-auto"><table className="w-full">
+            <thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Campaign</th><th className="th">Status</th><th className="th">Progress</th><th className="th">Pages</th><th className="th">Created</th><th className="th" /></tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.map((c) => {
+                const done = c.sent_count + c.failed_count;
+                const pct = c.total_recipients ? Math.round((done / c.total_recipients) * 100) : 0;
+                return (
+                  <tr key={c.id}>
+                    <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted font-mono text-xs">{c.template_name}</p></td>
+                    <td className="td"><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</td>
+                    <td className="td w-56"><div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full bg-brand-600" style={{ width: `${pct}%` }} /></div><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
+                    <td className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
+                    <td className="td muted text-xs">{ago(c.created_at)}<br />{c.created_by_name}</td>
+                    <td className="td text-right">
+                      {isAdmin && c.status === 'pending_approval' && <Button size="sm" onClick={() => act(c.id, 'approve')}>Approve</Button>}
+                      {c.status === 'sending' && can('cancel_campaigns') && <Button size="sm" variant="secondary" onClick={() => act(c.id, 'pause')}>Pause</Button>}
+                      {c.status === 'paused' && can('run_campaigns') && <Button size="sm" onClick={() => act(c.id, 'resume')}>Resume</Button>}
+                      {['scheduled', 'sending', 'paused', 'pending_approval'].includes(c.status) && can('cancel_campaigns') && <Button size="sm" variant="ghost" onClick={() => confirm('Cancel this campaign? Unsent messages will not go out.') && act(c.id, 'cancel')}>Cancel</Button>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table></div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+const STEPS = ['Choose Pages', 'Audience', 'Template', 'Review & send'];
+
+export function CampaignWizard() {
+  const [sp] = useSearchParams();
+  const nav = useNavigate();
+  const { can, me } = useAuth();
+  const pages = useApi<any[]>('/api/pages');
+  const labels = useApi<any[]>('/api/labels');
+  const templates = useApi<any[]>('/api/templates?status=approved');
+  const [step, setStep] = useState(0);
+  const [pageIds, setPageIds] = useState<string[]>([]);
+  const [include, setInclude] = useState<string[]>([]);
+  const [exclude, setExclude] = useState<string[]>([]);
+  const [tplName, setTplName] = useState<string>('');
+  const [values, setValues] = useState<string[]>([]);
+  const [name, setName] = useState('');
+  const [schedule, setSchedule] = useState(false);
+  const [when, setWhen] = useState('');
+  const [agree, setAgree] = useState(false);
+  const [count, setCount] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Preselect from "Send bulk" in the Library.
+  useEffect(() => {
+    const t = (templates.data ?? []).find((x) => x.id === sp.get('template'));
+    if (t && !tplName) { setTplName(`${t.name}|${t.language}`); setValues([...t.example_values]); if (t.page_id) setPageIds([t.page_id]); }
+  }, [templates.data]);
+
+  useEffect(() => {
+    if (!pageIds.length) { setCount(0); return; }
+    api.post('/api/campaigns/audience-preview', { page_ids: pageIds, include_label_ids: include, exclude_label_ids: exclude }).then((r) => setCount(r.count)).catch(() => setCount(null));
+  }, [pageIds, include, exclude]);
+
+  // A template "name|language" is usable only if it is approved on every selected Page.
+  const groups = new Map<string, any[]>();
+  for (const t of templates.data ?? []) { const k = `${t.name}|${t.language}`; groups.set(k, [...(groups.get(k) ?? []), t]); }
+  const usable = [...groups.entries()].filter(([, ts]) => pageIds.every((p) => ts.some((t) => t.page_id === p)));
+  const chosen = groups.get(tplName)?.find((t) => pageIds.includes(t.page_id)) ?? groups.get(tplName)?.[0];
+  const maxDate = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16);
+
+  const submit = async (launch: boolean) => {
+    setErr(null); setBusy(true);
+    try {
+      const c = await api.post('/api/campaigns', { name: name || `${chosen.name} · ${new Date().toLocaleDateString()}`, template_id: chosen.id, page_ids: pageIds, include_label_ids: include, exclude_label_ids: exclude,
+        variable_values: values.slice(0, chosen.variables_count), schedule_at: schedule && when ? new Date(when).toISOString() : null, compliance_confirmed: agree, launch });
+      nav(`/campaigns/${c.id}`);
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const needsApproval = me?.user.role === 'employee' && !can('run_campaigns');
+  const canNext = [pageIds.length > 0, (count ?? 0) > 0, !!chosen && values.slice(0, chosen.variables_count).every((v) => v?.trim())][step] ?? true;
+  const togg = (arr: string[], set: (v: string[]) => void, id: string) => set(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title="New campaign" />
+      <ol className="mb-6 grid grid-cols-4 gap-2">
+        {STEPS.map((s, i) => (
+          <li key={s} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${i === step ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-slate-200 dark:border-slate-800'}`}>
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white' : 'bg-slate-200 dark:bg-slate-700'}`}>{i < step ? <Check className="h-3 w-3" /> : i + 1}</span>{s}
+          </li>
+        ))}
+      </ol>
+      <Card>
+        {step === 0 && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
+              <label key={p.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 ${pageIds.includes(p.id) ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-slate-200 dark:border-slate-700'}`}>
+                <input type="checkbox" checked={pageIds.includes(p.id)} onChange={() => togg(pageIds, setPageIds, p.id)} />
+                <Avatar name={p.name} src={p.picture_url} size={32} /><div><p className="font-medium">{p.name}</p><p className="muted text-xs">{fmt(p.lead_count)} leads</p></div>
+              </label>
+            ))}
+            {!pages.data?.length && <p className="muted">Connect a Page first.</p>}
+          </div>
+        )}
+        {step === 1 && (
+          <div className="space-y-5">
+            <p className="text-sm">By default the audience is <b>everyone</b> on the selected Pages. Narrow it with labels:</p>
+            <div><p className="label">Only include leads with any of these labels</p><LabelPicker labels={labels.data ?? []} sel={include} onToggle={(id) => togg(include, setInclude, id)} /></div>
+            <div><p className="label">Exclude leads with any of these labels</p><LabelPicker labels={labels.data ?? []} sel={exclude} onToggle={(id) => togg(exclude, setExclude, id)} /></div>
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800"><p className="muted text-xs uppercase">Audience size</p><p className="text-2xl font-bold">{count == null ? '…' : fmt(count)}</p><p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
+          </div>
+        )}
+        {step === 2 && (
+          <div className="space-y-4">
+            {usable.length === 0 && <p className="muted text-sm">No template is approved on every selected Page. <Link to="/library" className="text-brand-600">Add one in the Library.</Link></p>}
+            <div className="grid gap-3 md:grid-cols-2">
+              {usable.map(([k, ts]) => (
+                <label key={k} className={`cursor-pointer rounded-xl border p-4 ${tplName === k ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-slate-200 dark:border-slate-700'}`}>
+                  <input type="radio" className="hidden" checked={tplName === k} onChange={() => { setTplName(k); setValues(ts[0].example_values.map((v: string) => (v === 'Alex' ? '{name}' : v))); }} />
+                  <p className="font-mono text-sm font-semibold">{ts[0].name} <span className="muted font-sans text-xs">{ts[0].language}</span></p><p className="muted mt-1 text-sm">{ts[0].body_text}</p>
+                </label>
+              ))}
+            </div>
+            {chosen && (
+              <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+                <p className="label">Values <span className="font-normal">— type <code>{'{name}'}</code> to insert each lead’s name</span></p>
+                {Array.from({ length: chosen.variables_count }).map((_, i) => <input key={i} className="input" placeholder={`{{${i + 1}}}`} value={values[i] ?? ''} onChange={(e) => { const v = [...values]; v[i] = e.target.value; setValues(v); }} />)}
+                <div className="rounded-2xl bg-slate-100 p-4 text-sm dark:bg-slate-800">{renderTemplate(chosen.body_text, values.map((v) => v.replace(/\{name\}/g, 'Alex')))}</div>
+              </div>
+            )}
+          </div>
+        )}
+        {step === 3 && chosen && (
+          <div className="space-y-5">
+            <input className="input" placeholder="Campaign name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Stat label="Recipients" value={fmt(count)} /><Stat label="Pages" value={pageIds.length} /><Stat label="Template" value={<span className="font-mono text-base">{chosen.name}</span>} />
+            </div>
+            <div className="rounded-2xl bg-slate-100 p-4 text-sm dark:bg-slate-800">{renderTemplate(chosen.body_text, values.map((v) => v.replace(/\{name\}/g, 'Alex')))}</div>
+            {can('schedule_campaigns') && (
+              <div>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={schedule} onChange={(e) => setSchedule(e.target.checked)} />Schedule for later (up to 3 days ahead)</label>
+                {schedule && <input type="datetime-local" className="input mt-2 max-w-xs" min={new Date().toISOString().slice(0, 16)} max={maxDate} value={when} onChange={(e) => setWhen(e.target.value)} />}
+              </div>
+            )}
+            <label className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
+              <input type="checkbox" className="mt-0.5" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+              <span>I confirm this is a <b>transactional Utility message</b> (not marketing or promotion), that recipients have an existing conversation with these Pages, and that it complies with Meta’s Messenger policies.</span>
+            </label>
+            {needsApproval && <p className="text-sm text-amber-700 dark:text-amber-300">Your workspace admin will review this campaign before it sends.</p>}
+            <ErrorNote error={err} />
+          </div>
+        )}
+        <div className="mt-6 flex justify-between border-t border-slate-200 pt-4 dark:border-slate-800">
+          <Button variant="ghost" onClick={() => (step ? setStep(step - 1) : nav('/campaigns'))}>{step ? 'Back' : 'Cancel'}</Button>
+          {step < 3 ? <Button disabled={!canNext} onClick={() => setStep(step + 1)}>Continue</Button> : (
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => submit(false)} loading={busy} disabled={!agree}>Save draft</Button>
+              <Button onClick={() => submit(true)} loading={busy} disabled={!agree || (schedule && !when)}>{needsApproval ? 'Submit for approval' : schedule ? 'Schedule' : `Send to ${fmt(count)}`}</Button>
+            </div>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function LabelPicker({ labels, sel, onToggle }: { labels: any[]; sel: string[]; onToggle: (id: string) => void }) {
+  if (!labels.length) return <p className="muted text-sm">No labels yet.</p>;
+  return <div className="flex flex-wrap gap-2">{labels.map((l) => {
+    const on = sel.includes(l.id);
+    return <button key={l.id} onClick={() => onToggle(l.id)} className="rounded-full border px-3 py-1 text-xs font-medium" style={on ? { background: l.color, borderColor: l.color, color: '#fff' } : { borderColor: l.color, color: l.color }}>{l.name} · {l.lead_count}</button>;
+  })}</div>;
+}
+
+export function CampaignDetail() {
+  const { id } = useParams();
+  const { data, reload } = useApi<any>(`/api/campaigns/${id}`);
+  const { can } = useAuth();
+  useRealtime('campaign', (d) => d.id === id && reload());
+  if (!data) return <Spinner />;
+  const done = data.sent_count + data.failed_count;
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader title={data.name} subtitle={<span className="flex items-center gap-2"><StatusBadge status={data.status} /> created {dt(data.created_at)}</span>}
+        actions={can('export_campaign_results') && <a href={`/api/campaigns/${id}/export`}><Button variant="secondary"><Download className="h-4 w-4" />Export results</Button></a>} />
+      <div className="grid gap-4 sm:grid-cols-4">
+        <Stat label="Recipients" value={fmt(data.total_recipients)} /><Stat label="Sent" value={fmt(data.sent_count)} /><Stat label="Failed" value={fmt(data.failed_count)} />
+        <Stat label="Progress" value={`${data.total_recipients ? Math.round((done / data.total_recipients) * 100) : 0}%`} hint={data.status === 'sending' ? 'Sending at a steady pace…' : data.completed_at ? `Finished ${ago(data.completed_at)}` : undefined} />
+      </div>
+      {data.failure_reasons.length > 0 && (
+        <Card title="Failure reasons (from Meta)" className="mt-6">
+          <ul className="space-y-2 text-sm">{data.failure_reasons.map((f: any) => <li key={f.error} className="flex justify-between gap-4"><span className="text-rose-600">{f.error}</span><b>{f.n}</b></li>)}</ul>
+        </Card>
+      )}
+      {can('view_campaign_recipients') && (
+        <Card title="Recipients" className="mt-6" pad={false}>
+          <div className="max-h-[60vh] overflow-auto"><table className="w-full">
+            <thead className="sticky top-0 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"><tr><th className="th">Lead</th><th className="th">Status</th><th className="th">Message ID</th><th className="th">Error</th><th className="th">Sent</th></tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {data.recipients.map((r: any) => (
+                <tr key={r.id}><td className="td"><span className="flex items-center gap-2"><Avatar name={r.name || '?'} src={r.profile_pic_url} size={24} />{r.name}</span></td><td className="td"><StatusBadge status={r.status} /></td>
+                  <td className="td font-mono text-xs">{r.message_id ?? '—'}</td><td className="td text-xs text-rose-600">{r.error}</td><td className="td muted text-xs">{dt(r.sent_at)}</td></tr>
+              ))}
+              {!data.recipients.length && <tr><td colSpan={5} className="td muted text-center">Recipients are added when the campaign starts.</td></tr>}
+            </tbody>
+          </table></div>
+        </Card>
+      )}
+    </div>
+  );
+}

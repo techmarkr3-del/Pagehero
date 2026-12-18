@@ -1,0 +1,27 @@
+# Local production-like stack: Postgres + one web process + one worker process.
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: pagehero, POSTGRES_PASSWORD: pagehero, POSTGRES_DB: pagehero }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ['5432:5432']
+  web:
+    build: .
+    env_file: server/.env
+    environment:
+      DATABASE_URL: postgres://pagehero:pagehero@db:5432/pagehero
+      RUN_WORKER: 'false'
+      APP_URL: http://localhost:4000
+    ports: ['4000:4000']
+    depends_on: [db]
+    volumes: [receipts:/app/server/storage]
+  worker:
+    build: .
+    env_file: server/.env
+    environment:
+      DATABASE_URL: postgres://pagehero:pagehero@db:5432/pagehero
+      RUN_WEB: 'false'
+    depends_on: [db]
+volumes:
+  pgdata:
+  receipts:

@@ -1,0 +1,155 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Bell, Building2, CreditCard, FileText, Gift, Inbox, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search, ShieldCheck,
+  Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, Menu, History } from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { api } from '../lib/api';
+import { useApi, useRealtime } from '../lib/hooks';
+import { Avatar, Logo } from './ui';
+import { ago, fmt } from '../lib/format';
+import { CommandPalette } from './CommandPalette';
+
+interface Item { to: string; label: string; icon: ReactNode; show?: boolean }
+
+export function AppShell() {
+  const { me, can, isAdmin, logout, refresh } = useAuth();
+  const nav = useNavigate();
+  const [dark, setDark] = useState(document.documentElement.classList.contains('dark'));
+  const [palette, setPalette] = useState(false);
+  const [bell, setBell] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const notes = useApi<any[]>('/api/notifications');
+  useRealtime('notification', () => { notes.reload(); refresh(); });
+  useRealtime('campaign', () => refresh());
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); } };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+
+  const toggleTheme = () => {
+    const d = !dark; setDark(d);
+    document.documentElement.classList.toggle('dark', d);
+    localStorage.theme = d ? 'dark' : 'light';
+  };
+
+  if (!me) return null;
+  const groups: { title: string; items: Item[] }[] = [
+    { title: 'Workspace', items: [
+      { to: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard />, show: can('view_dashboard') },
+      { to: '/pages', label: 'Pages', icon: <Building2 />, show: can('view_pages') },
+      { to: '/leads', label: 'Leads', icon: <Contact />, show: can('view_leads') },
+      { to: '/labels', label: 'Labels', icon: <Tags />, show: can('manage_labels') || can('view_leads') },
+    ] },
+    { title: 'Messaging', items: [
+      { to: '/inbox', label: 'Inbox', icon: <Inbox />, show: can('view_inbox') },
+      { to: '/library', label: 'Library', icon: <LibraryBig /> },
+      { to: '/campaigns', label: 'Campaigns', icon: <Megaphone />, show: can('create_campaigns') || can('view_campaign_results') },
+      { to: '/logs', label: 'Logs', icon: <ScrollText />, show: can('view_logs') },
+    ] },
+    { title: 'Account', items: [
+      { to: '/referrals', label: 'Referrals', icon: <Gift />, show: isAdmin },
+      { to: '/employees', label: 'Employees', icon: <Users />, show: isAdmin },
+      { to: '/security', label: 'Security & privacy', icon: <ShieldCheck />, show: isAdmin },
+      { to: '/activity', label: 'Activity log', icon: <History />, show: isAdmin },
+      { to: '/profile', label: 'Profile', icon: <User /> },
+      { to: '/billing', label: 'Billing', icon: <CreditCard />, show: isAdmin },
+    ] },
+  ];
+  const unread = (notes.data ?? []).filter((n) => !n.read_at).length;
+  const pct = me.usage.limit ? Math.min(100, Math.round((me.usage.used / me.usage.limit) * 100)) : 0;
+
+  const sidebar = (
+    <aside className="flex h-full w-64 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <Link to="/dashboard" className="flex h-16 items-center px-5"><Logo /></Link>
+      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
+        {groups.map((g) => (
+          <div key={g.title}>
+            <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.title}</p>
+            {g.items.filter((i) => i.show !== false).map((i) => (
+              <NavLink key={i.to} to={i.to} onClick={() => setMobile(false)}
+                className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition [&_svg]:h-4 [&_svg]:w-4 ${isActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'}`}>
+                {i.icon}{i.label}
+              </NavLink>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="flex items-center gap-3 border-t border-slate-200 p-4 dark:border-slate-800">
+        <Avatar name={me.user.name || me.user.email} size={32} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{me.user.name || 'You'}</p>
+          <p className="muted truncate text-xs">{me.user.email}</p>
+        </div>
+        <button title="Sign out" onClick={async () => { await logout(); nav('/auth'); }} className="rounded p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><LogOut className="h-4 w-4" /></button>
+      </div>
+    </aside>
+  );
+
+  return (
+    <div className="flex h-full">
+      <div className="hidden lg:block">{sidebar}</div>
+      {mobile && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className="flex-1 bg-slate-950/40" /></div>}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900 lg:px-6">
+          <button className="lg:hidden" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
+          <button onClick={() => setPalette(true)} className="flex w-full max-w-sm items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800">
+            <Search className="h-4 w-4" /> Search leads, templates, campaigns… <kbd className="ml-auto rounded border border-slate-300 px-1.5 text-[10px] dark:border-slate-600">⌘K</kbd>
+          </button>
+          <div className="ml-auto flex items-center gap-2">
+            <Link to={isAdmin ? '/billing' : '#'} title="Messages used this billing cycle (shared by the whole workspace)"
+              className="hidden items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium sm:flex dark:border-slate-700">
+              <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><span className={`absolute inset-y-0 left-0 ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
+              <span className="tabular-nums">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
+            </Link>
+            <button onClick={toggleTheme} className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800" title="Toggle theme">{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
+            <div className="relative">
+              <button onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} className="relative rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800" title="Notifications">
+                <Bell className="h-4 w-4" />{unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />}
+              </button>
+              {bell && (
+                <div className="card absolute right-0 z-30 mt-2 w-80 overflow-hidden">
+                  <p className="border-b border-slate-200 px-4 py-2.5 text-sm font-semibold dark:border-slate-800">Notifications</p>
+                  <div className="max-h-96 overflow-y-auto">
+                    {(notes.data ?? []).length === 0 && <p className="muted p-4 text-sm">You're all caught up.</p>}
+                    {(notes.data ?? []).map((n) => (
+                      <Link key={n.id} to={n.link ?? '#'} onClick={() => setBell(false)} className="block border-b border-slate-100 px-4 py-3 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800">
+                        <p className="text-sm font-medium">{n.title}</p>{n.body && <p className="muted text-xs">{n.body}</p>}<p className="muted mt-0.5 text-[11px]">{ago(n.created_at)}</p>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+        {me.tenant.status !== 'active' && <div className="bg-rose-600 px-6 py-2 text-sm text-white">This workspace is suspended. Contact support to restore access.</div>}
+        {!me.user.email_verified && <VerifyBanner />}
+        <main className="flex-1 overflow-y-auto p-4 lg:p-8"><Outlet /></main>
+      </div>
+      <SupportWidget number={me.supportWhatsapp} />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} />
+    </div>
+  );
+}
+
+function VerifyBanner() {
+  const [sent, setSent] = useState(false);
+  return (
+    <div className="flex items-center gap-3 bg-amber-50 px-6 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+      <FileText className="h-4 w-4" /> Please verify your email address.
+      <button className="font-semibold underline" disabled={sent} onClick={() => api.post('/api/auth/resend-verification').then(() => setSent(true))}>{sent ? 'Sent — check your inbox' : 'Resend link'}</button>
+    </div>
+  );
+}
+
+export function SupportWidget({ number }: { number?: string }) {
+  const href = number ? `https://wa.me/${number.replace(/\D/g, '')}` : 'mailto:support@pagehero.example';
+  return (
+    <a href={href} target="_blank" rel="noreferrer" title="Talk to support"
+      className="fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg transition hover:scale-105">
+      <MessageCircle className="h-5 w-5" />
+    </a>
+  );
+}

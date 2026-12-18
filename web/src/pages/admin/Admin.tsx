@@ -1,0 +1,302 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Activity, Building, CreditCard, LogOut, Settings, ShieldAlert, SlidersHorizontal } from 'lucide-react';
+import { api } from '../../lib/api';
+import { useApi } from '../../lib/hooks';
+import { Button, Card, ErrorNote, Field, Logo, Modal, PageHeader, Spinner, Stat, StatusBadge } from '../../components/ui';
+import { dt, fmt, money } from '../../lib/format';
+
+export function AdminLogin() {
+  const [step, setStep] = useState<'pw' | 'setup' | 'code'>('pw');
+  const [f, setF] = useState({ email: '', password: '', code: '' });
+  const [setup, setSetup] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const nav = useNavigate();
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null);
+    try {
+      if (step === 'pw') {
+        const r = await api.post('/api/admin/login', { email: f.email, password: f.password });
+        if (!r.mfa_enrolled) { setSetup(await api.post('/api/admin/2fa/setup')); setStep('setup'); } else setStep('code');
+      } else { await api.post('/api/admin/2fa/verify', { code: f.code }); nav('/admin'); }
+    } catch (x: any) { setErr(x.message); }
+  };
+  return (
+    <div className="flex min-h-full items-center justify-center bg-slate-900 p-4">
+      <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-8">
+        <div className="text-center"><Logo /><p className="muted mt-1 text-xs uppercase tracking-wider">Staff console</p></div>
+        {step === 'pw' && <>
+          <Field label="Email"><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>
+          <Field label="Password"><input className="input" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
+        </>}
+        {step === 'setup' && setup && <div className="text-center text-sm"><p>Two-factor authentication is required. Scan this with an authenticator app:</p><img src={setup.qr} alt="" className="mx-auto my-3 h-44 w-44 rounded bg-white p-2" /><p className="muted break-all font-mono text-xs">{setup.secret}</p></div>}
+        {step !== 'pw' && <Field label="6-digit code"><input className="input text-center font-mono tracking-[0.4em]" inputMode="numeric" maxLength={6} autoFocus value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '') })} /></Field>}
+        <ErrorNote error={err} />
+        <Button className="w-full">{step === 'pw' ? 'Continue' : 'Verify'}</Button>
+      </form>
+    </div>
+  );
+}
+
+export function AdminLayout() {
+  const me = useApi<any>('/api/admin/me');
+  const nav = useNavigate();
+  useEffect(() => { if (me.error) nav('/admin/login'); }, [me.error]);
+  if (!me.data) return <Spinner />;
+  const items = [['/admin', 'Overview', Activity], ['/admin/payments', 'Payments', CreditCard], ['/admin/accounts', 'Accounts', Building], ['/admin/plans', 'Plans & pricing', SlidersHorizontal], ['/admin/settings', 'Settings', Settings], ['/admin/audit', 'Audit log', ShieldAlert]] as const;
+  return (
+    <div className="flex h-full">
+      <aside className="flex w-60 flex-col bg-slate-900 text-slate-300">
+        <div className="flex h-16 items-center px-5 text-white"><Logo /><span className="ml-2 rounded bg-amber-400 px-1.5 text-[10px] font-bold text-slate-900">ADMIN</span></div>
+        <nav className="flex-1 space-y-1 px-3">
+          {items.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/admin'} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-white/10 text-white' : 'hover:bg-white/5'}`}><Icon className="h-4 w-4" />{label}</NavLink>)}
+        </nav>
+        <div className="border-t border-white/10 p-4 text-xs"><p className="truncate">{me.data.email}</p>
+          <button className="mt-2 flex items-center gap-1 text-slate-400 hover:text-white" onClick={async () => { await api.post('/api/admin/logout'); nav('/admin/login'); }}><LogOut className="h-3.5 w-3.5" />Sign out</button></div>
+      </aside>
+      <main className="flex-1 overflow-y-auto p-8"><Outlet /></main>
+    </div>
+  );
+}
+
+export function AdminOverview() {
+  const { data } = useApi<any>('/api/admin/overview');
+  if (!data) return <Spinner />;
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Platform overview" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Customers" value={fmt(data.tenants.total)} hint={`${data.tenants.active} active · ${data.tenants.suspended} suspended`} />
+        <Stat label="Employees" value={fmt(data.users.employees)} />
+        <Stat label="Connected Pages" value={fmt(data.pages.n)} />
+        <Stat label="Messages this month" value={fmt(data.msgs.month)} hint={`${fmt(data.msgs.total)} all time`} />
+        <Stat label="Campaigns" value={fmt(data.campaigns.total)} hint={`${data.campaigns.sending} sending · ${data.campaigns.failed} failed`} />
+        <Stat label="Failed sends (24h)" value={fmt(data.msgs.failed_24h)} />
+        <Stat label="Pending payments" value={<Link to="/admin/payments" className="text-brand-600">{data.payments.pending}</Link>} hint={`${money(data.payments.revenue_month)} approved this month`} />
+        <Stat label="Webhooks (24h)" value={fmt(data.webhooks.total)} hint={`${data.webhooks.errors} errors · ${data.webhooks.total ? ((data.webhooks.errors / data.webhooks.total) * 100).toFixed(1) : 0}% error rate`} />
+      </div>
+      <Card title="Queue health" className="mt-6">
+        <div className="grid gap-4 sm:grid-cols-3 text-sm">
+          <div><p className="muted">Pending jobs</p><p className="text-xl font-bold">{fmt(data.queue.pending)}</p></div>
+          <div><p className="muted">Oldest due job</p><p className="text-xl font-bold">{data.queue.oldest_due ? `${Math.round((Date.now() - new Date(data.queue.oldest_due).getTime()) / 1000)}s overdue` : 'None'}</p></div>
+          <div><p className="muted">Dead jobs</p><p className="text-xl font-bold">{fmt(data.queue.dead)}</p></div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+export function AdminPayments() {
+  const [status, setStatus] = useState('pending');
+  const { data, reload } = useApi<any[]>(`/api/admin/payments?status=${status}`);
+  const [review, setReview] = useState<any>(null);
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Payments" subtitle="Check each receipt against the bank or blockchain record before approving." actions={<select className="input" value={status} onChange={(e) => setStatus(e.target.value)}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>} />
+      <Card pad={false}>
+        {!data ? <Spinner /> : !data.length ? <p className="muted p-6 text-sm">Nothing here.</p> : (
+          <table className="w-full"><thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Submitted</th><th className="th">Customer</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th" /></tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{data.map((p) => (
+              <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td"><Link to={`/admin/accounts/${p.tenant_id}`} className="font-medium hover:text-brand-600">{p.tenant_name}</Link><p className="muted text-xs">{p.user_email}</p></td>
+                <td className="td">{p.plan_name}</td><td className="td">{money(p.amount_usd)}</td><td className="td text-xs">{p.method === 'crypto' ? <>USDT TRC20<br /><span className="font-mono">{p.crypto_tx_id}</span></> : 'Bank transfer'}</td>
+                <td className="td"><StatusBadge status={p.status} />{p.reviewed_by && <p className="muted text-xs">{p.reviewed_by}</p>}</td>
+                <td className="td text-right"><Button size="sm" variant={p.status === 'pending' ? 'primary' : 'secondary'} onClick={() => setReview(p)}>{p.status === 'pending' ? 'Review' : 'View'}</Button></td></tr>
+            ))}</tbody></table>
+        )}
+      </Card>
+      {review && <ReviewModal p={review} onClose={() => { setReview(null); reload(); }} />}
+    </div>
+  );
+}
+
+function ReviewModal({ p, onClose }: { p: any; onClose: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { api.get(`/api/admin/payments/${p.id}/receipt`).then((r) => setUrl(r.url)); }, [p.id]);
+  const decide = async (decision: string) => { try { await api.post(`/api/admin/payments/${p.id}/review`, { decision, note }); onClose(); } catch (e: any) { setErr(e.message); } };
+  return (
+    <Modal open onClose={onClose} title={`${p.tenant_name} · ${p.plan_name} · ${money(p.amount_usd)}`} wide>
+      <div className="grid gap-6 md:grid-cols-2">
+        <div className="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">{!url ? <Spinner /> : p.receipt_mime === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="text-brand-600">Open PDF receipt</a> : <img src={url} alt="Receipt" className="max-h-[60vh] w-full object-contain" />}</div>
+        <div className="space-y-3 text-sm">
+          <p><span className="muted">Method:</span> {p.method === 'crypto' ? 'USDT (TRC20)' : 'Bank transfer'}</p>
+          {p.crypto_tx_id && <p className="break-all"><span className="muted">TXID:</span> <span className="font-mono">{p.crypto_tx_id}</span></p>}
+          <p><span className="muted">Submitted by:</span> {p.user_email}</p>
+          {p.status === 'pending' ? <>
+            <Field label="Internal note (shown to customer on rejection)"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+            <ErrorNote error={err} />
+            <div className="flex gap-2"><Button onClick={() => decide('approved')}>Approve & activate</Button><Button variant="danger" onClick={() => decide('rejected')}>Reject</Button></div>
+            <p className="muted text-xs">Approving activates the plan, resets the message quota and credits any referral bonus.</p>
+          </> : <p><StatusBadge status={p.status} /> {p.review_note}</p>}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export function AdminAccounts() {
+  const [search, setSearch] = useState('');
+  const { data, reload } = useApi<any[]>(`/api/admin/accounts?search=${encodeURIComponent(search)}`);
+  const [create, setCreate] = useState(false);
+  const [f, setF] = useState({ business_name: '', email: '', plan_key: 'starter' });
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader title="Customer accounts" actions={<><input className="input w-64" placeholder="Search name or email" value={search} onChange={(e) => setSearch(e.target.value)} /><Button onClick={() => setCreate(true)}>Create account</Button></>} />
+      <Card pad={false}>{!data ? <Spinner /> : (
+        <div className="overflow-x-auto"><table className="w-full"><thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Customer</th><th className="th">Plan</th><th className="th">Usage</th><th className="th">Seats</th><th className="th">Pages</th><th className="th">Campaigns</th><th className="th">Billing</th><th className="th">Status</th></tr></thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{data.map((t) => (
+            <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50"><td className="td"><Link to={`/admin/accounts/${t.id}`} className="font-medium hover:text-brand-600">{t.name}</Link><p className="muted text-xs">{t.admin_email}</p></td>
+              <td className="td">{t.plan_name}<p className="muted text-xs">{money(t.price_usd)}</p></td><td className="td text-xs tabular-nums">{fmt(t.messages_used)} / {fmt(t.message_quota + t.bonus_message_quota)}</td>
+              <td className="td text-xs">{t.employees} / {t.employee_limit}</td><td className="td">{t.pages}</td><td className="td">{t.campaigns}</td><td className="td"><StatusBadge status={t.billing_status ?? 'expired'} /></td><td className="td"><StatusBadge status={t.status} /></td></tr>
+          ))}</tbody></table></div>
+      )}</Card>
+      <Modal open={create} onClose={() => setCreate(false)} title="Create customer account">
+        <div className="space-y-3">
+          <Field label="Business name"><input className="input" value={f.business_name} onChange={(e) => setF({ ...f, business_name: e.target.value })} /></Field>
+          <Field label="Admin email" hint="They get an invite to set a password."><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+          <Field label="Plan"><select className="input" value={f.plan_key} onChange={(e) => setF({ ...f, plan_key: e.target.value })}>{['starter', 'basic', 'premium', 'business', 'custom'].map((k) => <option key={k}>{k}</option>)}</select></Field>
+          <ErrorNote error={err} />
+          <div className="flex justify-end"><Button onClick={async () => { try { await api.post('/api/admin/accounts', f); setCreate(false); reload(); } catch (e: any) { setErr(e.message); } }}>Create</Button></div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+export function AdminAccount() {
+  const { id } = useParams();
+  const { data, reload } = useApi<any>(`/api/admin/accounts/${id}`);
+  const [f, setF] = useState<any>(null);
+  const [bonus, setBonus] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const nav = useNavigate();
+  useEffect(() => { if (data) setF({ message_quota: data.message_quota, employee_limit: data.employee_limit, plan_key: data.plan?.key }); }, [data]);
+  if (!data || !f) return <Spinner />;
+  const run = async (fn: () => Promise<any>, ok: string) => { try { await fn(); setMsg(ok); reload(); } catch (e: any) { setMsg(e.message); } };
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title={data.name} subtitle={<span className="flex items-center gap-2"><StatusBadge status={data.status} />created {dt(data.created_at)}</span>}
+        actions={<>
+          {data.status === 'active' ? <Button variant="danger" onClick={() => confirm('Suspend this customer? All sessions are revoked and sending stops.') && run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'suspended' }), 'Suspended.')}>Suspend</Button>
+            : <Button onClick={() => run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'active' }), 'Reactivated.')}>Reactivate</Button>}
+          <Button variant="secondary" onClick={async () => { if (confirm('Delete this account? Data is retained per retention policy but the workspace is closed.')) { await api.del(`/api/admin/accounts/${id}`); nav('/admin/accounts'); } }}>Delete</Button>
+        </>} />
+      {msg && <p className="mb-4 rounded-lg bg-slate-100 px-4 py-2 text-sm dark:bg-slate-800">{msg}</p>}
+      <div className="grid gap-4 sm:grid-cols-4">
+        <Stat label="Plan" value={data.plan?.name} /><Stat label="Messages used" value={fmt(data.messages_used)} hint={`of ${fmt(data.message_quota + data.bonus_message_quota)} (${fmt(data.bonus_message_quota)} bonus)`} />
+        <Stat label="Users" value={data.users.length} hint={`seat limit ${data.employee_limit}`} /><Stat label="Pages" value={data.pages.length} />
+      </div>
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <Card title="Plan, quota & limits">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Plan" hint="Changing plan activates it now and resets usage."><select className="input" value={f.plan_key} onChange={(e) => setF({ ...f, plan_key: e.target.value })}>{['starter', 'basic', 'premium', 'business', 'custom'].map((k) => <option key={k}>{k}</option>)}</select></Field>
+            <Field label="Monthly message quota"><input className="input" type="number" value={f.message_quota} onChange={(e) => setF({ ...f, message_quota: Number(e.target.value) })} /></Field>
+            <Field label="Employee seat limit"><input className="input" type="number" value={f.employee_limit} onChange={(e) => setF({ ...f, employee_limit: Number(e.target.value) })} /></Field>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button onClick={() => run(() => api.put(`/api/admin/accounts/${id}`, { message_quota: f.message_quota, employee_limit: f.employee_limit }), 'Limits saved.')}>Save limits</Button>
+            {f.plan_key !== data.plan?.key && <Button variant="secondary" onClick={() => run(() => api.put(`/api/admin/accounts/${id}`, { plan_key: f.plan_key }), 'Plan changed.')}>Apply plan</Button>}
+            <Button variant="ghost" onClick={() => run(() => api.post(`/api/admin/accounts/${id}/reset-usage`), 'Usage reset.')}>Reset usage</Button>
+          </div>
+          <div className="mt-4 flex gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><input className="input" type="number" placeholder="Bonus messages (negative to remove)" value={bonus} onChange={(e) => setBonus(e.target.value)} />
+            <Button variant="secondary" onClick={() => run(() => api.put(`/api/admin/accounts/${id}`, { add_bonus_messages: Number(bonus) }), 'Bonus updated.').then(() => setBonus(''))}>Add bonus</Button></div>
+        </Card>
+        <Card title="Users" pad={false}>
+          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">{data.users.map((u: any) => (
+            <li key={u.id} className="flex items-center justify-between px-5 py-2.5"><span>{u.email}<span className="muted ml-2 text-xs">{u.role.replace('_', ' ')}</span></span>
+              <span className="flex items-center gap-2"><StatusBadge status={u.status} />{u.status !== 'invited' && <button className="text-xs text-brand-600" onClick={() => run(() => api.post(`/api/admin/accounts/${id}/users/${u.id}/status`, { active: u.status !== 'active' }), 'User updated.')}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>}</span></li>
+          ))}</ul>
+          <AddUser id={id!} onDone={reload} />
+        </Card>
+        <Card title="Recent campaigns" pad={false}>
+          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">{data.campaigns.map((c: any) => <li key={c.id} className="flex justify-between px-5 py-2.5"><span>{c.name}</span><span className="muted text-xs">{c.sent_count}/{c.total_recipients} · <StatusBadge status={c.status} /></span></li>)}
+            {!data.campaigns.length && <li className="muted px-5 py-3">None</li>}</ul>
+        </Card>
+        <Card title="Security log" pad={false}>
+          <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto text-xs dark:divide-slate-800">{data.security.map((s: any, i: number) => <li key={i} className="flex justify-between px-5 py-2"><span className="font-mono">{s.action}</span><span className="muted">{s.actor_role} · {dt(s.created_at)}</span></li>)}</ul>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function AddUser({ id, onDone }: { id: string; onDone: () => void }) {
+  const [email, setEmail] = useState('');
+  return <div className="flex gap-2 border-t border-slate-200 p-4 dark:border-slate-800"><input className="input" type="email" placeholder="Add customer admin by email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button variant="secondary" onClick={async () => { try { await api.post(`/api/admin/accounts/${id}/users`, { email }); setEmail(''); onDone(); } catch (e: any) { alert(e.message); } }}>Invite</Button></div>;
+}
+
+export function AdminPlans() {
+  const { data, reload } = useApi<any>('/api/admin/plans');
+  const [edits, setEdits] = useState<Record<string, any>>({});
+  if (!data) return <Spinner />;
+  const val = (p: any, k: string) => edits[p.key]?.[k] ?? p[k] ?? '';
+  const set = (p: any, k: string, v: any) => setEdits({ ...edits, [p.key]: { ...edits[p.key], [k]: v } });
+  const save = async (p: any) => {
+    const e = edits[p.key] ?? {};
+    const num = (v: any) => (v === '' ? null : Number(v));
+    await api.put(`/api/admin/plans/${p.key}`, { ...('name' in e ? { name: e.name } : {}), ...('price_usd' in e ? { price_usd: num(e.price_usd) } : {}), ...('monthly_message_quota' in e ? { monthly_message_quota: num(e.monthly_message_quota) } : {}), ...('employee_seat_limit' in e ? { employee_seat_limit: num(e.employee_seat_limit) } : {}), ...('is_public' in e ? { is_public: e.is_public } : {}) });
+    setEdits({ ...edits, [p.key]: undefined }); reload();
+  };
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Plans & pricing" subtitle="Changes apply to new purchases and renewals. Existing customers keep their current quota until their next approval." />
+      <Card pad={false}><table className="w-full"><thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Plan</th><th className="th">Price (USD)</th><th className="th">Messages / month</th><th className="th">Seats</th><th className="th">Public</th><th className="th" /></tr></thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{data.plans.map((p: any) => (
+          <tr key={p.key}><td className="td"><input className="input" value={val(p, 'name')} onChange={(e) => set(p, 'name', e.target.value)} /><p className="muted mt-1 font-mono text-xs">{p.key}</p></td>
+            <td className="td"><input className="input" type="number" value={val(p, 'price_usd')} onChange={(e) => set(p, 'price_usd', e.target.value)} /></td>
+            <td className="td"><input className="input" type="number" value={val(p, 'monthly_message_quota')} onChange={(e) => set(p, 'monthly_message_quota', e.target.value)} /></td>
+            <td className="td"><input className="input" type="number" value={val(p, 'employee_seat_limit')} onChange={(e) => set(p, 'employee_seat_limit', e.target.value)} /></td>
+            <td className="td"><input type="checkbox" checked={!!val(p, 'is_public')} onChange={(e) => set(p, 'is_public', e.target.checked)} /></td>
+            <td className="td"><Button size="sm" disabled={!edits[p.key]} onClick={() => save(p)}>Save</Button></td></tr>
+        ))}</tbody></table></Card>
+      <Card title="Referral bonus (messages awarded to the referrer)" className="mt-6" pad={false}>
+        <table className="w-full"><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{data.referral_bonus.map((b: any) => <BonusRow key={b.plan_key} b={b} onSaved={reload} />)}</tbody></table>
+      </Card>
+    </div>
+  );
+}
+
+function BonusRow({ b, onSaved }: { b: any; onSaved: () => void }) {
+  const [v, setV] = useState(String(b.bonus_messages));
+  return <tr><td className="td font-mono">{b.plan_key}</td><td className="td"><input className="input max-w-[200px]" type="number" value={v} onChange={(e) => setV(e.target.value)} /></td><td className="td"><Button size="sm" variant="secondary" onClick={async () => { await api.put(`/api/admin/referral-bonus/${b.plan_key}`, { bonus_messages: Number(v) }); onSaved(); }}>Save</Button></td></tr>;
+}
+
+export function AdminSettings() {
+  const { data, reload } = useApi<any>('/api/admin/settings');
+  if (!data) return <Spinner />;
+  const sections: [string, string, string[]][] = [['bank', 'Bank transfer details', ['bank_name', 'account_name', 'account_number', 'iban']], ['crypto', 'Crypto (USDT TRC20)', ['network', 'wallet_address']], ['support', 'Support', ['whatsapp', 'email', 'sla']]];
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader title="Platform settings" subtitle="Shown to customers on the Billing screen and in the support widget." />
+      {sections.map(([key, title, fields]) => <SettingsCard key={key} k={key} title={title} fields={fields} value={data[key] ?? {}} onSaved={reload} />)}
+    </div>
+  );
+}
+
+function SettingsCard({ k, title, fields, value, onSaved }: { k: string; title: string; fields: string[]; value: any; onSaved: () => void }) {
+  const [v, setV] = useState<any>(value);
+  const [ok, setOk] = useState(false);
+  return (
+    <Card title={title}>
+      <div className="grid gap-3 sm:grid-cols-2">{fields.map((f) => <Field key={f} label={f.replace(/_/g, ' ')}><input className="input" value={v[f] ?? ''} onChange={(e) => { setV({ ...v, [f]: e.target.value }); setOk(false); }} /></Field>)}</div>
+      <Button className="mt-4" onClick={async () => { await api.put(`/api/admin/settings/${k}`, v); setOk(true); onSaved(); }}>{ok ? 'Saved' : 'Save'}</Button>
+    </Card>
+  );
+}
+
+export function AdminAudit() {
+  const { data } = useApi<any[]>('/api/admin/audit?limit=200');
+  if (!data) return <Spinner />;
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader title="Audit log" subtitle="Every privileged and security-sensitive action across the platform. Append-only." />
+      <Card pad={false}><div className="overflow-x-auto"><table className="w-full"><thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">When</th><th className="th">Actor</th><th className="th">Action</th><th className="th">Customer</th><th className="th">Details</th><th className="th">IP</th></tr></thead>
+        <tbody className="divide-y divide-slate-100 text-xs dark:divide-slate-800">{data.map((a) => (
+          <tr key={a.id}><td className="td whitespace-nowrap text-xs">{dt(a.created_at)}</td><td className="td text-xs">{a.actor_role}</td><td className="td font-mono text-xs">{a.action}</td><td className="td text-xs">{a.tenant_name ?? '—'}</td>
+            <td className="td muted max-w-sm truncate text-xs" title={JSON.stringify(a.metadata_json)}>{JSON.stringify(a.metadata_json)}</td><td className="td muted text-xs">{a.ip_address}</td></tr>
+        ))}</tbody></table></div></Card>
+    </div>
+  );
+}

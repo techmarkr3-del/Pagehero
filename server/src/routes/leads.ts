@@ -1,0 +1,260 @@
+import { Router } from 'express';
+import { q, one, tx } from '../db.js';
+import { assertLeadAccess, leadScope, assertPageAccess } from '../lib/actor.js';
+import { presentLead, visibilityFor } from '../lib/masking.js';
+import { pageQuery, parse, uuid, z } from '../lib/validate.js';
+import { audit } from '../lib/audit.js';
+import { badRequest, forbidden, notFound } from '../lib/errors.js';
+import { decryptSecret } from '../lib/crypto.js';
+import { meta, MetaApiError } from '../meta/client.js';
+import { assertCanSend } from '../lib/quota.js';
+import { publishLeadEvent } from '../lib/realtime.js';
+import { renderTemplate } from '../lib/templateValidation.js';
+
+export const leads = Router();
+
+const LEAD_COLS = `l.id, l.page_id, l.psid, l.name, l.profile_pic_url, l.phone, l.email, l.notes, l.last_message_at, l.last_inbound_at,
+  l.last_message_preview, l.unread_count, l.created_at, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link,
+  COALESCE((SELECT json_agg(json_build_object('id', lb.id, 'name', lb.name, 'color', lb.color) ORDER BY lb.name)
+              FROM lead_labels ll JOIN labels lb ON lb.id=ll.label_id WHERE ll.lead_id=l.id), '[]') AS labels,
+  (SELECT json_agg(json_build_object('id', u.id, 'name', u.name)) FROM employee_leads el JOIN users u ON u.id=el.user_id WHERE el.lead_id=l.id) AS assignees`;
+
+function buildLeadQuery(req: any, params: unknown[]) {
+  const a = req.actor!;
+  let where = leadScope(a, params);
+  const { page_id, label_id, search, unread } = req.query;
+  if (page_id) { params.push(String(page_id)); where += ` AND l.page_id::text = $${params.length}`; }
+  if (label_id) { params.push(String(label_id)); where += ` AND EXISTS (SELECT 1 FROM lead_labels x WHERE x.lead_id=l.id AND x.label_id::text=$${params.length})`; }
+  if (unread === 'true') where += ' AND l.unread_count > 0';
+  if (search) {
+    const v = visibilityFor(a);
+    // Employees without full-name access can only search by PSID, so search can't be used to unmask names.
+    if (!v.fullName && !v.psid) where += ' AND false';
+    else {
+      params.push(`%${String(search).toLowerCase()}%`);
+      where += v.fullName ? ` AND (lower(l.name) LIKE $${params.length} OR l.psid LIKE $${params.length})` : ` AND l.psid LIKE $${params.length}`;
+    }
+  }
+  return where;
+}
+
+leads.get('/', async (req, res) => {
+  const a = req.actor!;
+  a.require('view_leads');
+  const { limit, offset } = pageQuery(req.query);
+  const params: unknown[] = [];
+  const where = buildLeadQuery(req, params);
+  const total = (await one(`SELECT count(*)::int n FROM leads l WHERE ${where}`, params)).n;
+  const rows = await q(`SELECT ${LEAD_COLS} FROM leads l JOIN pages p ON p.id=l.page_id WHERE ${where}
+                        ORDER BY l.last_message_at DESC NULLS LAST LIMIT ${limit} OFFSET ${offset}`, params);
+  const v = visibilityFor(a);
+  res.json({ total, items: rows.map((r) => presentLead(r, v)) });
+});
+
+leads.get('/export', async (req, res) => {
+  const a = req.actor!;
+  a.require('export_leads');
+  if (a.role === 'employee' && a.settings.restrict_lead_export) throw forbidden('Lead export is restricted in this workspace');
+  const params: unknown[] = [];
+  const rows = await q(`SELECT ${LEAD_COLS} FROM leads l JOIN pages p ON p.id=l.page_id WHERE ${buildLeadQuery(req, params)} ORDER BY l.created_at`, params);
+  const v = visibilityFor(a);
+  const esc = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  const lines = ['name,psid,page,labels,last_message_at'];
+  for (const r of rows.map((x) => presentLead(x, v))) lines.push([r.name, r.psid, r.page_name, r.labels.map((l: any) => l.name).join('|'), r.last_message_at?.toISOString?.() ?? ''].map(esc).join(','));
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'lead.exported', metadata: { count: rows.length }, req });
+  res.type('text/csv').attachment('leads.csv').send(lines.join('\n'));
+});
+
+leads.get('/:id', async (req, res) => {
+  const a = req.actor!;
+  a.require('view_leads');
+  await assertLeadAccess(a, req.params.id);
+  const lead = await one(`SELECT ${LEAD_COLS} FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1`, [req.params.id]);
+  res.json(presentLead(lead, visibilityFor(a)));
+});
+
+leads.get('/:id/messages', async (req, res) => {
+  const a = req.actor!;
+  a.require('view_inbox');
+  await assertLeadAccess(a, req.params.id);
+  const v = visibilityFor(a);
+  // Without history permission an employee only sees the latest inbound message they need to answer.
+  const rows = v.history
+    ? await q(`SELECT m.id, m.direction, m.kind, m.body, m.status, m.tag, m.created_at, u.name AS sent_by
+                 FROM messages m LEFT JOIN users u ON u.id=m.sent_by_user_id WHERE m.lead_id=$1 ORDER BY m.created_at`, [req.params.id])
+    : await q(`SELECT id, direction, kind, body, status, tag, created_at FROM messages WHERE lead_id=$1 AND direction='in' ORDER BY created_at DESC LIMIT 1`, [req.params.id]);
+  const lead = await one('SELECT last_inbound_at FROM leads WHERE id=$1', [req.params.id]);
+  res.json({ messages: rows, window_open: !!lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000 });
+});
+
+leads.post('/:id/read', async (req, res) => {
+  const a = req.actor!;
+  a.require('view_inbox');
+  await assertLeadAccess(a, req.params.id);
+  await q('UPDATE leads SET unread_count=0 WHERE id=$1', [req.params.id]);
+  res.json({ ok: true });
+});
+
+/**
+ * Inbox reply. Inside the 24h window this is a standard RESPONSE. Outside it, it may only be sent as a
+ * HUMAN_AGENT-tagged reply typed by a person (the client must confirm) — never automated.
+ */
+leads.post('/:id/reply', async (req, res) => {
+  const a = req.actor!;
+  a.require('reply_conversations');
+  await assertLeadAccess(a, req.params.id);
+  const b = parse(z.object({ text: z.string().trim().min(1).max(2000), human_agent: z.boolean().optional() }), req.body);
+  const lead = await one(`SELECT l.*, p.fb_page_id, p.access_token_encrypted, p.status AS page_status FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1`, [req.params.id]);
+  if (lead.page_status !== 'active') throw badRequest('This Page is disconnected. Reconnect it to reply.');
+  const inWindow = lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000;
+  const humanAgentWindow = lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 7 * 24 * 3600 * 1000;
+  let tag: 'HUMAN_AGENT' | undefined;
+  if (!inWindow) {
+    if (!humanAgentWindow) throw badRequest('This customer last wrote more than 7 days ago. Use an approved Utility template instead.');
+    if (!b.human_agent) throw badRequest('The 24-hour window has closed. Confirm this is a human agent reply to send with the HUMAN_AGENT tag.', { needs_human_agent: true });
+    tag = 'HUMAN_AGENT';
+  }
+  let result;
+  try {
+    result = await meta.sendText(lead.fb_page_id, decryptSecret(lead.access_token_encrypted), lead.psid, b.text, tag);
+  } catch (e) {
+    await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, sent_by_user_id, kind, status, error) VALUES ($1,$2,$3,$4,'reply','failed',$5)`,
+      [a.tenantId, lead.page_id, lead.id, a.userId, (e as Error).message]);
+    throw badRequest(e instanceof MetaApiError ? `Meta rejected the message: ${e.message}` : 'Message could not be sent');
+  }
+  const msg = await tx(async (db) => {
+    const m = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, tag, sent_by_user_id)
+                         VALUES ($1,$2,$3,'out','text',$4,$5,$6,$7) RETURNING *`, [a.tenantId, lead.id, lead.page_id, b.text, result.message_id, tag ?? null, a.userId], db);
+    await q(`UPDATE leads SET last_message_at=now(), last_message_preview=$2, unread_count=0 WHERE id=$1`, [lead.id, b.text.slice(0, 140)], db);
+    await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, sent_by_user_id, kind, status, message_id) VALUES ($1,$2,$3,$4,'reply','sent',$5)`,
+      [a.tenantId, lead.page_id, lead.id, a.userId, result.message_id], db);
+    return m;
+  });
+  publishLeadEvent(a.tenantId, lead.id, 'message', { message: { ...msg, sent_by: a.name } }).catch(() => {});
+  res.json({ ...msg, sent_by: a.name });
+});
+
+/** Single-recipient Utility template send (Inbox → pick lead → send template → logged). */
+leads.post('/:id/send-template', async (req, res) => {
+  const a = req.actor!;
+  a.require('send_individual');
+  await assertLeadAccess(a, req.params.id);
+  const b = parse(z.object({ template_id: uuid, values: z.array(z.string().max(300)).max(20) }), req.body);
+  const lead = await one(`SELECT l.*, p.fb_page_id, p.access_token_encrypted, p.status AS page_status FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1`, [req.params.id]);
+  const t = await one(`SELECT * FROM templates WHERE id=$1 AND tenant_id=$2`, [b.template_id, a.tenantId]);
+  if (!t) throw notFound('Template not found');
+  if (t.meta_status !== 'approved') throw badRequest('Template is not approved yet');
+  if (b.values.length < t.variables_count) throw badRequest(`This template needs ${t.variables_count} values`);
+  if (lead.page_status !== 'active') throw badRequest('Page is disconnected');
+  await assertCanSend(a, 1);
+  const used = await one(`UPDATE tenants SET messages_used=messages_used+1 WHERE id=$1 AND messages_used < message_quota + bonus_message_quota RETURNING id`, [a.tenantId]);
+  if (!used) throw badRequest('Message quota exhausted');
+  try {
+    const r = await meta.sendUtilityTemplate(lead.fb_page_id, decryptSecret(lead.access_token_encrypted), lead.psid, { name: t.name, language: t.language, values: b.values });
+    const body = renderTemplate(t.body_text, b.values);
+    const m = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, sent_by_user_id) VALUES ($1,$2,$3,'out','template',$4,$5,$6) RETURNING *`,
+      [a.tenantId, lead.id, lead.page_id, body, r.message_id, a.userId]);
+    await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, template_id, sent_by_user_id, status, message_id) VALUES ($1,$2,$3,$4,$5,'sent',$6)`,
+      [a.tenantId, lead.page_id, lead.id, t.id, a.userId, r.message_id]);
+    await q(`UPDATE leads SET last_message_at=now(), last_message_preview=$2 WHERE id=$1`, [lead.id, body.slice(0, 140)]);
+    publishLeadEvent(a.tenantId, lead.id, 'message', { message: { ...m, sent_by: a.name } }).catch(() => {});
+    res.json(m);
+  } catch (e) {
+    await q('UPDATE tenants SET messages_used=GREATEST(messages_used-1,0) WHERE id=$1', [a.tenantId]);
+    await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, template_id, sent_by_user_id, status, error) VALUES ($1,$2,$3,$4,$5,'failed',$6)`,
+      [a.tenantId, lead.page_id, lead.id, t.id, a.userId, (e as Error).message]);
+    throw badRequest(`Send failed: ${(e as Error).message}`);
+  }
+});
+
+leads.put('/:id/labels', async (req, res) => {
+  const a = req.actor!;
+  a.require('manage_labels');
+  await assertLeadAccess(a, req.params.id);
+  const b = parse(z.object({ label_ids: z.array(uuid).max(50) }), req.body);
+  const valid = await q('SELECT id FROM labels WHERE tenant_id=$1 AND id = ANY($2::uuid[])', [a.tenantId, b.label_ids]);
+  if (valid.length !== b.label_ids.length) throw notFound('Label not found');
+  await tx(async (db) => {
+    await q('DELETE FROM lead_labels WHERE lead_id=$1', [req.params.id], db);
+    for (const l of valid) await q('INSERT INTO lead_labels (lead_id, label_id) VALUES ($1,$2)', [req.params.id, l.id], db);
+  });
+  res.json({ ok: true });
+});
+
+leads.put('/:id/notes', async (req, res) => {
+  const a = req.actor!;
+  a.require('add_notes');
+  await assertLeadAccess(a, req.params.id);
+  const b = parse(z.object({ notes: z.string().max(5000) }), req.body);
+  await q('UPDATE leads SET notes=$2 WHERE id=$1', [req.params.id, b.notes]);
+  res.json({ ok: true });
+});
+
+/** Assign a lead to employees (who must have access to its Page). */
+leads.put('/:id/assignees', async (req, res) => {
+  const a = req.actor!;
+  a.require('assign_leads');
+  await assertLeadAccess(a, req.params.id);
+  const b = parse(z.object({ user_ids: z.array(uuid).max(50) }), req.body);
+  const lead = await one('SELECT page_id FROM leads WHERE id=$1', [req.params.id]);
+  const users = await q(`SELECT u.id FROM users u WHERE u.tenant_id=$1 AND u.role='employee' AND u.id = ANY($2::uuid[])`, [a.tenantId, b.user_ids]);
+  if (users.length !== b.user_ids.length) throw notFound('Employee not found');
+  await tx(async (db) => {
+    await q('DELETE FROM employee_leads WHERE lead_id=$1', [req.params.id], db);
+    for (const u of users) {
+      await q('INSERT INTO employee_leads (user_id, lead_id) VALUES ($1,$2)', [u.id, req.params.id], db);
+      await q('INSERT INTO employee_pages (user_id, page_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [u.id, lead.page_id], db);
+    }
+  });
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'lead.assigned', resourceType: 'lead', resourceId: req.params.id, metadata: { user_ids: b.user_ids }, req });
+  res.json({ ok: true });
+});
+
+// ───── Labels ─────
+export const labels = Router();
+labels.get('/', async (req, res) => {
+  const a = req.actor!;
+  const params: unknown[] = [];
+  const scope = leadScope(a, params);
+  params.push(a.tenantId);
+  const rows = await q(`SELECT lb.*, (SELECT count(*)::int FROM lead_labels ll JOIN leads l ON l.id=ll.lead_id WHERE ll.label_id=lb.id AND ${scope}) AS lead_count
+                          FROM labels lb WHERE lb.tenant_id=$${params.length} ORDER BY lb.name`, params);
+  res.json(rows);
+});
+const labelBody = z.object({ name: z.string().trim().min(1).max(40), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) });
+labels.post('/', async (req, res) => {
+  const a = req.actor!; a.require('manage_labels');
+  const b = parse(labelBody, req.body);
+  const r = await one(`INSERT INTO labels (tenant_id, name, color) VALUES ($1,$2,$3) ON CONFLICT (tenant_id, name) DO NOTHING RETURNING *`, [a.tenantId, b.name, b.color]);
+  if (!r) throw badRequest('A label with that name already exists');
+  res.status(201).json(r);
+});
+labels.put('/:id', async (req, res) => {
+  const a = req.actor!; a.require('manage_labels');
+  const b = parse(labelBody, req.body);
+  const r = await one(`UPDATE labels SET name=$3, color=$4 WHERE id::text=$1 AND tenant_id=$2 RETURNING *`, [req.params.id, a.tenantId, b.name, b.color]);
+  if (!r) throw notFound();
+  res.json(r);
+});
+labels.delete('/:id', async (req, res) => {
+  const a = req.actor!; a.require('manage_labels');
+  const r = await one(`DELETE FROM labels WHERE id::text=$1 AND tenant_id=$2 RETURNING id`, [req.params.id, a.tenantId]);
+  if (!r) throw notFound();
+  res.json({ ok: true });
+});
+
+// ───── Canned replies ─────
+export const canned = Router();
+canned.get('/', async (req, res) => res.json(await q('SELECT * FROM canned_replies WHERE tenant_id=$1 ORDER BY title', [req.actor!.tenantId])));
+canned.post('/', async (req, res) => {
+  const a = req.actor!; a.require('reply_conversations');
+  const b = parse(z.object({ title: z.string().trim().min(1).max(60), body: z.string().trim().min(1).max(2000) }), req.body);
+  res.status(201).json(await one('INSERT INTO canned_replies (tenant_id, title, body) VALUES ($1,$2,$3) RETURNING *', [a.tenantId, b.title, b.body]));
+});
+canned.delete('/:id', async (req, res) => {
+  const a = req.actor!; a.require('reply_conversations');
+  await q('DELETE FROM canned_replies WHERE id::text=$1 AND tenant_id=$2', [req.params.id, a.tenantId]);
+  res.json({ ok: true });
+});
+
+export { assertPageAccess };
