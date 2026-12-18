@@ -13,21 +13,21 @@ export function MarketingLayout() {
   return (
     <div className="min-h-full bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-hair bg-paper/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-6">
-          <Link to="/" className="text-ink"><Logo /></Link>
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
+          <Link to="/" className="shrink-0 whitespace-nowrap text-ink"><Logo /></Link>
           <nav className="hidden items-center text-sm md:flex">
             <a href="/#features" className={navLink}>Features</a>
             <a href="/#how" className={navLink}>How it works</a>
             <a href="/#pricing" className={navLink}>Pricing</a>
             <a href="/#faq" className={navLink}>FAQ</a>
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1 whitespace-nowrap sm:gap-2">
             <button onClick={toggle} title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
               className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-paper-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
               {dark ? <Sun className="h-4 w-4" strokeWidth={1.75} /> : <Moon className="h-4 w-4" strokeWidth={1.75} />}
             </button>
             <Link to="/auth" className={`${navLink} text-sm`}>Sign in</Link>
-            <Link to="/auth?tab=signup" className="inline-flex h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper">Start free trial</Link>
+            <Link to="/auth?tab=signup" className="inline-flex h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper"><span className="sm:hidden">Try free</span><span className="hidden sm:inline">Start free trial</span></Link>
           </div>
         </div>
       </header>
