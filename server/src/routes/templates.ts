@@ -26,8 +26,14 @@ templates.get('/', async (req, res) => {
   res.json(rows);
 });
 
+/** Meta's template library search takes a Page access token: use any active Page of the workspace. */
+async function libraryToken(tenantId: string) {
+  const p = await one(`SELECT access_token_encrypted FROM pages WHERE tenant_id=$1 AND status='active' ORDER BY created_at LIMIT 1`, [tenantId]);
+  return p ? decryptSecret(p.access_token_encrypted) : undefined;
+}
+
 templates.get('/library', async (req, res) => {
-  const items = await meta.searchLibrary(String(req.query.q ?? ''), req.query.language ? String(req.query.language) : undefined);
+  const items = await meta.searchLibrary(String(req.query.q ?? ''), req.query.language ? String(req.query.language) : undefined, await libraryToken(req.actor!.tenantId));
   res.json(items);
 });
 
@@ -63,7 +69,7 @@ async function submitToMeta(tenantId: string, templateId: string, page: any, t: 
 templates.post('/clone', async (req, res) => {
   const a = req.actor!; a.require('manage_templates');
   const b = parse(z.object({ library_name: z.string().max(512), language: z.string().max(10), page_ids: z.array(uuid).min(1).max(50), examples: z.array(z.string().max(200)).max(20).default([]) }), req.body);
-  const lib = (await meta.searchLibrary(b.library_name, b.language)).find((t) => t.name === b.library_name && t.language === b.language);
+  const lib = (await meta.searchLibrary(b.library_name, b.language, await libraryToken(a.tenantId))).find((t) => t.name === b.library_name && t.language === b.language);
   if (!lib) throw notFound('Library template not found');
   const pages = await resolvePages(a, b.page_ids);
   const examples = b.examples.length ? b.examples : lib.example;
