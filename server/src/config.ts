@@ -12,7 +12,8 @@ export const config = {
   isProd,
   isTest: process.env.NODE_ENV === 'test',
   port: Number(process.env.PORT ?? 4000),
-  appUrl: env('APP_URL', 'http://localhost:5173'),
+  // On Render, RENDER_EXTERNAL_URL is set to the service's public URL.
+  appUrl: env('APP_URL', process.env.RENDER_EXTERNAL_URL ?? 'http://localhost:5173'),
   databaseUrl: env('DATABASE_URL', 'postgres://pagehero:pagehero@localhost:5432/pagehero'),
   sessionSecret: env('SESSION_SECRET', isProd ? undefined : 'dev-session-secret-change-me'),
   // 32-byte key, base64. Used for AES-256-GCM encryption of Page access tokens.

@@ -1,0 +1,35 @@
+# Render Blueprint: one Docker web service (API + web app + in-process campaign worker) and a Postgres database.
+# Free plans: the web service sleeps after 15 minutes idle (the worker sleeps with it),
+# the free database expires after 30 days, and uploaded receipts are lost on restart.
+# Move both to paid plans (and STORAGE_DRIVER to object storage) before real customers use it.
+services:
+  - type: web
+    name: pagehero
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pagehero-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      - key: META_MODE
+        value: mock
+      - key: SEED_ON_START
+        value: 'true'
+      - key: SEED_DEMO
+        value: 'true'
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: pagehero-db
+    plan: free
+    databaseName: pagehero
+    user: pagehero
