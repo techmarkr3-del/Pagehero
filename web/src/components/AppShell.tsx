@@ -148,7 +148,7 @@ export function SupportWidget({ number }: { number?: string }) {
   const href = number ? `https://wa.me/${number.replace(/\D/g, '')}` : 'mailto:support@pagehero.example';
   return (
     <a href={href} target="_blank" rel="noreferrer" title="Talk to support"
-      className="fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg transition hover:scale-105">
+      className="fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
       <MessageCircle className="h-5 w-5" />
     </a>
   );

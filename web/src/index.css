@@ -4,22 +4,67 @@
 
 @theme {
   --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-200: #c7d2fe;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5;
-  --color-brand-700: #4338ca;
-  --color-brand-900: #1e1b4b;
-  --color-spark: #fbbf24;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Counter teal: the one accent */
+  --color-brand-50: #edf6f3;
+  --color-brand-100: #d5ebe3;
+  --color-brand-200: #a9d5c7;
+  --color-brand-500: #1f8a74;
+  --color-brand-600: #0f6b5c;
+  --color-brand-700: #0b594c;
+  --color-brand-900: #07302a;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+/* Warm paper ramp for the marketing site. Values switch with the theme. */
+:root {
+  --paper: #f7f4ee;
+  --paper-card: #fdfbf7;
+  --paper-raised: #efe9df;
+  --ink: #1f1b16;
+  --ink-2: #5e554a;
+  --ink-3: #736a5e;
+  --hair: rgb(31 27 22 / 0.09);
+  --accent: #0f6b5c;
+  --accent-hover: #0b594c;
+  --accent-soft: #e3efea;
+}
+.dark {
+  --paper: #161513;
+  --paper-card: #1c1a18;
+  --paper-raised: #262421;
+  --ink: #efe9de;
+  --ink-2: #aaa398;
+  --ink-3: #8f897f;
+  --hair: rgb(239 233 222 / 0.09);
+  --accent: #4fb39c;
+  --accent-hover: #6cc4ae;
+  --accent-soft: #1f2f2a;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-card: var(--paper-card);
+  --color-paper-raised: var(--paper-raised);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-hair: var(--hair);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 480ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
 
 html, body, #root { height: 100%; }
 body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
 
 .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900; }
-.input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900; }
+.input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900; }
 .label { @apply mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400; }
-.th { @apply px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
+.th { @apply px-4 py-2.5 text-left text-xs font-medium text-slate-500; }
 .td { @apply px-4 py-3 text-sm; }
 .muted { @apply text-slate-500 dark:text-slate-400; }

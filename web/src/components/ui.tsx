@@ -153,8 +153,8 @@ export function Spinner() { return <div className="flex justify-center p-10"><Lo
 
 export function Logo({ className = '' }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-2 font-bold tracking-tight ${className}`}>
-      <img src="/favicon.svg" alt="" className="h-7 w-7" /> Page Hero
+    <span className={`inline-flex items-center gap-2 font-semibold ${className}`}>
+      <img src="/favicon.svg" alt="" className="h-6 w-6" /> Page Hero
     </span>
   );
 }
