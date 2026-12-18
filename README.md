@@ -92,4 +92,18 @@ The Blueprint keeps the Meta simulator on (`META_MODE=mock`) and sets `SEED_ON_S
 
 Free-plan limits: the service sleeps after 15 minutes idle and takes about a minute to wake, the free database expires after 30 days, and uploaded receipts are lost on restart. Before real customers, move to paid plans, add SMTP, and turn `SEED_DEMO` off.
 
+### Deploy to Railway (no card needed)
+
+Railway's free trial and Free plan don't ask for a card. `railway.json` tells Railway to build the Dockerfile and health-check `/api/health`.
+
+1. In Railway, create a project from this GitHub repository, and add a **PostgreSQL** database to the same project.
+2. On the Page Hero service, set these variables:
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
+   - `META_MODE` = `mock`, `SEED_ON_START` = `true`, `SEED_DEMO` = `true`
+   - `AUTO_SECRETS` = `true`
+   - `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the Super Admin console
+3. Under **Settings > Networking**, click **Generate Domain**. `APP_URL` falls back to that domain.
+
+`AUTO_SECRETS=true` generates `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY` on the first boot and keeps them in the database. That's fine for a demo, but set both variables yourself before connecting real Facebook Pages. On the Free plan, the service sleeps after a few minutes idle and wakes on the next visit.
+
 See [docs/architecture.md](docs/architecture.md) for how tenancy, permissions, privacy masking, the queue and billing fit together.

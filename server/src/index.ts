@@ -1,7 +1,11 @@
-import { createApp } from './app.js';
-import { config } from './config.js';
-import { migrate } from './migrate.js';
-import { startWorker } from './worker.js';
+import { bootstrapSecrets } from './bootstrap-secrets.js';
+
+// Secrets must be in place before config.ts reads the environment, so the rest is imported afterwards.
+await bootstrapSecrets();
+const { createApp } = await import('./app.js');
+const { config } = await import('./config.js');
+const { migrate } = await import('./migrate.js');
+const { startWorker } = await import('./worker.js');
 
 await migrate();
 // SEED_ON_START=true creates plans, settings and the first Super Admin on boot (idempotent).
