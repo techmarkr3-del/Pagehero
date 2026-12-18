@@ -103,7 +103,7 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
         <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-5 py-3 dark:border-stone-800 dark:bg-stone-900">
           <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} />
           <div className="min-w-0"><p className="truncate font-semibold">{lead.name || 'Messenger user'}</p><p className="muted truncate text-xs">{lead.page_name} · PSID {lead.psid}</p></div>
-          {msgs.data && <span className="ml-auto">{msgs.data.window_open ? <Badge tone="green">24h window open</Badge> : <Badge tone="yellow">Window closed</Badge>}</span>}
+          {msgs.data && <span className="ml-auto">{msgs.data.window_open ? <Badge tone="green">24-hour reply window open</Badge> : <Badge tone="yellow">Reply window closed</Badge>}</span>}
         </header>
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
           {msgs.loading && !msgs.data ? <Spinner /> : msgs.data?.messages.map((m: any) => (
@@ -121,7 +121,7 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
           <div className="border-t border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
             {needsAgent && (
               <div className="mb-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-                It has been more than 24 hours since this customer wrote. You can still reply as a human agent (HUMAN_AGENT tag), but only for a real person typing a real answer, never automated messages.
+                This customer last wrote more than 24 hours ago. You can still send this reply with the human agent tag, as long as you typed it yourself. Never use it for automated messages.
                 <div className="mt-2 flex gap-2"><Button size="sm" onClick={() => send(true)} loading={sending}>Send as human agent</Button><Button size="sm" variant="ghost" onClick={() => setNeedsAgent(false)}>Cancel</Button></div>
               </div>
             )}
@@ -153,7 +153,7 @@ function CannedManager({ onSaved }: { onSaved: () => void }) {
   const [body, setBody] = useState('');
   return (
     <>
-      <button onClick={() => setOpen(true)} className="text-xs text-stone-500 hover:text-brand-600">+ Saved reply</button>
+      <button onClick={() => setOpen(true)} className="text-xs text-stone-500 hover:text-brand-600">New saved reply</button>
       <Modal open={open} onClose={() => setOpen(false)} title="New saved reply">
         <div className="space-y-3">
           <input className="input" placeholder="Title (e.g. Opening hours)" value={title} onChange={(e) => setTitle(e.target.value)} />

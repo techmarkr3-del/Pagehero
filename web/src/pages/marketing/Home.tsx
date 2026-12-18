@@ -37,12 +37,13 @@ export function Home() {
             Every Facebook Page. Every Messenger chat. One inbox.
           </h1>
           <p className="mt-6 max-w-[34rem] text-lg leading-7 text-ink-2">
-            Page Hero gathers Messenger chats from all your Facebook Pages, helps your team answer faster, and sends order, booking and account updates to the right customers, without risking your Pages.
+            Page Hero puts Messenger chats from all your Facebook Pages in one shared inbox. Your team replies there, and you can send order, booking and payment updates to people who have already messaged your Pages.
           </p>
           <div className="mt-10 flex flex-wrap gap-3">
             <CTA />
             <a href="#how" className={btnSecondary}>See how it works</a>
           </div>
+          <p className="mt-4 text-sm text-ink-3">7 days free with 1,000 messages. No card needed.</p>
         </div>
         <div className="rise [animation-delay:80ms]"><HeroPreview /></div>
       </section>
@@ -50,7 +51,7 @@ export function Home() {
       {/* Facts */}
       <section className="border-y border-hair">
         <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-y-6 px-6 py-8 md:grid-cols-4">
-          {[['Unlimited', 'Facebook Pages per workspace'], ['Paced', 'bulk sending that respects limits'], ['7 days', 'free trial, full features'], ['1 inbox', 'for your whole team']].map(([a, b]) => (
+          {[['Unlimited', 'Facebook Pages per workspace'], ['Utility only', 'promotions are blocked before they reach Meta'], ['7 days', 'free trial with every feature'], ['1 inbox', 'for your whole team']].map(([a, b]) => (
             <div key={b} className="pr-6 text-sm leading-5 md:border-hair md:pl-6 md:first:pl-0 md:[&:not(:first-child)]:border-l">
               <dt className="font-medium text-ink">{a}</dt>
               <dd className="text-ink-2">{b}</dd>
@@ -63,8 +64,8 @@ export function Home() {
       <section className="mx-auto grid max-w-6xl gap-12 px-6 py-24 lg:grid-cols-[4fr_8fr]">
         <div>
           <p className="text-sm font-medium text-ink-3">Utility messages</p>
-          <h2 className={`mt-3 ${h2}`}>Updates customers actually want to get</h2>
-          <p className={lead}>Utility templates are for transactional moments: confirmations, reminders and status changes. Start from a pre-approved template or write your own. We check it before it ever reaches Meta.</p>
+          <h2 className={`mt-3 ${h2}`}>Order, booking and payment updates</h2>
+          <p className={lead}>Utility templates cover confirmations, reminders and status changes. Start from a pre-approved template or write your own. Page Hero checks your wording for promotional content before you submit it to Meta.</p>
         </div>
         <div className="grid gap-x-8 sm:grid-cols-2">
           {(showcase.data ?? []).map((t) => (
@@ -82,13 +83,13 @@ export function Home() {
       {/* Features */}
       <section id="features" className="border-t border-hair">
         <div className="mx-auto max-w-6xl px-6 py-24">
-          <h2 className={`max-w-xl ${h2}`}>Everything your Messenger team needs</h2>
+          <h2 className={`max-w-xl ${h2}`}>What your team gets</h2>
           <div className="mt-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
             {[
               [Inbox, 'Shared inbox', 'All Pages in one list with filters, unread view, canned replies and live updates.'],
               [Megaphone, 'Bulk campaigns', 'Pick Pages, target by label, choose an approved template and send, now or later.'],
-              [Contact, 'Leads and labels', 'Every Messenger contact becomes a lead you can tag, note and segment.'],
-              [Users, 'Teams with guardrails', 'Invite employees, choose which Pages and leads they see, and mask private details.'],
+              [Contact, 'Leads and labels', 'Everyone who messages your Pages becomes a lead you can label, add notes to and target.'],
+              [Users, 'Team access', 'Invite employees, choose which Pages and leads they see, and hide customer names and photos.'],
             ].map(([Icon, title, body]: any) => (
               <div key={title}>
                 <Icon className="h-[18px] w-[18px] text-ink-3" strokeWidth={1.5} />
@@ -103,11 +104,11 @@ export function Home() {
       {/* How it works */}
       <section id="how" className="border-t border-hair bg-paper-card">
         <div className="mx-auto max-w-6xl px-6 py-24">
-          <h2 className={h2}>Up and running in four steps</h2>
+          <h2 className={h2}>Get started in four steps</h2>
           <ol className="mt-12 grid gap-8 md:grid-cols-4 md:gap-0">
             {[['Create your workspace', 'Sign up with email. Your 7-day trial starts right away.'],
               ['Connect your Pages', 'Sign in with Facebook and choose the Pages to manage.'],
-              ['Pick your templates', 'Clone a pre-approved Utility template or submit your own.'],
+              ['Pick your templates', 'Copy a pre-approved Utility template or submit your own.'],
               ['Send and reply', 'Run a campaign, then handle replies from the shared inbox.']].map(([t, b], i) => (
               <li key={t} className="border-t border-hair pt-6 md:pr-8">
                 <span className="font-mono text-xs tabular-nums text-ink-3">Step {i + 1}</span>
@@ -123,8 +124,8 @@ export function Home() {
       <section className="border-t border-hair">
         <div className="mx-auto grid max-w-6xl gap-6 px-6 py-24 md:grid-cols-2">
           {[
-            ['Campaigns that scale safely', ['Target several Pages in one send', 'Include and exclude audiences by label', 'Schedule up to 3 days ahead', 'Steady pacing to stay within Meta limits', 'Per-recipient results with the real error reason', 'Optional admin approval before anything goes out']],
-            ['An inbox built for teams', ['Live new-message alerts in the browser', 'Search by name or PSID, filter by Page or unread', 'Labels and private notes on every lead', 'Saved replies for common questions', 'Human-agent replies after the 24-hour window', 'Per-employee Page access and name masking']],
+            ['Campaigns', ['Target several Pages in one send', 'Include and exclude audiences by label', 'Schedule up to 3 days ahead', 'Sends at a steady pace on each Page', 'Results for each recipient, with Meta’s error reason', 'Optional admin approval before anything goes out']],
+            ['Shared inbox', ['Browser alerts for new messages', 'Search by name or Messenger ID, filter by Page or unread', 'Labels and private notes on every lead', 'Saved replies for common questions', 'Human-agent replies after the 24-hour window closes', 'Per-employee Page access and name masking']],
           ].map(([title, items]: any) => (
             <div key={title} className="rounded-2xl border border-hair bg-paper-card p-8">
               <h3 className="text-xl font-medium tracking-[-0.01em]">{title}</h3>
@@ -145,13 +146,13 @@ export function Home() {
         <div className="grid items-center gap-10 rounded-2xl bg-ink p-8 text-paper md:grid-cols-[7fr_5fr] md:p-12">
           <div>
             <h2 className={h2}>Try every feature free for 7 days</h2>
-            <p className="mt-4 max-w-md leading-7 text-paper/70">Connect your Pages, invite a teammate and send your first Utility campaign before you pay anything. No card needed, cancel any time.</p>
+            <p className="mt-4 max-w-md leading-7 text-paper/70">Connect your Pages, invite one employee and send your first Utility campaign before you pay. No card needed.</p>
             <Link to="/auth?tab=signup" className={`mt-8 inline-flex h-12 items-center gap-2 rounded-lg bg-paper px-5 font-medium text-ink transition-colors hover:bg-paper-raised ${focus}`}>
               Start free trial <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
             </Link>
           </div>
           <dl className="grid grid-cols-3 divide-x divide-paper/15 border-y border-paper/15">
-            {[['1,000', 'trial messages'], ['1', 'team seat'], ['Unlimited', 'Pages']].map(([a, b]) => (
+            {[['1,000', 'trial messages'], ['1', 'employee seat'], ['Unlimited', 'Pages']].map(([a, b]) => (
               <div key={b} className="px-4 py-6 first:pl-0">
                 <dt className="text-2xl font-medium tabular-nums tracking-[-0.01em]">{a}</dt>
                 <dd className="mt-1 text-sm text-paper/60">{b}</dd>
@@ -164,8 +165,8 @@ export function Home() {
       {/* Pricing */}
       <section id="pricing" className="border-t border-hair bg-paper-card">
         <div className="mx-auto max-w-6xl px-6 py-24">
-          <h2 className={h2}>Simple monthly pricing</h2>
-          <p className={lead}>Every plan includes unlimited Pages, the shared inbox and Utility campaigns. Message volume is shared by your whole team.</p>
+          <h2 className={h2}>Monthly pricing</h2>
+          <p className={lead}>Every plan includes unlimited Pages, the shared inbox and Utility campaigns. Your whole team shares one monthly message quota. Pay by bank transfer or USDT (TRC20).</p>
           <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {(plans.data ?? []).map((p, i) => {
               const hot = i === 2;
@@ -182,24 +183,24 @@ export function Home() {
                       <li key={f} className="flex gap-2 text-sm leading-6 text-ink-2"><Check className="mt-1 h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.75} />{f}</li>
                     ))}
                   </ul>
-                  <Link to="/auth?tab=signup" className={`mt-8 h-10 rounded-lg text-sm ${hot ? btnPrimary.replace('h-12', 'h-10') : btnSecondary.replace('h-12', 'h-10')}`}>Get started</Link>
+                  <Link to="/auth?tab=signup" className={`mt-8 h-10 rounded-lg text-sm ${hot ? btnPrimary.replace('h-12', 'h-10') : btnSecondary.replace('h-12', 'h-10')}`}>Start free trial</Link>
                 </div>
               );
             })}
           </div>
-          <p className="mt-8 text-sm text-ink-2">Need more volume or seats? <a href="mailto:support@pagehero.example" className="font-medium text-accent underline decoration-accent/30 underline-offset-4 transition-colors hover:decoration-accent">Ask about a custom plan</a>. Payments by bank transfer or USDT (TRC20).</p>
+          <p className="mt-8 text-sm text-ink-2">Need more messages or seats? <a href="mailto:support@pagehero.example" className="font-medium text-accent underline decoration-accent/30 underline-offset-4 transition-colors hover:decoration-accent">Ask about a custom plan</a>.</p>
         </div>
       </section>
 
       {/* FAQ */}
       <section id="faq" className="border-t border-hair">
         <div className="mx-auto grid max-w-6xl gap-12 px-6 py-24 lg:grid-cols-[4fr_8fr]">
-          <h2 className={h2}>Questions, answered</h2>
+          <h2 className={h2}>Common questions</h2>
           <div className="divide-y divide-hair border-y border-hair">
             {[['Can I send promotions?', 'No. Page Hero only sends Utility (transactional) templates: order, booking, payment and account updates. Promotional content is blocked before it reaches Meta, which protects your Pages.'],
               ['Who can receive messages?', 'Only people who have already messaged your Page on Messenger. We never send SMS, email or other channels.'],
               ['Is my data safe with my team?', 'You decide which Pages and leads each employee sees, and can mask customer names, photos and Page details. These rules are enforced on our servers, not just hidden in the screen.'],
-              ['What happens to my Facebook connection?', 'We store a revocable Page token, encrypted. It can stop working if you change your Facebook password or remove the app. You can reconnect in one click.']].map(([q, a]) => (
+              ['What happens to my Facebook connection?', 'We store your Page token encrypted. It can stop working if you change your Facebook password, remove the app, or Meta takes action on the Page. If that happens, reconnect the Page from the Pages screen.']].map(([q, a]) => (
               <details key={q} className="group">
                 <summary className={`flex cursor-pointer list-none items-center justify-between gap-4 rounded-md py-5 font-medium ${focus} [&::-webkit-details-marker]:hidden`}>
                   {q}
@@ -214,7 +215,7 @@ export function Home() {
 
       <section className="border-t border-hair">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-6 py-24 md:flex-row md:items-center">
-          <h2 className={`max-w-xl ${h2}`}>Give every customer a fast, clear answer</h2>
+          <h2 className={`max-w-xl ${h2}`}>Answer every Page from one inbox</h2>
           <CTA>Create your workspace</CTA>
         </div>
       </section>
@@ -223,7 +224,7 @@ export function Home() {
 }
 
 const chats = [
-  { name: 'Olivia M.', page: 'Northwind Downtown', text: 'Is my order ready for pickup?', time: '2m' },
+  { name: 'Olivia M.', page: 'Northwind Downtown', text: 'Has my order shipped yet?', time: '2m' },
   { name: 'Liam J.', page: 'Northwind Roastery', text: 'Can I move my pickup to 5 pm?', time: '9m' },
   { name: 'Aisha R.', page: 'Northwind Downtown', text: 'Do you still have the Ethiopia beans?', time: '14m' },
   { name: 'Noah W.', page: 'Northwind Airport', text: 'Got it, thank you', time: '1h' },
@@ -257,8 +258,8 @@ function HeroPreview() {
         {/* Thread */}
         <div className="flex flex-col gap-3 bg-paper p-4 text-[13px] leading-5">
           <p className="text-[11px] text-ink-3">Olivia M. via Northwind Downtown</p>
-          <div className="max-w-[80%] rounded-2xl rounded-bl-[4px] bg-paper-raised px-3 py-2">Hi, is my order ready for pickup?</div>
-          <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-[4px] bg-accent px-3 py-2 text-white dark:text-paper">It is. Order #10482 is waiting at the counter.</div>
+          <div className="max-w-[80%] rounded-2xl rounded-bl-[4px] bg-paper-raised px-3 py-2">Hi, has my order #10482 shipped yet?</div>
+          <div className="ml-auto max-w-[80%] rounded-2xl rounded-br-[4px] bg-accent px-3 py-2 text-white dark:text-paper">Not yet. We’ll message you here when it ships.</div>
 
           {/* The moment: a Utility update as a printed order slip */}
           <div className="relative mt-2 rounded-lg border border-hair bg-paper-card px-4 pb-4 pt-5 shadow-[0_1px_0_rgb(31_27_22/0.04),0_8px_16px_-12px_rgb(31_27_22/0.25)]">
@@ -280,7 +281,7 @@ function HeroPreview() {
       {/* Pacing meter */}
       <div className="border-t border-hair px-4 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[13px]">
-          <span><span className="font-medium">Friday pickups</span> <span className="text-ink-3">· shipping_update</span></span>
+          <span><span className="font-medium">Shipped today</span> <span className="text-ink-3">· shipping_update</span></span>
           <span className="font-mono text-[11px] tabular-nums text-ink-2">1,240 of 3,000 sent · 40 a minute</span>
         </div>
         <div className="mt-2 h-1 overflow-hidden rounded-full bg-paper-raised">

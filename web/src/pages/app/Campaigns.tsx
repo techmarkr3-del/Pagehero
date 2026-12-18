@@ -35,7 +35,7 @@ export function CampaignList() {
                       {isAdmin && c.status === 'pending_approval' && <Button size="sm" onClick={() => act(c.id, 'approve')}>Approve</Button>}
                       {c.status === 'sending' && can('cancel_campaigns') && <Button size="sm" variant="secondary" onClick={() => act(c.id, 'pause')}>Pause</Button>}
                       {c.status === 'paused' && can('run_campaigns') && <Button size="sm" onClick={() => act(c.id, 'resume')}>Resume</Button>}
-                      {['scheduled', 'sending', 'paused', 'pending_approval'].includes(c.status) && can('cancel_campaigns') && <Button size="sm" variant="ghost" onClick={() => confirm('Cancel this campaign? Unsent messages will not go out.') && act(c.id, 'cancel')}>Cancel</Button>}
+                      {['scheduled', 'sending', 'paused', 'pending_approval'].includes(c.status) && can('cancel_campaigns') && <Button size="sm" variant="ghost" onClick={() => confirm('Cancel this campaign? Unsent messages will not go out.') && act(c.id, 'cancel')}>Cancel campaign</Button>}
                     </td>
                   </tr>
                 );
@@ -174,7 +174,7 @@ export function CampaignWizard() {
         )}
         <div className="mt-6 flex justify-between border-t border-stone-200 pt-4 dark:border-stone-800">
           <Button variant="ghost" onClick={() => (step ? setStep(step - 1) : nav('/campaigns'))}>{step ? 'Back' : 'Cancel'}</Button>
-          {step < 3 ? <Button disabled={!canNext} onClick={() => setStep(step + 1)}>Continue</Button> : (
+          {step < 3 ? <Button disabled={!canNext} onClick={() => setStep(step + 1)}>Next</Button> : (
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => submit(false)} loading={busy} disabled={!agree}>Save draft</Button>
               <Button onClick={() => submit(true)} loading={busy} disabled={!agree || (schedule && !when)}>{needsApproval ? 'Submit for approval' : schedule ? 'Schedule' : `Send to ${fmt(count)}`}</Button>

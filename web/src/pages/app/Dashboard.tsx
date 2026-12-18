@@ -21,8 +21,8 @@ export function Dashboard() {
       {isAdmin && !hideRef && (
         <div className="card mb-6 flex items-center gap-4 px-5 py-3">
           <Gift className="h-4 w-4 shrink-0 text-stone-400" strokeWidth={1.75} />
-          <p className="flex-1 text-sm"><span className="font-medium">Earn bonus messages.</span> <span className="muted">Invite another business. When they choose a plan, you get up to 100,000 extra messages.</span></p>
-          <Link to="/referrals"><Button variant="secondary" size="sm">Get my link</Button></Link>
+          <p className="flex-1 text-sm"><span className="font-medium">Earn bonus messages.</span> <span className="muted">Invite another business. When they choose a plan, you get 10,000 extra messages on Starter, up to 100,000 on Business.</span></p>
+          <Link to="/referrals"><Button variant="secondary" size="sm">Get referral link</Button></Link>
           <button onClick={() => { localStorage.hideRefBanner = '1'; setHideRef(true); }} aria-label="Dismiss" className="rounded p-1 text-stone-400 transition-colors hover:text-stone-700 dark:hover:text-stone-200"><X className="h-4 w-4" /></button>
         </div>
       )}
@@ -46,7 +46,7 @@ export function Dashboard() {
           )}
           <div className="muted mt-4 flex gap-4 text-xs"><span className="flex items-center gap-2"><span className="h-2 w-2 rounded-sm bg-brand-600" />Sent</span><span className="flex items-center gap-2"><span className="h-2 w-2 rounded-sm bg-rose-300 dark:bg-rose-400/60" />Failed <span className="font-mono tabular-nums">{fmt(data.stats.failed)}</span></span></div>
         </Card>
-        <Card title="Connected pages" actions={<Link to="/pages" className="text-xs font-medium text-brand-600">Manage</Link>} pad={false}>
+        <Card title="Connected pages" actions={<Link to="/pages" className="text-xs font-medium text-brand-600">Manage Pages</Link>} pad={false}>
           {data.pages.length === 0 ? (
             <Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body="Connect a Facebook Page to start syncing conversations." action={<Link to="/pages"><Button>Connect a Page</Button></Link>} />
           ) : (
