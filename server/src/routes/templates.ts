@@ -3,7 +3,7 @@ import { q, one, tx } from '../db.js';
 import { meta, MOCK_LIBRARY } from '../meta/client.js';
 import { parse, uuid, z } from '../lib/validate.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { extractPlaceholders, validateUtilityTemplate } from '../lib/templateValidation.js';
+import { extractPlaceholders, renderTemplate, validateUtilityTemplate } from '../lib/templateValidation.js';
 import { assertPageAccess, pageScope } from '../lib/actor.js';
 import { decryptSecret } from '../lib/crypto.js';
 import { audit } from '../lib/audit.js';
@@ -32,7 +32,7 @@ templates.get('/library', async (req, res) => {
 });
 
 /** Public, auth-free showcase data for the marketing site. */
-export const publicLibrary = () => MOCK_LIBRARY.slice(0, 8).map((t) => ({ topic: t.topic, name: t.name, body: t.body }));
+export const publicLibrary = () => MOCK_LIBRARY.slice(0, 8).map((t) => ({ topic: t.topic, name: t.name, body: renderTemplate(t.body, t.example) }));
 
 templates.post('/validate', (req, res) => {
   const b = parse(z.object({ name: z.string(), body: z.string(), examples: z.array(z.string()).default([]), header: z.string().nullish() }), req.body);

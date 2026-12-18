@@ -1,0 +1,59 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Tags } from 'lucide-react';
+import { api } from '../../lib/api';
+import { useApi } from '../../lib/hooks';
+import { useAuth } from '../../lib/auth';
+import { Button, Card, Empty, ErrorNote, PageHeader, Spinner } from '../../components/ui';
+
+const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#64748b'];
+
+export function Labels() {
+  const { data, loading, reload } = useApi<any[]>('/api/labels');
+  const { can } = useAuth();
+  const [name, setName] = useState('');
+  const [color, setColor] = useState(COLORS[0]);
+  const [err, setErr] = useState<string | null>(null);
+  const [edit, setEdit] = useState<any>(null);
+  const add = async () => { setErr(null); try { await api.post('/api/labels', { name, color }); setName(''); reload(); } catch (e: any) { setErr(e.message); } };
+  const save = async () => { await api.put(`/api/labels/${edit.id}`, { name: edit.name, color: edit.color }); setEdit(null); reload(); };
+  const remove = async (l: any) => { if (confirm(`Delete label “${l.name}”? It is removed from all leads.`)) { await api.del(`/api/labels/${l.id}`); reload(); } };
+  return (
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title="Labels" subtitle="Tag leads in the inbox, then include or exclude them when you build a campaign audience." />
+      {can('manage_labels') && (
+        <Card className="mb-6">
+          <div className="flex flex-wrap items-end gap-3">
+            <input className="input max-w-xs" placeholder="New label name" value={name} onChange={(e) => setName(e.target.value)} />
+            <div className="flex gap-1.5">{COLORS.map((c) => <button key={c} onClick={() => setColor(c)} className={`h-7 w-7 rounded-full ${color === c ? 'ring-2 ring-offset-2 ring-slate-400 dark:ring-offset-slate-900' : ''}`} style={{ background: c }} aria-label={c} />)}</div>
+            <Button onClick={add} disabled={!name.trim()}>Add label</Button>
+          </div>
+          <div className="mt-3"><ErrorNote error={err} /></div>
+        </Card>
+      )}
+      <Card pad={false}>
+        {loading ? <Spinner /> : !data?.length ? <Empty icon={<Tags className="h-5 w-5" />} title="No labels yet" body="Create labels like “VIP” or “Needs follow-up”." /> : (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {data.map((l) => (
+              <li key={l.id} className="flex items-center gap-4 px-5 py-3">
+                {edit?.id === l.id ? (
+                  <>
+                    <input className="input max-w-xs" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+                    <div className="flex gap-1">{COLORS.map((c) => <button key={c} onClick={() => setEdit({ ...edit, color: c })} className={`h-6 w-6 rounded-full ${edit.color === c ? 'ring-2 ring-slate-400' : ''}`} style={{ background: c }} />)}</div>
+                    <Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
+                  </>
+                ) : (
+                  <>
+                    <span className="rounded-full px-2.5 py-1 text-xs font-semibold text-white" style={{ background: l.color }}>{l.name}</span>
+                    <Link to={`/leads?label_id=${l.id}`} className="muted text-sm hover:text-brand-600">{l.lead_count} lead{l.lead_count === 1 ? '' : 's'} →</Link>
+                    {can('manage_labels') && <div className="ml-auto flex gap-1"><Button size="sm" variant="ghost" onClick={() => setEdit(l)}>Edit</Button><Button size="sm" variant="ghost" onClick={() => remove(l)}>Delete</Button></div>}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}

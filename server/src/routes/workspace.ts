@@ -15,6 +15,7 @@ import { config } from '../config.js';
 import { revokeUserSessions } from '../lib/session.js';
 import { newObjectKey, signedUrl, sniffMime, storage } from '../lib/storage.js';
 import { requireCustomerAdmin } from '../lib/session.js';
+import QRCode from 'qrcode';
 
 export const workspace = Router();
 
@@ -161,7 +162,9 @@ workspace.get('/billing', requireCustomerAdmin, async (req, res) => {
                              FROM payments p JOIN plans pl ON pl.id=p.plan_id WHERE p.tenant_id=$1 ORDER BY p.created_at DESC`, [a.tenantId]);
   const settings = Object.fromEntries((await q(`SELECT key, value FROM platform_settings WHERE key IN ('bank','crypto','support')`)).map((r) => [r.key, r.value]));
   const t = await one('SELECT plan_id FROM tenants WHERE id=$1', [a.tenantId]);
-  res.json({ plans: plans.map((p) => (p.key === 'custom' ? { ...p, price_usd: null, is_current: p.id === t.plan_id } : { ...p, is_current: p.id === t.plan_id })),
+  const wallet = (settings as any).crypto?.wallet_address;
+  const crypto_qr = wallet ? await QRCode.toDataURL(wallet, { margin: 1, width: 320 }) : null;
+  res.json({ crypto_qr, plans: plans.map((p) => (p.key === 'custom' ? { ...p, price_usd: null, is_current: p.id === t.plan_id } : { ...p, is_current: p.id === t.plan_id })),
     subscription: sub, payments, usage: await workspaceUsage(a.tenantId), payment_details: settings });
 });
 

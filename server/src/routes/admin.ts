@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import QRCode from 'qrcode';
 import { generateSecret, generateURI, verifySync } from 'otplib';
 import { q, one, tx } from '../db.js';

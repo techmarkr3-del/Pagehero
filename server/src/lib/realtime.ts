@@ -41,7 +41,8 @@ export async function publishLeadEvent(tenantId: string, leadId: string, event: 
     const actor = await fresh(c);
     if (!actor || !actor.can('view_inbox')) continue;
     const params: unknown[] = [leadId];
-    const lead = await one(`SELECT l.*, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link
+    const lead = await one(`SELECT l.*, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link,
+        COALESCE((SELECT json_agg(json_build_object('id', lb.id, 'name', lb.name, 'color', lb.color)) FROM lead_labels ll JOIN labels lb ON lb.id=ll.label_id WHERE ll.lead_id=l.id), '[]') AS labels
                               FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1 AND ${leadScope(actor, params)}`, params);
     if (!lead) continue;
     const v = visibilityFor(actor);
