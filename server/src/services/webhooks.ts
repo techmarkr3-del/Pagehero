@@ -1,0 +1,108 @@
+import crypto from 'node:crypto';
+import { q, one } from '../db.js';
+import { config } from '../config.js';
+import { decryptSecret, safeEqual, sha256 } from '../lib/crypto.js';
+import { meta } from '../meta/client.js';
+import { publishLeadEvent, publishTenantEvent } from '../lib/realtime.js';
+import { notify } from '../lib/notify.js';
+
+export function verifySignature(rawBody: Buffer, header: string | undefined): boolean {
+  if (config.meta.mode === 'mock' && !config.meta.appSecret) return true;
+  if (!header?.startsWith('sha256=')) return false;
+  const expected = 'sha256=' + crypto.createHmac('sha256', config.meta.appSecret).update(rawBody).digest('hex');
+  return safeEqual(expected, header);
+}
+
+/** Idempotent: each messaging event is keyed (mid / watermark / template event) and processed once. */
+export async function ingestWebhook(body: any): Promise<{ processed: number; duplicates: number }> {
+  let processed = 0, duplicates = 0;
+  if (body?.object !== 'page') return { processed, duplicates };
+  for (const entry of body.entry ?? []) {
+    for (const ev of entry.messaging ?? []) {
+      const key = eventKey(entry.id, ev);
+      const ins = await one(`INSERT INTO webhook_events (event_key, object, payload) VALUES ($1,'page',$2) ON CONFLICT (event_key) DO NOTHING RETURNING id`,
+        [key, JSON.stringify(ev)]);
+      if (!ins) { duplicates++; continue; }
+      try {
+        await handleMessaging(entry.id, ev);
+        await q('UPDATE webhook_events SET processed_at=now() WHERE id=$1', [ins.id]);
+        processed++;
+      } catch (e) {
+        await q('UPDATE webhook_events SET error=$2 WHERE id=$1', [ins.id, (e as Error).message]);
+      }
+    }
+    for (const ch of entry.changes ?? []) {
+      if (ch.field !== 'message_template_status_update') continue;
+      const v = ch.value ?? {};
+      const key = sha256(`tmpl:${v.message_template_id}:${v.event}:${entry.time ?? ''}`);
+      const ins = await one(`INSERT INTO webhook_events (event_key, object, payload) VALUES ($1,'page',$2) ON CONFLICT (event_key) DO NOTHING RETURNING id`, [key, JSON.stringify(ch)]);
+      if (!ins) { duplicates++; continue; }
+      await applyTemplateStatus(String(v.message_template_id), String(v.event), v.reason);
+      await q('UPDATE webhook_events SET processed_at=now() WHERE id=$1', [ins.id]);
+      processed++;
+    }
+  }
+  return { processed, duplicates };
+}
+
+function eventKey(pageId: string, ev: any) {
+  if (ev.message?.mid) return `msg:${ev.message.mid}`;
+  if (ev.postback) return `pb:${ev.postback.mid ?? sha256(JSON.stringify(ev))}`;
+  if (ev.read) return `read:${pageId}:${ev.sender?.id}:${ev.read.watermark}`;
+  if (ev.delivery) return `dlv:${pageId}:${sha256(JSON.stringify(ev.delivery))}`;
+  return `evt:${sha256(JSON.stringify(ev))}`;
+}
+
+export async function applyTemplateStatus(metaTemplateId: string, event: string, reason?: string) {
+  const status = ({ APPROVED: 'approved', REJECTED: 'rejected', PENDING: 'pending', DISABLED: 'rejected', PAUSED: 'rejected' } as Record<string, string>)[event.toUpperCase()];
+  if (!status) return;
+  const rows = await q(`UPDATE templates SET meta_status=$2, rejection_reason=$3 WHERE meta_template_id=$1 RETURNING tenant_id, id, name`,
+    [metaTemplateId, status, status === 'rejected' ? reason ?? 'Rejected by Meta' : null]);
+  for (const t of rows) {
+    await notify(t.tenant_id, { kind: 'template_status', title: `Template “${t.name}” ${status}`, body: reason ?? '', link: '/library' });
+    publishTenantEvent(t.tenant_id, 'template', { id: t.id, status }).catch(() => {});
+  }
+}
+
+async function handleMessaging(fbPageId: string, ev: any) {
+  const isEcho = !!ev.message?.is_echo;
+  const psid: string = isEcho ? ev.recipient?.id : ev.sender?.id;
+  if (!psid) return;
+  // The same Facebook Page may be connected in several workspaces: fan out to each active one.
+  const pages = await q(`SELECT * FROM pages WHERE fb_page_id=$1 AND status='active'`, [fbPageId]);
+  for (const page of pages) {
+    if (ev.read) {
+      await q(`UPDATE messages SET status='read' WHERE page_id=$1 AND direction='out' AND status<>'read'
+                 AND lead_id IN (SELECT id FROM leads WHERE page_id=$1 AND psid=$2) AND created_at <= to_timestamp($3/1000.0)`,
+        [page.id, psid, ev.read.watermark]);
+      continue;
+    }
+    if (ev.delivery) {
+      if (ev.delivery.mids?.length) await q(`UPDATE messages SET status='delivered' WHERE page_id=$1 AND mid = ANY($2) AND status='sent'`, [page.id, ev.delivery.mids]);
+      continue;
+    }
+    const text: string = ev.message?.text ?? (ev.postback ? `▶ ${ev.postback.title ?? ev.postback.payload}` : ev.message?.attachments ? '[attachment]' : '');
+    const kind = ev.postback ? 'postback' : ev.message?.attachments && !ev.message?.text ? 'attachment' : 'text';
+    const at = new Date(ev.timestamp ?? Date.now());
+
+    let lead = await one('SELECT * FROM leads WHERE page_id=$1 AND psid=$2', [page.id, psid]);
+    if (!lead) {
+      let profile: { name: string; profile_pic?: string } = { name: '' };
+      try { profile = await meta.getUserProfile(psid, decryptSecret(page.access_token_encrypted)); } catch { /* profile is best-effort */ }
+      lead = await one(`INSERT INTO leads (tenant_id, page_id, psid, name, profile_pic_url) VALUES ($1,$2,$3,$4,$5)
+                        ON CONFLICT (page_id, psid) DO UPDATE SET psid=EXCLUDED.psid RETURNING *`,
+        [page.tenant_id, page.id, psid, ev.__name ?? profile.name, profile.profile_pic ?? null]);
+    }
+    const msg = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, created_at)
+                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING *`,
+      [page.tenant_id, lead.id, page.id, isEcho ? 'out' : 'in', kind, text, ev.message?.mid ?? ev.postback?.mid ?? null, at]);
+    if (!msg) continue;
+    if (isEcho) {
+      await q(`UPDATE leads SET last_message_at=$2, last_message_preview=$3 WHERE id=$1`, [lead.id, at, text.slice(0, 140)]);
+    } else {
+      await q(`UPDATE leads SET last_message_at=$2, last_inbound_at=$2, last_message_preview=$3, unread_count=unread_count+1 WHERE id=$1`,
+        [lead.id, at, text.slice(0, 140)]);
+    }
+    await publishLeadEvent(page.tenant_id, lead.id, 'message', { message: msg });
+  }
+}
