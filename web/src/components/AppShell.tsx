@@ -8,13 +8,14 @@ import { useApi, useRealtime } from '../lib/hooks';
 import { Avatar, Logo } from './ui';
 import { ago, fmt } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
+import { useTheme } from '../lib/theme';
 
 interface Item { to: string; label: string; icon: ReactNode; show?: boolean }
 
 export function AppShell() {
   const { me, can, isAdmin, logout, refresh } = useAuth();
   const nav = useNavigate();
-  const [dark, setDark] = useState(document.documentElement.classList.contains('dark'));
+  const { dark, toggle: toggleTheme } = useTheme();
   const [palette, setPalette] = useState(false);
   const [bell, setBell] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -28,11 +29,6 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', k);
   }, []);
 
-  const toggleTheme = () => {
-    const d = !dark; setDark(d);
-    document.documentElement.classList.toggle('dark', d);
-    localStorage.theme = d ? 'dark' : 'light';
-  };
 
   if (!me) return null;
   const groups: { title: string; items: Item[] }[] = [
@@ -103,7 +99,7 @@ export function AppShell() {
               <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
               <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
             </Link>
-            <button onClick={toggleTheme} className="rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800" title="Toggle theme">{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
+            <button onClick={toggleTheme} className="rounded-lg p-2 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800" title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
             <div className="relative">
               <button onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} className="relative rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800" title="Notifications">
                 <Bell className="h-4 w-4" />{unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />}

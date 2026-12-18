@@ -4,7 +4,7 @@ import { initials } from '../lib/format';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 dark:text-stone-950',
   secondary: 'border border-stone-300 bg-white hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800',
   ghost: 'hover:bg-stone-100 dark:hover:bg-stone-800',
   danger: 'bg-rose-600 text-white hover:bg-rose-700',

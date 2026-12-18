@@ -108,7 +108,7 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
           {msgs.loading && !msgs.data ? <Spinner /> : msgs.data?.messages.map((m: any) => (
             <div key={m.id} className={`flex ${m.direction === 'out' ? 'justify-end' : ''}`}>
-              <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${m.direction === 'out' ? (m.kind === 'template' ? 'rounded-br-sm border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'rounded-br-sm bg-brand-600 text-white') : 'rounded-bl-sm bg-white shadow-sm dark:bg-stone-800'}`}>
+              <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${m.direction === 'out' ? (m.kind === 'template' ? 'rounded-br-sm border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'rounded-br-sm bg-brand-600 text-white dark:text-stone-950') : 'rounded-bl-sm bg-white shadow-sm dark:bg-stone-800'}`}>
                 {m.kind === 'template' && <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3 w-3" />Utility template</p>}
                 <p className="whitespace-pre-wrap">{m.body}</p>
                 <p className={`mt-1 text-[10px] ${m.direction === 'out' && m.kind !== 'template' ? 'text-white/70' : 'muted'}`}>{new Date(m.created_at).toLocaleString()}{m.sent_by && ` · ${m.sent_by}`}{m.tag && ` · ${m.tag}`}{m.direction === 'out' && ` · ${m.status}`}</p>

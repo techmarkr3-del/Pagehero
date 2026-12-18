@@ -29,7 +29,7 @@ export function AuthPage() {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-stone-50 px-4 py-16 dark:bg-stone-950">
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-paper px-4 py-16">
       <div className="card w-full max-w-md p-8">
         <div className="mb-6 text-center"><Logo className="text-xl" /></div>
         {tab !== 'forgot' && <div className="mb-6 flex justify-center"><Tabs value={tab} onChange={(v) => { setTab(v); setErr(null); }} items={[{ value: 'signin', label: 'Sign in' }, { value: 'signup', label: 'Create account' }]} /></div>}
