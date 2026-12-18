@@ -31,7 +31,7 @@ export function Library() {
         </>} />
       <div className="mb-5"><Tabs value={tab} onChange={setTab} items={[{ value: 'all', label: 'All' }, { value: 'general', label: 'General' }, { value: 'imported', label: 'Imported' }, { value: 'new', label: 'New' }]} /></div>
       {loading && !data ? <Spinner /> : !data?.length ? (
-        <div className="card"><Empty icon={<LibraryBig className="h-5 w-5" />} title="No templates here yet" body="Browse Meta's pre-approved Utility templates. Clones are usually approved instantly." action={can('manage_templates') && <Button onClick={() => setBrowse(true)}>Browse library</Button>} /></div>
+        <div className="card"><Empty icon={<LibraryBig className="h-5 w-5" />} title="No templates here yet" body="Browse Meta's pre-approved Utility templates. Clones are usually approved instantly." action={can('manage_templates') && <Button onClick={() => setBrowse(true)}>Browse Meta library</Button>} /></div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {data.map((t) => (
@@ -44,7 +44,7 @@ export function Library() {
               {t.rejection_reason && <p className="mt-2 text-xs text-rose-600">{t.rejection_reason}</p>}
               <div className="mt-4 flex gap-2">
                 <Button size="sm" variant="secondary" onClick={() => setPreview(t)}>Preview</Button>
-                {t.meta_status === 'approved' && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${t.id}`)}>Send bulk</Button>}
+                {t.meta_status === 'approved' && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${t.id}`)}>Start campaign</Button>}
                 {t.source === 'draft' && can('manage_templates') && <Button size="sm" onClick={() => setSubmitDraft(t)}>Submit to Meta</Button>}
                 {can('manage_templates') && <button className="muted ml-auto text-xs hover:text-rose-600" onClick={async () => { if (confirm('Remove this template?')) { try { await api.del(`/api/templates/${t.id}`); reload(); } catch (e: any) { alert(e.message); } } }}>Remove</button>}
               </div>
@@ -54,8 +54,8 @@ export function Library() {
       )}
       <BrowseModal open={browse} onClose={() => { setBrowse(false); reload(); }} />
       <CreateModal open={create} onClose={() => { setCreate(false); reload(); }} />
-      <PagePicker open={!!submitDraft} title="Submit draft to Pages" onClose={() => setSubmitDraft(null)} onPick={async (ids) => { await api.post(`/api/templates/${submitDraft.id}/submit`, { page_ids: ids }); setSubmitDraft(null); reload(); }} />
-      <PagePicker open={importOpen} single title="Import templates from a Page" onClose={() => setImportOpen(false)} onPick={async (ids) => { const r = await api.post('/api/templates/import', { page_id: ids[0] }); alert(`Imported ${r.imported} template(s).`); setImportOpen(false); setTab('imported'); }} />
+      <PagePicker open={!!submitDraft} title="Submit draft to Pages" cta="Submit to Meta" onClose={() => setSubmitDraft(null)} onPick={async (ids) => { await api.post(`/api/templates/${submitDraft.id}/submit`, { page_ids: ids }); setSubmitDraft(null); reload(); }} />
+      <PagePicker open={importOpen} single title="Import templates from a Page" cta="Import templates" onClose={() => setImportOpen(false)} onPick={async (ids) => { const r = await api.post('/api/templates/import', { page_id: ids[0] }); alert(r.imported === 1 ? 'Imported 1 template.' : `Imported ${r.imported} templates.`); setImportOpen(false); setTab('imported'); }} />
       {preview && (
         <Modal open onClose={() => setPreview(null)} title={`Preview · ${preview.name}`}>
           <div className="mx-auto max-w-xs rounded-3xl bg-stone-100 p-4 dark:bg-stone-800">
@@ -72,7 +72,7 @@ export function Library() {
   );
 }
 
-function PagePicker({ open, onClose, onPick, title, single }: { open: boolean; onClose: () => void; onPick: (ids: string[]) => Promise<void>; title: string; single?: boolean }) {
+function PagePicker({ open, onClose, onPick, title, cta, single }: { open: boolean; onClose: () => void; onPick: (ids: string[]) => Promise<void>; title: string; cta: string; single?: boolean }) {
   const pages = useApi<any[]>(open ? '/api/pages' : null);
   const [sel, setSel] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -86,7 +86,7 @@ function PagePicker({ open, onClose, onPick, title, single }: { open: boolean; o
           </label>
         ))}
         <ErrorNote error={err} />
-        <div className="flex justify-end pt-2"><Button loading={busy} disabled={!sel.length} onClick={async () => { setBusy(true); setErr(null); try { await onPick(sel); setSel([]); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }}>Continue</Button></div>
+        <div className="flex justify-end pt-2"><Button loading={busy} disabled={!sel.length} onClick={async () => { setBusy(true); setErr(null); try { await onPick(sel); setSel([]); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }}>{cta}</Button></div>
       </div>
     </Modal>
   );
