@@ -31,6 +31,9 @@
   --accent-soft: #e3efea;
 }
 .dark {
+  /* Lighter teal on dark surfaces so the accent keeps its contrast */
+  --color-brand-600: #4fb39c;
+  --color-brand-700: #6cc4ae;
   --paper: #161513;
   --paper-card: #1c1a18;
   --paper-raised: #262421;

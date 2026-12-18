@@ -107,7 +107,7 @@ export function CampaignWizard() {
       <ol className="mb-6 grid grid-cols-4 gap-2">
         {STEPS.map((s, i) => (
           <li key={s} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${i === step ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 dark:border-stone-800'}`}>
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white' : 'bg-stone-200 dark:bg-stone-700'}`}>{i < step ? <Check className="h-3 w-3" /> : i + 1}</span>{s}
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-stone-200 dark:bg-stone-700'}`}>{i < step ? <Check className="h-3 w-3" /> : i + 1}</span>{s}
           </li>
         ))}
       </ol>
