@@ -25,7 +25,7 @@ export function Labels() {
         <Card className="mb-6">
           <div className="flex flex-wrap items-end gap-3">
             <input className="input max-w-xs" placeholder="New label name" value={name} onChange={(e) => setName(e.target.value)} />
-            <div className="flex gap-1.5">{COLORS.map((c) => <button key={c} onClick={() => setColor(c)} className={`h-7 w-7 rounded-full ${color === c ? 'ring-2 ring-offset-2 ring-slate-400 dark:ring-offset-slate-900' : ''}`} style={{ background: c }} aria-label={c} />)}</div>
+            <div className="flex gap-1.5">{COLORS.map((c) => <button key={c} onClick={() => setColor(c)} className={`h-7 w-7 rounded-full ${color === c ? 'ring-2 ring-offset-2 ring-stone-400 dark:ring-offset-stone-900' : ''}`} style={{ background: c }} aria-label={c} />)}</div>
             <Button onClick={add} disabled={!name.trim()}>Add label</Button>
           </div>
           <div className="mt-3"><ErrorNote error={err} /></div>
@@ -33,13 +33,13 @@ export function Labels() {
       )}
       <Card pad={false}>
         {loading ? <Spinner /> : !data?.length ? <Empty icon={<Tags className="h-5 w-5" />} title="No labels yet" body="Create labels like “VIP” or “Needs follow-up”." /> : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-stone-100 dark:divide-stone-800">
             {data.map((l) => (
               <li key={l.id} className="flex items-center gap-4 px-5 py-3">
                 {edit?.id === l.id ? (
                   <>
                     <input className="input max-w-xs" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
-                    <div className="flex gap-1">{COLORS.map((c) => <button key={c} onClick={() => setEdit({ ...edit, color: c })} className={`h-6 w-6 rounded-full ${edit.color === c ? 'ring-2 ring-slate-400' : ''}`} style={{ background: c }} />)}</div>
+                    <div className="flex gap-1">{COLORS.map((c) => <button key={c} onClick={() => setEdit({ ...edit, color: c })} className={`h-6 w-6 rounded-full ${edit.color === c ? 'ring-2 ring-stone-400' : ''}`} style={{ background: c }} />)}</div>
                     <Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
                   </>
                 ) : (

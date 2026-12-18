@@ -34,7 +34,7 @@ export function PagesScreen() {
         {loading ? <Spinner /> : !data?.length ? (
           <Empty icon={<Building2 className="h-5 w-5" />} title="No Pages connected" body="Sign in with Facebook and pick the Pages to manage. You can add more at any time." />
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-stone-100 dark:divide-stone-800">
             {data.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
                 <Avatar name={p.name} src={p.picture_url} size={44} />

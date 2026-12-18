@@ -4,9 +4,9 @@ import { initials } from '../lib/format';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm',
-  secondary: 'border border-slate-300 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800',
-  ghost: 'hover:bg-slate-100 dark:hover:bg-slate-800',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700',
+  secondary: 'border border-stone-300 bg-white hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800',
+  ghost: 'hover:bg-stone-100 dark:hover:bg-stone-800',
   danger: 'bg-rose-600 text-white hover:bg-rose-700',
 };
 
@@ -14,21 +14,21 @@ export function Button({ variant = 'primary', loading, className = '', children,
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; size?: 'sm' | 'md' }) {
   return (
     <button {...rest} disabled={rest.disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm'} ${variants[variant]} ${className}`}>
+      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'h-8 px-3 text-xs' : 'h-9 px-4 text-sm'} ${variants[variant]} ${className}`}>
       {loading && <Loader2 className="h-4 w-4 animate-spin" />}{children}
     </button>
   );
 }
 
 const tones: Record<string, string> = {
-  gray: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  gray: 'bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300',
   green: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400',
   yellow: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',
   red: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400',
   blue: 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200',
 };
 export function Badge({ tone = 'gray', children }: { tone?: keyof typeof tones | string; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone] ?? tones.gray}`}>{children}</span>;
+  return <span className={`inline-flex h-5 items-center rounded-md px-1.5 text-xs font-medium ${tones[tone] ?? tones.gray}`}>{children}</span>;
 }
 
 export const statusTone = (s: string) => ({ approved: 'green', sent: 'green', completed: 'green', active: 'green', delivered: 'green', read: 'green',
@@ -43,8 +43,8 @@ export function Card({ title, actions, children, className = '', pad = true }: {
   return (
     <section className={`card ${className}`}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <h2 className="text-sm font-semibold">{title}</h2>{actions}
+        <header className="flex h-12 items-center justify-between gap-3 border-b border-stone-200 px-5 dark:border-stone-800">
+          <h2 className="text-sm font-medium">{title}</h2>{actions}
         </header>
       )}
       <div className={pad ? 'p-5' : ''}>{children}</div>
@@ -55,18 +55,18 @@ export function Card({ title, actions, children, className = '', pad = true }: {
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div><h1 className="text-2xl font-bold tracking-tight">{title}</h1>{subtitle && <p className="muted mt-1 text-sm">{subtitle}</p>}</div>
+      <div><h1 className="text-[28px] font-medium leading-tight tracking-[-0.01em]">{title}</h1>{subtitle && <p className="muted mt-1 text-sm">{subtitle}</p>}</div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
   );
 }
 
-export function Stat({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode }) {
+export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="card p-5">
-      <div className="flex items-center justify-between"><p className="muted text-xs font-medium uppercase tracking-wide">{label}</p>{icon && <span className="text-brand-600">{icon}</span>}</div>
-      <p className="mt-2 text-2xl font-bold tabular-nums">{value}</p>
-      {hint && <p className="muted mt-1 text-xs">{hint}</p>}
+      <p className="muted text-sm">{label}</p>
+      <p className="mt-3 text-[28px] font-medium leading-none tabular-nums tracking-[-0.01em]">{value}</p>
+      {hint && <p className="muted mt-3 text-xs">{hint}</p>}
     </div>
   );
 }
@@ -74,8 +74,8 @@ export function Stat({ label, value, hint, icon }: { label: string; value: React
 export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-      {icon && <div className="mb-3 rounded-full bg-brand-50 p-3 text-brand-600 dark:bg-brand-500/10">{icon}</div>}
-      <p className="font-semibold">{title}</p>
+      {icon && <div className="mb-4 rounded-xl border border-stone-200 p-3 text-stone-500 dark:border-stone-800 dark:text-stone-400">{icon}</div>}
+      <p className="font-medium">{title}</p>
       {body && <p className="muted mt-1 max-w-sm text-sm">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -90,11 +90,11 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   }, [onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 pt-[8vh] backdrop-blur-sm" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-950/50 p-4 pt-[8vh] backdrop-blur-sm" onMouseDown={onClose}>
       <div className={`card w-full ${wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
-        <header className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <h2 className="font-semibold">{title}</h2>
-          <button onClick={onClose} className="rounded p-1 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close"><X className="h-4 w-4" /></button>
+        <header className="flex h-12 items-center justify-between border-b border-stone-200 px-5 dark:border-stone-800">
+          <h2 className="font-medium">{title}</h2>
+          <button onClick={onClose} className="rounded p-1 hover:bg-stone-100 dark:hover:bg-stone-800" aria-label="Close"><X className="h-4 w-4" /></button>
         </header>
         <div className="p-5">{children}</div>
       </div>
@@ -104,10 +104,11 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
 
 export function Avatar({ name, src, size = 36, blur }: { name: string; src?: string | null; size?: number; blur?: boolean }) {
   const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  const dark = document.documentElement.classList.contains('dark');
   if (src) return <img src={src} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
   return (
-    <div className={`flex shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${blur ? 'blur-[2px]' : ''}`}
-      style={{ width: size, height: size, background: blur ? '#94a3b8' : `hsl(${hue} 55% 50%)` }}>
+    <div className={`flex shrink-0 items-center justify-center rounded-full text-xs font-medium ${blur ? 'blur-[2px]' : ''}`}
+      style={{ width: size, height: size, background: blur ? '#a8a29e' : `hsl(${hue} ${dark ? '14% 24%' : '24% 90%'})`, color: `hsl(${hue} ${dark ? '24% 78%' : '30% 30%'})` }}>
       {blur ? '' : initials(name.replace(/\*/g, ''))}
     </div>
   );
@@ -127,8 +128,8 @@ export function Toggle({ checked, onChange, label, hint, disabled }: { checked: 
     <label className={`flex items-start justify-between gap-4 py-2 ${disabled ? 'opacity-50' : 'cursor-pointer'}`}>
       <span><span className="text-sm font-medium">{label}</span>{hint && <span className="muted block text-xs">{hint}</span>}</span>
       <button type="button" disabled={disabled} onClick={() => onChange(!checked)} role="switch" aria-checked={checked}
-        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition ${checked ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}`}>
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${checked ? 'left-4.5' : 'left-0.5'}`} />
+        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-700'}`}>
+        <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ${checked ? 'translate-x-4' : ''}`} />
       </button>
     </label>
   );
@@ -136,10 +137,10 @@ export function Toggle({ checked, onChange, label, hint, disabled }: { checked: 
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode }[] }) {
   return (
-    <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
+    <div className="inline-flex rounded-lg border border-stone-200 bg-stone-100 p-0.5 dark:border-stone-800 dark:bg-stone-900">
       {items.map((i) => (
         <button key={i.value} onClick={() => onChange(i.value)}
-          className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${value === i.value ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}>{i.label}</button>
+          className={`h-8 rounded-md px-3 text-sm font-medium transition-colors ${value === i.value ? 'bg-white text-stone-900 shadow-[0_0_0_1px_rgb(28_25_23/0.08)] dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}`}>{i.label}</button>
       ))}
     </div>
   );

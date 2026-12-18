@@ -16,7 +16,7 @@ export function Referrals() {
       <Card className="mb-6">
         <div className="flex flex-wrap items-center gap-4">
           <Gift className="h-8 w-8 text-brand-600" />
-          <div className="flex-1"><p className="muted text-xs">Your referral code</p><p className="font-mono text-xl font-bold">{data.code}</p></div>
+          <div className="flex-1"><p className="muted text-xs">Your referral code</p><p className="font-mono text-xl font-semibold">{data.code}</p></div>
           <div className="flex w-full items-center gap-2 sm:w-auto"><input readOnly className="input font-mono text-xs sm:w-80" value={data.link} /><CopyButton text={data.link} /></div>
         </div>
       </Card>
@@ -25,13 +25,13 @@ export function Referrals() {
       </div>
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <Card title="Bonus per plan your friend chooses" pad={false}>
-          <table className="w-full"><tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          <table className="w-full"><tbody className="divide-y divide-stone-100 dark:divide-stone-800">
             {data.bonus_table.map((b: any) => <tr key={b.plan_key}><td className="td">{b.name ?? b.plan_key}</td><td className="td text-right font-semibold">+{fmt(b.bonus_messages)}</td></tr>)}
           </tbody></table>
         </Card>
         <Card title="History" pad={false}>
           {!data.history.length ? <p className="muted p-5 text-sm">No referrals yet.</p> : (
-            <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+            <ul className="divide-y divide-stone-100 text-sm dark:divide-stone-800">
               {data.history.map((h: any, i: number) => <li key={i} className="flex justify-between px-5 py-3"><span>{h.name} · joined {ago(h.created_at)}</span>{h.converted_at ? <Badge tone="green">{h.converted_plan} · +{fmt(h.bonus_awarded)}</Badge> : <Badge>trial</Badge>}</li>)}
             </ul>
           )}
@@ -97,12 +97,12 @@ export function Billing() {
       <PageHeader title="Billing" subtitle="Plans are paid by bank transfer or USDT (TRC20). A team member checks every receipt and activates your plan." />
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <Card title="Current plan">
-          <p className="text-2xl font-bold">{data.subscription?.name}</p>
+          <p className="text-2xl font-semibold">{data.subscription?.name}</p>
           <p className="mt-1 flex items-center gap-2 text-sm"><StatusBadge status={data.subscription?.status ?? 'expired'} />{data.subscription?.renews_at && <span className="muted">{data.subscription.status === 'trial' ? 'trial ends' : 'renews'} {new Date(data.subscription.renews_at).toLocaleDateString()}</span>}</p>
         </Card>
         <Card title="Messages this cycle" className="md:col-span-2">
-          <p className="text-2xl font-bold tabular-nums">{fmt(data.usage.used)} <span className="muted text-base font-normal">/ {fmt(data.usage.limit)}</span></p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full bg-brand-600" style={{ width: `${pct}%` }} /></div>
+          <p className="text-2xl font-semibold tabular-nums">{fmt(data.usage.used)} <span className="muted text-base font-normal">/ {fmt(data.usage.limit)}</span></p>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className="h-full bg-brand-600" style={{ width: `${pct}%` }} /></div>
           <p className="muted mt-2 text-xs">Shared by everyone in your workspace. Includes bonus messages from referrals. Resets when a payment is approved.</p>
         </Card>
       </div>
@@ -111,7 +111,7 @@ export function Billing() {
         {data.plans.map((p: any) => (
           <div key={p.key} className={`card flex flex-col p-5 ${p.is_current ? 'ring-2 ring-brand-600' : ''}`}>
             <p className="font-semibold">{p.name}</p>
-            <p className="mt-1 text-2xl font-extrabold">{p.key === 'custom' ? 'Let’s talk' : <>{money(p.price_usd)}<span className="muted text-sm font-normal">/mo</span></>}</p>
+            <p className="mt-1 text-2xl font-semibold">{p.key === 'custom' ? 'Let’s talk' : <>{money(p.price_usd)}<span className="muted text-sm font-normal">/mo</span></>}</p>
             <ul className="mt-3 flex-1 space-y-1.5 text-xs">{(p.features ?? []).map((f: string) => <li key={f} className="flex gap-1.5"><Check className="h-3.5 w-3.5 shrink-0 text-brand-600" />{f}</li>)}</ul>
             {p.key === 'custom' ? <a href={`mailto:${data.payment_details.support?.email ?? ''}?subject=Custom plan`} className="mt-4"><Button variant="secondary" className="w-full">Contact us</Button></a>
               : <Button className="mt-4 w-full" variant={p.is_current ? 'secondary' : 'primary'} disabled={!!pending} onClick={() => setPlan(p)}>{p.is_current ? 'Renew' : 'Choose'}</Button>}
@@ -120,8 +120,8 @@ export function Billing() {
       </div>
       <Card title="Payment history" className="mt-6" pad={false}>
         {!data.payments.length ? <p className="muted p-5 text-sm">No payments yet.</p> : (
-          <table className="w-full"><thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Date</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th">Note</th><th className="th" /></tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{data.payments.map((p: any) => (
+          <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Date</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th">Note</th><th className="th" /></tr></thead>
+            <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.payments.map((p: any) => (
               <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td">{p.plan_name}</td><td className="td">{money(p.amount_usd)}</td><td className="td text-xs">{p.method === 'crypto' ? 'USDT TRC20' : 'Bank transfer'}</td><td className="td"><StatusBadge status={p.status} /></td><td className="td muted text-xs">{p.review_note}</td>
                 <td className="td"><button className="text-xs text-brand-600" onClick={async () => { const r = await api.get(`/api/billing/payments/${p.id}/receipt`); window.open(r.url, '_blank'); }}>Receipt</button></td></tr>
             ))}</tbody></table>
@@ -149,7 +149,7 @@ function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any;
     setBusy(true); setErr(null);
     try { await api.post('/api/billing/payments', fd); setDone(true); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
-  const Row = ({ k, v }: { k: string; v: string }) => <div className="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span className="muted">{k}</span><span className="flex items-center gap-2 font-mono">{v}<CopyButton text={v} /></span></div>;
+  const Row = ({ k, v }: { k: string; v: string }) => <div className="flex items-center justify-between gap-3 border-b border-stone-100 py-2 text-sm dark:border-stone-800"><span className="muted">{k}</span><span className="flex items-center gap-2 font-mono">{v}<CopyButton text={v} /></span></div>;
   return (
     <Modal open onClose={() => { setDone(false); onClose(); }} title={`Pay for ${plan.name} · ${money(plan.price_usd)}/month`}>
       {done ? (
@@ -168,8 +168,8 @@ function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any;
               <Field label="Transaction ID (TXID)"><input className="input font-mono" value={txid} onChange={(e) => setTxid(e.target.value)} /></Field>
             </div>
           )}
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 p-5 text-sm dark:border-slate-700">
-            <Upload className="h-5 w-5 text-slate-400" />{file ? <span className="font-medium">{file.name}</span> : <span>Upload payment receipt <span className="muted">(PNG, JPG, WEBP or PDF · max 5 MB)</span></span>}
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-stone-300 p-5 text-sm dark:border-stone-700">
+            <Upload className="h-5 w-5 text-stone-400" />{file ? <span className="font-medium">{file.name}</span> : <span>Upload payment receipt <span className="muted">(PNG, JPG, WEBP or PDF · max 5 MB)</span></span>}
             <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>
           <ErrorNote error={err} />
@@ -187,8 +187,8 @@ export function Activity() {
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Activity log" subtitle="Security-sensitive actions in your workspace. This log cannot be edited." />
       <Card pad={false}><div className="overflow-x-auto"><table className="w-full">
-        <thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">When</th><th className="th">Who</th><th className="th">Action</th><th className="th">Details</th><th className="th">IP</th></tr></thead>
-        <tbody className="divide-y divide-slate-100 text-sm dark:divide-slate-800">{data.map((a) => (
+        <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">When</th><th className="th">Who</th><th className="th">Action</th><th className="th">Details</th><th className="th">IP</th></tr></thead>
+        <tbody className="divide-y divide-stone-100 text-sm dark:divide-stone-800">{data.map((a) => (
           <tr key={a.id}><td className="td whitespace-nowrap text-xs">{dt(a.created_at)}</td><td className="td text-xs">{a.actor_name || a.actor_email || a.actor_role}<br /><span className="muted">{a.actor_role.replace('_', ' ')}</span></td>
             <td className="td font-mono text-xs">{a.action}</td><td className="td max-w-md truncate text-xs muted" title={JSON.stringify(a.metadata_json)}>{Object.keys(a.metadata_json ?? {}).length ? JSON.stringify(a.metadata_json) : ''}</td><td className="td muted text-xs">{a.ip_address}</td></tr>
         ))}</tbody>

@@ -24,8 +24,8 @@ export function Employees() {
       <Card pad={false}>
         {!data.employees.length ? <Empty icon={<Users className="h-5 w-5" />} title="No employees yet" body="Invite teammates and decide exactly which Pages, leads and actions they can access." /> : (
           <div className="overflow-x-auto"><table className="w-full">
-            <thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Employee</th><th className="th">Status</th><th className="th">Pages</th><th className="th">Access</th><th className="th">Activity (30d)</th><th className="th">Last login</th><th className="th" /></tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Employee</th><th className="th">Status</th><th className="th">Pages</th><th className="th">Access</th><th className="th">Activity (30d)</th><th className="th">Last login</th><th className="th" /></tr></thead>
+            <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.employees.map((e: any) => (
                 <tr key={e.id}>
                   <td className="td"><div className="flex items-center gap-3"><Avatar name={e.name || e.email} size={32} /><div><p className="font-medium">{e.name || '—'}</p><p className="muted text-xs">{e.email}</p></div></div></td>
@@ -55,7 +55,7 @@ export function Employees() {
 }
 
 function PageChecks({ pages, sel, set }: { pages: any[]; sel: string[]; set: (v: string[]) => void }) {
-  return <div className="grid gap-2 sm:grid-cols-2">{pages.map((p) => <label key={p.id} className="flex items-center gap-2 rounded-lg border border-slate-200 p-2.5 text-sm dark:border-slate-700"><input type="checkbox" checked={sel.includes(p.id)} onChange={(e) => set(e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} />{p.name}</label>)}</div>;
+  return <div className="grid gap-2 sm:grid-cols-2">{pages.map((p) => <label key={p.id} className="flex items-center gap-2 rounded-lg border border-stone-200 p-2.5 text-sm dark:border-stone-700"><input type="checkbox" checked={sel.includes(p.id)} onChange={(e) => set(e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} />{p.name}</label>)}</div>;
 }
 
 function InviteModal({ open, onClose, pages }: { open: boolean; onClose: () => void; pages: any[] }) {
@@ -72,9 +72,9 @@ function InviteModal({ open, onClose, pages }: { open: boolean; onClose: () => v
         </div>
         <Field label="Starting permissions" hint="You can fine-tune every permission after inviting.">
           <select className="input" value={f.preset} onChange={(e) => setF({ ...f, preset: e.target.value })}>
-            <option value="agent">Inbox agent — read and reply to conversations</option>
-            <option value="campaigner">Campaigner — inbox plus campaigns and labels</option>
-            <option value="none">No access — I'll choose everything</option>
+            <option value="agent">Inbox agent: read and reply to conversations</option>
+            <option value="campaigner">Campaigner: inbox plus campaigns and labels</option>
+            <option value="none">No access, I'll choose everything</option>
           </select>
         </Field>
         <div><p className="label">Pages they can access</p><PageChecks pages={pages} sel={sel} set={setSel} /></div>
@@ -163,7 +163,7 @@ export function Security() {
   const p = preview?.preview;
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Security & privacy" subtitle="Control what employees can see. These rules are enforced on the server — hidden data never reaches their browser." actions={<Button onClick={save}>{saved ? 'Saved' : 'Save changes'}</Button>} />
+      <PageHeader title="Security & privacy" subtitle="Control what employees can see. These rules are enforced on the server, so hidden data never reaches their browser." actions={<Button onClick={save}>{saved ? 'Saved' : 'Save changes'}</Button>} />
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card title="Customer profiles">
@@ -195,7 +195,7 @@ export function Security() {
               <option value="">Typical inbox agent</option>{(emps.data?.employees ?? []).map((e: any) => <option key={e.id} value={e.id}>{e.name || e.email}</option>)}
             </select>
             {p ? (
-              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+              <div className="rounded-xl border border-stone-200 p-4 dark:border-stone-700">
                 <div className="flex items-center gap-3"><Avatar name={p.name || '?'} src={p.profile_pic_url} blur={p.photo_mode === 'blur'} size={44} /><div><p className="font-semibold">{p.name}</p><p className="muted text-xs">{p.page_name}</p></div></div>
                 <dl className="mt-3 space-y-1 text-xs">
                   <div className="flex justify-between"><dt className="muted">PSID</dt><dd className="font-mono">{p.psid}</dd></div>

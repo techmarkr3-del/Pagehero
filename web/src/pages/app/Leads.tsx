@@ -33,10 +33,10 @@ export function Leads() {
         {loading && !data ? <Spinner /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title="No leads found" body="Leads appear automatically when people message your Pages." /> : (
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Lead</th><th className="th">PSID</th><th className="th">Page</th><th className="th">Labels</th><th className="th">Last message</th></tr></thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Lead</th><th className="th">PSID</th><th className="th">Page</th><th className="th">Labels</th><th className="th">Last message</th></tr></thead>
+              <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                 {data.items.map((l: any) => (
-                  <tr key={l.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                  <tr key={l.id} className="hover:bg-stone-50 dark:hover:bg-stone-800/50">
                     <td className="td"><Link to={`/inbox?lead=${l.id}`} className="flex items-center gap-3 font-medium"><Avatar name={l.name} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} size={32} />{l.name || 'Messenger user'}</Link></td>
                     <td className="td font-mono text-xs">{l.psid}</td>
                     <td className="td">{l.page_name}</td>
@@ -49,7 +49,7 @@ export function Leads() {
           </div>
         )}
         {data && data.total > 50 && (
-          <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-sm dark:border-slate-800">
+          <div className="flex items-center justify-between border-t border-stone-200 px-5 py-3 text-sm dark:border-stone-800">
             <span className="muted">{offset + 1}–{Math.min(offset + 50, data.total)} of {fmt(data.total)}</span>
             <div className="flex gap-2"><Button variant="secondary" size="sm" disabled={!offset} onClick={() => setOffset(offset - 50)}>Previous</Button><Button variant="secondary" size="sm" disabled={offset + 50 >= data.total} onClick={() => setOffset(offset + 50)}>Next</Button></div>
           </div>

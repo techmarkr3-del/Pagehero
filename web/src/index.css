@@ -12,6 +12,7 @@
   --color-brand-500: #1f8a74;
   --color-brand-600: #0f6b5c;
   --color-brand-700: #0b594c;
+  --color-brand-800: #08453c;
   --color-brand-900: #07302a;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -60,11 +61,11 @@
 @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
 
 html, body, #root { height: 100%; }
-body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+body { @apply bg-stone-50 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100; }
 
-.card { @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900; }
-.input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900; }
-.label { @apply mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400; }
-.th { @apply px-4 py-2.5 text-left text-xs font-medium text-slate-500; }
+.card { @apply rounded-xl border border-stone-200 bg-white shadow-sm dark:border-stone-800 dark:bg-stone-900; }
+.input { @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900; }
+.label { @apply mb-1 block text-xs font-medium text-stone-600 dark:text-stone-400; }
+.th { @apply px-4 py-2.5 text-left text-xs font-medium text-stone-500; }
 .td { @apply px-4 py-3 text-sm; }
-.muted { @apply text-slate-500 dark:text-slate-400; }
+.muted { @apply text-stone-500 dark:text-stone-400; }

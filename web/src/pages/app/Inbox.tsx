@@ -36,11 +36,11 @@ export function Inbox() {
 
   return (
     <div className="-m-4 flex h-[calc(100vh-4rem)] lg:-m-8">
-      <aside className="flex w-full max-w-xs shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="space-y-2 border-b border-slate-200 p-3 dark:border-slate-800">
+      <aside className="flex w-full max-w-xs shrink-0 flex-col border-r border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
+        <div className="space-y-2 border-b border-stone-200 p-3 dark:border-stone-800">
           <div className="flex items-center justify-between">
             <Tabs value={view} onChange={setView} items={[{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread' }]} />
-            {notifPerm === 'default' && <button title="Enable desktop alerts" onClick={() => Notification.requestPermission().then(setNotifPerm)} className="rounded p-1.5 text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-800"><Bell className="h-4 w-4" /></button>}
+            {notifPerm === 'default' && <button title="Enable desktop alerts" onClick={() => Notification.requestPermission().then(setNotifPerm)} className="rounded p-1.5 text-brand-600 hover:bg-stone-100 dark:hover:bg-stone-800"><Bell className="h-4 w-4" /></button>}
           </div>
           <input className="input" placeholder="Search name or PSID" value={search} onChange={(e) => setSearch(e.target.value)} />
           <select className="input" value={pageId} onChange={(e) => setPageId(e.target.value)}>
@@ -51,10 +51,10 @@ export function Inbox() {
           {list.loading && !list.data ? <Spinner /> : !list.data?.items.length ? <Empty icon={<InboxIcon className="h-5 w-5" />} title="No conversations" body="New Messenger chats appear here live." /> :
             list.data.items.map((l: any) => (
               <button key={l.id} onClick={() => select(l.id)}
-                className={`flex w-full gap-3 border-b border-slate-100 px-3 py-3 text-left transition dark:border-slate-800 ${l.id === active ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'}`}>
+                className={`flex w-full gap-3 border-b border-stone-100 px-3 py-3 text-left transition-colors dark:border-stone-800 ${l.id === active ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-50 dark:hover:bg-stone-800/50'}`}>
                 <Avatar name={l.name || '?'} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2"><p className={`truncate text-sm ${l.unread_count ? 'font-bold' : 'font-medium'}`}>{l.name || 'Messenger user'}</p><span className="muted shrink-0 text-[11px]">{ago(l.last_message_at)}</span></div>
+                  <div className="flex items-baseline justify-between gap-2"><p className={`truncate text-sm ${l.unread_count ? 'font-semibold' : 'font-medium'}`}>{l.name || 'Messenger user'}</p><span className="muted shrink-0 font-mono text-[11px] tabular-nums">{ago(l.last_message_at)}</span></div>
                   <p className="muted truncate text-xs">{l.last_message_preview}</p>
                   <p className="muted mt-0.5 truncate text-[11px]">{l.page_name}</p>
                 </div>
@@ -99,8 +99,8 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
 
   return (
     <>
-      <section className="flex min-w-0 flex-1 flex-col bg-slate-50 dark:bg-slate-950">
-        <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-900">
+      <section className="flex min-w-0 flex-1 flex-col bg-stone-50 dark:bg-stone-950">
+        <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-5 py-3 dark:border-stone-800 dark:bg-stone-900">
           <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} />
           <div className="min-w-0"><p className="truncate font-semibold">{lead.name || 'Messenger user'}</p><p className="muted truncate text-xs">{lead.page_name} · PSID {lead.psid}</p></div>
           {msgs.data && <span className="ml-auto">{msgs.data.window_open ? <Badge tone="green">24h window open</Badge> : <Badge tone="yellow">Window closed</Badge>}</span>}
@@ -108,7 +108,7 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
           {msgs.loading && !msgs.data ? <Spinner /> : msgs.data?.messages.map((m: any) => (
             <div key={m.id} className={`flex ${m.direction === 'out' ? 'justify-end' : ''}`}>
-              <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${m.direction === 'out' ? (m.kind === 'template' ? 'rounded-br-sm border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'rounded-br-sm bg-brand-600 text-white') : 'rounded-bl-sm bg-white shadow-sm dark:bg-slate-800'}`}>
+              <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${m.direction === 'out' ? (m.kind === 'template' ? 'rounded-br-sm border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'rounded-br-sm bg-brand-600 text-white') : 'rounded-bl-sm bg-white shadow-sm dark:bg-stone-800'}`}>
                 {m.kind === 'template' && <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3 w-3" />Utility template</p>}
                 <p className="whitespace-pre-wrap">{m.body}</p>
                 <p className={`mt-1 text-[10px] ${m.direction === 'out' && m.kind !== 'template' ? 'text-white/70' : 'muted'}`}>{new Date(m.created_at).toLocaleString()}{m.sent_by && ` · ${m.sent_by}`}{m.tag && ` · ${m.tag}`}{m.direction === 'out' && ` · ${m.status}`}</p>
@@ -118,11 +118,11 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
           <div ref={bottom} />
         </div>
         {can('reply_conversations') && (
-          <div className="border-t border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+          <div className="border-t border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-900">
             {needsAgent && (
               <div className="mb-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-                It has been more than 24 hours since this customer wrote. You can still reply as a human agent (HUMAN_AGENT tag) — only for a real person typing a real answer, never automated messages.
-                <div className="mt-2 flex gap-2"><Button size="sm" onClick={() => send(true)} loading={sending}>I'm a human agent — send</Button><Button size="sm" variant="ghost" onClick={() => setNeedsAgent(false)}>Cancel</Button></div>
+                It has been more than 24 hours since this customer wrote. You can still reply as a human agent (HUMAN_AGENT tag), but only for a real person typing a real answer, never automated messages.
+                <div className="mt-2 flex gap-2"><Button size="sm" onClick={() => send(true)} loading={sending}>Send as human agent</Button><Button size="sm" variant="ghost" onClick={() => setNeedsAgent(false)}>Cancel</Button></div>
               </div>
             )}
             <ErrorNote error={err} />
@@ -134,7 +134,7 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
               </div>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {(canned.data ?? []).map((c) => <button key={c.id} onClick={() => setText(c.body)} className="rounded-full border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">{c.title}</button>)}
+              {(canned.data ?? []).map((c) => <button key={c.id} onClick={() => setText(c.body)} className="rounded-full border border-stone-200 px-2.5 py-1 text-xs hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-800">{c.title}</button>)}
               <CannedManager onSaved={canned.reload} />
               {can('send_individual') && <button onClick={() => setTplOpen(true)} className="ml-auto flex items-center gap-1 text-xs font-medium text-brand-600"><FileText className="h-3.5 w-3.5" />Send template</button>}
             </div>
@@ -153,7 +153,7 @@ function CannedManager({ onSaved }: { onSaved: () => void }) {
   const [body, setBody] = useState('');
   return (
     <>
-      <button onClick={() => setOpen(true)} className="text-xs text-slate-500 hover:text-brand-600">+ Saved reply</button>
+      <button onClick={() => setOpen(true)} className="text-xs text-stone-500 hover:text-brand-600">+ Saved reply</button>
       <Modal open={open} onClose={() => setOpen(false)} title="New saved reply">
         <div className="space-y-3">
           <input className="input" placeholder="Title (e.g. Opening hours)" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -180,7 +180,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
   };
   const assignees = useMemo(() => (lead.assignees ?? []).map((a: any) => a.id), [lead]);
   return (
-    <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-slate-200 bg-white p-5 xl:block dark:border-slate-800 dark:bg-slate-900">
+    <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-white p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
       <div className="text-center">
         <div className="flex justify-center"><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={64} /></div>
         <p className="mt-3 font-semibold">{lead.name || 'Messenger user'}</p>
@@ -197,7 +197,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
       <div className="flex flex-wrap gap-1.5">
         {(labels.data ?? []).map((l) => {
           const on = sel.includes(l.id);
-          return <button key={l.id} disabled={!can('manage_labels')} onClick={() => toggle(l.id)} className="rounded-full border px-2.5 py-1 text-xs font-medium transition disabled:cursor-default"
+          return <button key={l.id} disabled={!can('manage_labels')} onClick={() => toggle(l.id)} className="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-default"
             style={on ? { background: l.color, borderColor: l.color, color: '#fff' } : { borderColor: l.color, color: l.color }}>{l.name}</button>;
         })}
         {!labels.data?.length && <p className="muted text-xs">No labels yet.</p>}
@@ -242,7 +242,7 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
         {!options.length && <p className="muted text-sm">No approved templates on this Page yet. Add one in the Library.</p>}
         {t && <>
           {Array.from({ length: t.variables_count }).map((_, i) => <input key={i} className="input" placeholder={`Value for {{${i + 1}}}`} value={vals[i] ?? ''} onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); }} />)}
-          <div className="rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800">{renderTemplate(t.body_text, vals)}</div>
+          <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals)}</div>
         </>}
         <ErrorNote error={err} />
         <div className="flex justify-end"><Button onClick={send} disabled={!t}>Send</Button></div>

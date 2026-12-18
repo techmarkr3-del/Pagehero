@@ -19,8 +19,8 @@ export function CampaignList() {
       <Card pad={false}>
         {loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Megaphone className="h-5 w-5" />} title="No campaigns yet" body="Send an approved Utility template to a group of leads." action={can('create_campaigns') && <Link to="/campaigns/new"><Button>Create campaign</Button></Link>} /> : (
           <div className="overflow-x-auto"><table className="w-full">
-            <thead className="border-b border-slate-200 dark:border-slate-800"><tr><th className="th">Campaign</th><th className="th">Status</th><th className="th">Progress</th><th className="th">Pages</th><th className="th">Created</th><th className="th" /></tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Campaign</th><th className="th">Status</th><th className="th">Progress</th><th className="th">Pages</th><th className="th">Created</th><th className="th" /></tr></thead>
+            <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.map((c) => {
                 const done = c.sent_count + c.failed_count;
                 const pct = c.total_recipients ? Math.round((done / c.total_recipients) * 100) : 0;
@@ -28,7 +28,7 @@ export function CampaignList() {
                   <tr key={c.id}>
                     <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted font-mono text-xs">{c.template_name}</p></td>
                     <td className="td"><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</td>
-                    <td className="td w-56"><div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full bg-brand-600" style={{ width: `${pct}%` }} /></div><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
+                    <td className="td w-56"><div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className="h-full bg-brand-600" style={{ width: `${pct}%` }} /></div><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
                     <td className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
                     <td className="td muted text-xs">{ago(c.created_at)}<br />{c.created_by_name}</td>
                     <td className="td text-right">
@@ -106,8 +106,8 @@ export function CampaignWizard() {
       <PageHeader title="New campaign" />
       <ol className="mb-6 grid grid-cols-4 gap-2">
         {STEPS.map((s, i) => (
-          <li key={s} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${i === step ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-slate-200 dark:border-slate-800'}`}>
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white' : 'bg-slate-200 dark:bg-slate-700'}`}>{i < step ? <Check className="h-3 w-3" /> : i + 1}</span>{s}
+          <li key={s} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${i === step ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 dark:border-stone-800'}`}>
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white' : 'bg-stone-200 dark:bg-stone-700'}`}>{i < step ? <Check className="h-3 w-3" /> : i + 1}</span>{s}
           </li>
         ))}
       </ol>
@@ -115,7 +115,7 @@ export function CampaignWizard() {
         {step === 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
             {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
-              <label key={p.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 ${pageIds.includes(p.id) ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-slate-200 dark:border-slate-700'}`}>
+              <label key={p.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 ${pageIds.includes(p.id) ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
                 <input type="checkbox" checked={pageIds.includes(p.id)} onChange={() => togg(pageIds, setPageIds, p.id)} />
                 <Avatar name={p.name} src={p.picture_url} size={32} /><div><p className="font-medium">{p.name}</p><p className="muted text-xs">{fmt(p.lead_count)} leads</p></div>
               </label>
@@ -128,7 +128,7 @@ export function CampaignWizard() {
             <p className="text-sm">By default the audience is <b>everyone</b> on the selected Pages. Narrow it with labels:</p>
             <div><p className="label">Only include leads with any of these labels</p><LabelPicker labels={labels.data ?? []} sel={include} onToggle={(id) => togg(include, setInclude, id)} /></div>
             <div><p className="label">Exclude leads with any of these labels</p><LabelPicker labels={labels.data ?? []} sel={exclude} onToggle={(id) => togg(exclude, setExclude, id)} /></div>
-            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800"><p className="muted text-xs uppercase">Audience size</p><p className="text-2xl font-bold">{count == null ? '…' : fmt(count)}</p><p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
+            <div className="rounded-xl bg-stone-50 p-4 dark:bg-stone-800"><p className="muted text-xs">Audience size</p><p className="text-2xl font-semibold">{count == null ? '…' : fmt(count)}</p><p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
           </div>
         )}
         {step === 2 && (
@@ -136,17 +136,17 @@ export function CampaignWizard() {
             {usable.length === 0 && <p className="muted text-sm">No template is approved on every selected Page. <Link to="/library" className="text-brand-600">Add one in the Library.</Link></p>}
             <div className="grid gap-3 md:grid-cols-2">
               {usable.map(([k, ts]) => (
-                <label key={k} className={`cursor-pointer rounded-xl border p-4 ${tplName === k ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-slate-200 dark:border-slate-700'}`}>
+                <label key={k} className={`cursor-pointer rounded-xl border p-4 ${tplName === k ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
                   <input type="radio" className="hidden" checked={tplName === k} onChange={() => { setTplName(k); setValues(ts[0].example_values.map((v: string) => (v === 'Alex' ? '{name}' : v))); }} />
                   <p className="font-mono text-sm font-semibold">{ts[0].name} <span className="muted font-sans text-xs">{ts[0].language}</span></p><p className="muted mt-1 text-sm">{ts[0].body_text}</p>
                 </label>
               ))}
             </div>
             {chosen && (
-              <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-                <p className="label">Values <span className="font-normal">— type <code>{'{name}'}</code> to insert each lead’s name</span></p>
+              <div className="space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
+                <p className="label">Values <span className="font-normal">: type <code>{'{name}'}</code> to insert each lead’s name</span></p>
                 {Array.from({ length: chosen.variables_count }).map((_, i) => <input key={i} className="input" placeholder={`{{${i + 1}}}`} value={values[i] ?? ''} onChange={(e) => { const v = [...values]; v[i] = e.target.value; setValues(v); }} />)}
-                <div className="rounded-2xl bg-slate-100 p-4 text-sm dark:bg-slate-800">{renderTemplate(chosen.body_text, values.map((v) => v.replace(/\{name\}/g, 'Alex')))}</div>
+                <div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{renderTemplate(chosen.body_text, values.map((v) => v.replace(/\{name\}/g, 'Alex')))}</div>
               </div>
             )}
           </div>
@@ -157,7 +157,7 @@ export function CampaignWizard() {
             <div className="grid gap-4 sm:grid-cols-3">
               <Stat label="Recipients" value={fmt(count)} /><Stat label="Pages" value={pageIds.length} /><Stat label="Template" value={<span className="font-mono text-base">{chosen.name}</span>} />
             </div>
-            <div className="rounded-2xl bg-slate-100 p-4 text-sm dark:bg-slate-800">{renderTemplate(chosen.body_text, values.map((v) => v.replace(/\{name\}/g, 'Alex')))}</div>
+            <div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{renderTemplate(chosen.body_text, values.map((v) => v.replace(/\{name\}/g, 'Alex')))}</div>
             {can('schedule_campaigns') && (
               <div>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={schedule} onChange={(e) => setSchedule(e.target.checked)} />Schedule for later (up to 3 days ahead)</label>
@@ -172,7 +172,7 @@ export function CampaignWizard() {
             <ErrorNote error={err} />
           </div>
         )}
-        <div className="mt-6 flex justify-between border-t border-slate-200 pt-4 dark:border-slate-800">
+        <div className="mt-6 flex justify-between border-t border-stone-200 pt-4 dark:border-stone-800">
           <Button variant="ghost" onClick={() => (step ? setStep(step - 1) : nav('/campaigns'))}>{step ? 'Back' : 'Cancel'}</Button>
           {step < 3 ? <Button disabled={!canNext} onClick={() => setStep(step + 1)}>Continue</Button> : (
             <div className="flex gap-2">
@@ -217,8 +217,8 @@ export function CampaignDetail() {
       {can('view_campaign_recipients') && (
         <Card title="Recipients" className="mt-6" pad={false}>
           <div className="max-h-[60vh] overflow-auto"><table className="w-full">
-            <thead className="sticky top-0 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"><tr><th className="th">Lead</th><th className="th">Status</th><th className="th">Message ID</th><th className="th">Error</th><th className="th">Sent</th></tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <thead className="sticky top-0 border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900"><tr><th className="th">Lead</th><th className="th">Status</th><th className="th">Message ID</th><th className="th">Error</th><th className="th">Sent</th></tr></thead>
+            <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.recipients.map((r: any) => (
                 <tr key={r.id}><td className="td"><span className="flex items-center gap-2"><Avatar name={r.name || '?'} src={r.profile_pic_url} size={24} />{r.name}</span></td><td className="td"><StatusBadge status={r.status} /></td>
                   <td className="td font-mono text-xs">{r.message_id ?? '—'}</td><td className="td text-xs text-rose-600">{r.error}</td><td className="td muted text-xs">{dt(r.sent_at)}</td></tr>
