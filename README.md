@@ -84,4 +84,12 @@ cd server && npm start     # serves the API and the built web app on $PORT
 
 Or use `docker compose up --build`, which starts one web process and one worker process. Set `RUN_WORKER=false` on web instances and `RUN_WEB=false` on worker instances to scale them separately. In production you must set `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY`, and `META_MODE` defaults to `graph`.
 
+### Deploy to Render
+
+`render.yaml` is a Render Blueprint that creates one Docker web service (API, web app and campaign worker in one process) and a Postgres database, both on free plans. In Render, choose **New > Blueprint**, pick this repository, and enter `ADMIN_EMAIL` and `ADMIN_PASSWORD` when asked. Render generates `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY`, and `APP_URL` falls back to the service's public URL.
+
+The Blueprint keeps the Meta simulator on (`META_MODE=mock`) and sets `SEED_ON_START=true` and `SEED_DEMO=true`, so plans, the Super Admin and the demo workspace are created on first boot. Without SMTP, emails such as sign-up verification links appear in the service's logs.
+
+Free-plan limits: the service sleeps after 15 minutes idle and takes about a minute to wake, the free database expires after 30 days, and uploaded receipts are lost on restart. Before real customers, move to paid plans, add SMTP, and turn `SEED_DEMO` off.
+
 See [docs/architecture.md](docs/architecture.md) for how tenancy, permissions, privacy masking, the queue and billing fit together.
