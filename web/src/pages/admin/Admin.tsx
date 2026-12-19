@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, SlidersHorizontal, Sun } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, PageHeader, Loading, Spinner, Stat, StatusBadge, type InviteLink } from '../../components/ui';
+import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, PageHeader, Loading, Spinner, Stat, StatusBadge, confirmDialog, toast, type InviteLink } from '../../components/ui';
 import { dt, fmt, money } from '../../lib/format';
 
 function ThemeToggle({ className = '' }: { className?: string }) {
@@ -65,7 +65,7 @@ export function AdminLayout() {
             <ThemeToggle className="text-stone-400 hover:bg-white/10 hover:text-white" />
           </div></div>
       </aside>
-      <main className="flex-1 overflow-y-auto p-8"><Outlet /></main>
+      <main className="flex-1 overflow-y-auto p-8"><PageEnter><Outlet /></PageEnter></main>
     </div>
   );
 }
@@ -192,9 +192,9 @@ export function AdminAccount() {
     <div className="mx-auto max-w-6xl">
       <PageHeader title={data.name} subtitle={<span className="flex items-center gap-2"><StatusBadge status={data.status} />created {dt(data.created_at)}</span>}
         actions={<>
-          {data.status === 'active' ? <Button variant="danger" onClick={() => confirm('Suspend this customer? All sessions are revoked and sending stops.') && run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'suspended' }), 'Suspended.')}>Suspend</Button>
+          {data.status === 'active' ? <Button variant="danger" onClick={async () => (await confirmDialog({ title: 'Suspend this customer?', body: 'Every session is signed out and sending stops until you reactivate the workspace.', confirm: 'Suspend', danger: true })) && run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'suspended' }), 'Suspended.')}>Suspend</Button>
             : <Button onClick={() => run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'active' }), 'Reactivated. Campaigns paused by the suspension stay paused until the customer resumes them.')}>Reactivate</Button>}
-          <Button variant="secondary" onClick={async () => { if (confirm('Delete this account? Data is retained per retention policy but the workspace is closed.')) { try { await api.del(`/api/admin/accounts/${id}`); nav('/admin/accounts'); } catch (e: any) { setMsg(e.message); } } }}>Delete</Button>
+          <Button variant="secondary" onClick={async () => { if (await confirmDialog({ title: 'Delete this account?', body: 'The workspace closes. Its data is kept for the retention period.', confirm: 'Delete account', danger: true })) { try { await api.del(`/api/admin/accounts/${id}`); toast('Account deleted'); nav('/admin/accounts'); } catch (e: any) { setMsg(e.message); } } }}>Delete</Button>
         </>} />
       {msg && <p className="mb-4 rounded-lg bg-stone-100 px-4 py-2 text-sm dark:bg-stone-800">{msg}</p>}
       <div className="grid gap-4 sm:grid-cols-4">
@@ -239,7 +239,7 @@ export function AdminAccount() {
 function AddUser({ id, onDone }: { id: string; onDone: () => void }) {
   const [email, setEmail] = useState('');
   const [link, setLink] = useState<InviteLink | null>(null);
-  return <><InviteLinkModal link={link} onClose={() => setLink(null)} /><div className="flex gap-2 border-t border-stone-200 p-4 dark:border-stone-800"><input className="input" type="email" placeholder="Add customer admin by email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button variant="secondary" onClick={async () => { try { const r: any = await api.post(`/api/admin/accounts/${id}/users`, { email }); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); setEmail(''); onDone(); } catch (e: any) { alert(e.message); } }}>Invite</Button></div></>;
+  return <><InviteLinkModal link={link} onClose={() => setLink(null)} /><div className="flex gap-2 border-t border-stone-200 p-4 dark:border-stone-800"><input className="input" type="email" placeholder="Add customer admin by email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button variant="secondary" onClick={async () => { try { const r: any = await api.post(`/api/admin/accounts/${id}/users`, { email }); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); setEmail(''); onDone(); } catch (e: any) { toast(e.message, 'error'); } }}>Invite</Button></div></>;
 }
 
 export function AdminPlans() {
@@ -324,4 +324,9 @@ export function AdminAudit() {
         ))}</tbody></table></div></Card>
     </div>
   );
+}
+
+function PageEnter({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  return <div key={pathname} className="page-enter">{children}</div>;
 }
