@@ -25,14 +25,14 @@ export function PagesScreen() {
   };
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Facebook Pages" subtitle="Connect the Pages whose Messenger conversations you want to manage."
+      <PageHeader title="Facebook Pages" subtitle="Your connected Facebook Pages."
         actions={can('connect_pages') && <Button onClick={connect} loading={busy} className="bg-[#1877F2] hover:bg-[#166fe5]">Connect with Facebook</Button>} />
       {sp.get('connected') && <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Connected {sp.get('connected')} Page(s). New Messenger conversations will appear in your inbox.</p>}
       {sp.get('error') && <div className="mb-4"><ErrorNote error={errors[sp.get('error')!] ?? 'Could not connect Facebook.'} /></div>}
       {sp.get('welcome') && !data?.length && <p className="mb-4 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">Welcome to Page Hero! Start by connecting your first Facebook Page.</p>}
       <Card pad={false}>
         {loading ? <Spinner /> : !data?.length ? (
-          <Empty icon={<Building2 className="h-5 w-5" />} title="No Pages connected" body="Sign in with Facebook and pick the Pages to manage. You can add more at any time." />
+          <Empty icon={<Building2 className="h-5 w-5" />} title="No Pages connected" body="Sign in with Facebook and pick your Pages." />
         ) : (
           <ul className="divide-y divide-stone-100 dark:divide-stone-800">
             {data.map((p) => (
@@ -67,7 +67,7 @@ function SimulateModal({ page, onClose }: { page: any; onClose: () => void }) {
   };
   return (
     <Modal open onClose={() => { setOk(false); onClose(); }} title={`Simulate an inbound message to ${page.name}`}>
-      <p className="muted mb-4 text-sm">Available while the Meta simulator is on. Sends a message through the real webhook pipeline so you can see the inbox update live.</p>
+      <p className="muted mb-4 text-sm">Test mode only. Sends a fake message to your chats.</p>
       <div className="space-y-3">
         <Field label="Customer name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Message"><textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} /></Field>

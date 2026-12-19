@@ -23,7 +23,7 @@ export function Library() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Template library" subtitle="Utility templates approved by Meta for transactional updates. Templates belong to a Page, so add them to each Page you send from."
+      <PageHeader title="Template library" subtitle="Meta-approved templates, per Page."
         actions={can('manage_templates') && <>
           <Button variant="secondary" onClick={() => setImportOpen(true)}><Download className="h-4 w-4" />Import from Page</Button>
           <Button variant="secondary" onClick={() => setBrowse(true)}><Search className="h-4 w-4" />Browse Meta library</Button>
@@ -31,7 +31,7 @@ export function Library() {
         </>} />
       <div className="mb-5"><Tabs value={tab} onChange={setTab} items={[{ value: 'all', label: 'All' }, { value: 'general', label: 'General' }, { value: 'imported', label: 'Imported' }, { value: 'new', label: 'New' }]} /></div>
       {loading && !data ? <Spinner /> : !data?.length ? (
-        <div className="card"><Empty icon={<LibraryBig className="h-5 w-5" />} title="No templates here yet" body="Browse Meta's pre-approved Utility templates. Clones are usually approved instantly." action={can('manage_templates') && <Button onClick={() => setBrowse(true)}>Browse Meta library</Button>} /></div>
+        <div className="card"><Empty icon={<LibraryBig className="h-5 w-5" />} title="No templates here yet" body="Start from a Meta template. Usually approved instantly." action={can('manage_templates') && <Button onClick={() => setBrowse(true)}>Browse Meta library</Button>} /></div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {data.map((t) => (

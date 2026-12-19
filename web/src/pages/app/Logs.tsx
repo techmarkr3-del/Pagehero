@@ -10,7 +10,7 @@ export function Logs() {
   const { data, loading } = useApi<any>(`/api/logs?limit=50&offset=${offset}${status ? `&status=${status}` : ''}`);
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Message logs" subtitle="Every send attempt and the exact response from Meta. Start here when a message didn’t arrive."
+      <PageHeader title="Message logs" subtitle="Every send and Meta’s reply."
         actions={<select className="input" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}><option value="">All statuses</option><option value="sent">Sent</option><option value="failed">Failed</option></select>} />
       <Card pad={false}>
         {loading && !data ? <Spinner /> : !data?.items.length ? <Empty icon={<ScrollText className="h-5 w-5" />} title="No messages logged yet" /> : (

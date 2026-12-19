@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Building2, CreditCard, FileText, Gift, Inbox, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search,
-  Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, Menu, History } from 'lucide-react';
+import { Bell, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search,
+  Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
@@ -20,7 +20,12 @@ export function AppShell() {
   const [bell, setBell] = useState(false);
   const [mobile, setMobile] = useState(false);
   const notes = useApi<any[]>('/api/notifications');
+  const unreadChats = useApi<any>(can('view_inbox') ? '/api/leads?unread=true&limit=1' : null);
   useRealtime('notification', () => { notes.reload(); refresh(); });
+  useRealtime('message', () => unreadChats.reload());
+  const loc = useLocation();
+  // Opening a chat marks it read, so the count follows the Inbox around.
+  useEffect(() => { if (loc.pathname.startsWith('/inbox')) { const t = setTimeout(() => unreadChats.reload(), 600); return () => clearTimeout(t); } }, [loc.search, loc.pathname]);
   useRealtime('campaign', () => refresh());
 
   useEffect(() => {
@@ -39,7 +44,6 @@ export function AppShell() {
       { to: '/labels', label: 'Labels', icon: <Tags />, show: can('manage_labels') || can('view_leads') },
     ] },
     { title: 'Messaging', items: [
-      { to: '/inbox', label: 'Inbox', icon: <Inbox />, show: can('view_inbox') },
       { to: '/library', label: 'Library', icon: <LibraryBig /> },
       { to: '/campaigns', label: 'Campaigns', icon: <Megaphone />, show: can('create_campaigns') || can('view_campaign_results') },
       { to: '/logs', label: 'Logs', icon: <ScrollText />, show: can('view_logs') },
@@ -53,12 +57,22 @@ export function AppShell() {
     ] },
   ];
   const unread = (notes.data ?? []).filter((n) => !n.read_at).length;
+  const chats = unreadChats.data?.total ?? 0;
   const pct = me.usage.limit ? Math.min(100, Math.round((me.usage.used / me.usage.limit) * 100)) : 0;
 
   const sidebar = (
     <aside className="flex h-full w-64 flex-col border-r border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
       <Link to="/app" className="flex h-16 items-center px-5"><Logo /></Link>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
+        {can('view_inbox') && (
+          <NavLink to="/inbox" onClick={() => setMobile(false)}
+            className={({ isActive }) => `flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${isActive ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-brand-50 text-brand-800 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-200 dark:hover:bg-brand-500/20'}`}>
+            {({ isActive }) => (<>
+              <MessagesSquare className="h-[18px] w-[18px] shrink-0" />Chats
+              {chats > 0 && <span className={`ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-mono text-[11px] tabular-nums ${isActive ? 'bg-white/25' : 'bg-brand-600 text-white dark:text-stone-950'}`}>{chats > 99 ? '99+' : chats}</span>}
+            </>)}
+          </NavLink>
+        )}
         {groups.map((g) => (
           <div key={g.title}>
             <p className="px-3 pb-2 text-xs text-stone-400 dark:text-stone-500">{g.title}</p>
@@ -93,11 +107,12 @@ export function AppShell() {
             <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-white px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
-            <Link to={isAdmin ? '/billing' : '#'} title="Messages used this billing cycle (shared by the whole workspace)"
+            <Link to={isAdmin ? '/billing' : '#'} title="Messages used this cycle"
               className="hidden h-9 items-center gap-3 rounded-lg px-3 text-xs transition-colors hover:bg-stone-100 sm:flex dark:hover:bg-stone-800">
               <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
               <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
             </Link>
+            {loc.pathname.startsWith('/inbox') && <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support" className="rounded-lg p-2 text-emerald-600 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"><Headset className="h-4 w-4" /></a>}
             <button onClick={toggleTheme} className="rounded-lg p-2 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800" title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
             <div className="relative">
               <button onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} className="relative rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800" title="Notifications">
@@ -107,7 +122,7 @@ export function AppShell() {
                 <div className="card absolute right-0 z-30 mt-2 w-80 overflow-hidden">
                   <p className="flex h-11 items-center border-b border-stone-200 px-4 text-sm font-medium dark:border-stone-800">Notifications</p>
                   <div className="max-h-96 overflow-y-auto">
-                    {(notes.data ?? []).length === 0 && <p className="muted p-4 text-sm">You're all caught up.</p>}
+                    {(notes.data ?? []).length === 0 && <p className="muted flex items-center gap-2 p-4 text-sm"><Bell className="h-4 w-4" />All caught up</p>}
                     {(notes.data ?? []).map((n) => (
                       <Link key={n.id} to={n.link ?? '#'} onClick={() => setBell(false)} className="block border-b border-stone-100 px-4 py-3 hover:bg-stone-50 dark:border-stone-800 dark:hover:bg-stone-800">
                         <p className="text-sm font-medium">{n.title}</p>{n.body && <p className="muted text-xs">{n.body}</p>}<p className="muted mt-0.5 text-[11px]">{ago(n.created_at)}</p>
@@ -119,7 +134,7 @@ export function AppShell() {
             </div>
           </div>
         </header>
-        {me.tenant.status !== 'active' && <div className="bg-rose-600 px-6 py-2 text-sm text-white">This workspace is suspended. Contact support to restore access.</div>}
+        {me.tenant.status !== 'active' && <div className="bg-rose-600 px-6 py-2 text-sm text-white">Workspace suspended. Contact support.</div>}
         {!me.user.email_verified && <VerifyBanner />}
         <main className="flex-1 overflow-y-auto p-4 lg:p-8"><Outlet /></main>
       </div>
@@ -133,19 +148,21 @@ function VerifyBanner() {
   const [sent, setSent] = useState(false);
   return (
     <div className="flex items-center gap-3 bg-amber-50 px-6 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-      <FileText className="h-4 w-4" /> Please verify your email address.
-      <button className="font-semibold underline" disabled={sent} onClick={() => api.post('/api/auth/resend-verification').then(() => setSent(true))}>{sent ? 'Sent, check your inbox' : 'Resend link'}</button>
+      <FileText className="h-4 w-4" /> Verify your email.
+      <button className="font-semibold underline" disabled={sent} onClick={() => api.post('/api/auth/resend-verification').then(() => setSent(true))}>{sent ? 'Sent' : 'Resend link'}</button>
     </div>
   );
 }
 
+const supportHref = (number?: string, email?: string) => number ? `https://wa.me/${number.replace(/\D/g, '')}` : `mailto:${email || 'support@pagehero.example'}`;
+
 export function SupportWidget({ number, email }: { number?: string; email?: string }) {
-  const href = number ? `https://wa.me/${number.replace(/\D/g, '')}` : `mailto:${email || 'support@pagehero.example'}`;
-  // In the Inbox it sits above the reply box, so it never covers Send or Send template.
-  const inInbox = useLocation().pathname.startsWith('/inbox');
+  const href = supportHref(number, email);
+  // In Chats it moves to the top bar, so it never covers the chat or the details panel.
+  if (useLocation().pathname.startsWith('/inbox')) return null;
   return (
     <a href={href} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support"
-      className={`fixed ${inInbox ? 'bottom-40' : 'bottom-5'} right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600`}>
+      className={`fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600`}>
       <MessageCircle className="h-5 w-5" />
     </a>
   );

@@ -26,7 +26,7 @@ export function Leads() {
   const setFilter = (k: string, v: string) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); setSp(n); setOffset(0); };
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Leads" subtitle="Everyone who has messaged your connected Pages."
+      <PageHeader title="Leads" subtitle="Everyone who messaged your Pages."
         actions={can('export_leads') && <Button variant="secondary" onClick={exportCsv} loading={exporting}><Download className="h-4 w-4" />Export CSV</Button>} />
       {exportErr && <div className="mb-4"><ErrorNote error={exportErr} /></div>}
       <div className="mb-4 flex flex-wrap gap-3">
@@ -39,7 +39,7 @@ export function Leads() {
         </select>
       </div>
       <Card pad={false}>
-        {loading && !data ? <Spinner /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title="No leads found" body="Leads appear automatically when people message your Pages." /> : (
+        {loading && !data ? <Spinner /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title="No leads found" body="They show up when people message your Pages." /> : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Lead</th><th className="th">PSID</th><th className="th">Page</th><th className="th">Labels</th><th className="th">Last message</th></tr></thead>
