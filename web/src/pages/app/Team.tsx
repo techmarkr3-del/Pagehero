@@ -213,7 +213,8 @@ export function Security() {
             <Toggle label="Mask PSIDs" checked={draft.hide_psid} onChange={set('hide_psid')} />
           </Card>
           <Card title="Facebook Pages">
-            <Toggle label="Mask Page names" checked={draft.mask_page_names} onChange={set('mask_page_names')} />
+            <Toggle label="Hide Page names" hint="Employees see a short code instead, e.g. “Page 3F2A”." checked={draft.hide_page_names} onChange={set('hide_page_names')} />
+            <Toggle label="Mask Page names" hint={draft.hide_page_names ? 'Not needed while Page names are hidden.' : 'Shows about a quarter of the name, e.g. “Ahmed ******* *****”.'} checked={draft.mask_page_names && !draft.hide_page_names} disabled={draft.hide_page_names} onChange={set('mask_page_names')} />
             <Toggle label="Hide Page photos" checked={draft.hide_page_photos} onChange={set('hide_page_photos')} />
             <Toggle label="Hide Page links and IDs" checked={draft.hide_page_links} onChange={set('hide_page_links')} />
             <p className="muted mt-2 text-xs">Employees only ever see the Pages assigned to them on the Employees screen.</p>

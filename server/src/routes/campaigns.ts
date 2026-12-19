@@ -8,7 +8,7 @@ import { assertCanSend } from '../lib/quota.js';
 import { audit } from '../lib/audit.js';
 import { detectPromotional } from '../lib/templateValidation.js';
 import { config } from '../config.js';
-import { presentLead, visibilityFor } from '../lib/masking.js';
+import { pageName, presentLead, visibilityFor } from '../lib/masking.js';
 import { notify } from '../lib/notify.js';
 
 export const campaigns = Router();
@@ -33,11 +33,11 @@ campaigns.get('/', async (req, res) => {
   const { limit, offset } = pageQuery(req.query);
   const params: unknown[] = [];
   const rows = await q(`SELECT c.*, t.name AS template_name, u.name AS created_by_name,
-                          (SELECT json_agg(p.name) FROM campaign_pages cp JOIN pages p ON p.id=cp.page_id WHERE cp.campaign_id=c.id) AS page_names
+                          (SELECT json_agg(json_build_object('id', p.id, 'name', p.name)) FROM campaign_pages cp JOIN pages p ON p.id=cp.page_id WHERE cp.campaign_id=c.id) AS page_names
                           FROM campaigns c JOIN templates t ON t.id=c.template_id LEFT JOIN users u ON u.id=c.created_by
                          WHERE ${ownScope(a, params)} ORDER BY c.created_at DESC LIMIT ${limit} OFFSET ${offset}`, params);
   const v = visibilityFor(a);
-  res.json(rows.map((r) => ({ ...r, page_names: v.pageIdentity.name ? r.page_names : (r.page_names ?? []).map(() => 'Page') })));
+  res.json(rows.map((r) => ({ ...r, page_names: (r.page_names ?? []).map((p: any) => pageName(p.name, p.id, v)) })));
 });
 
 const audienceBody = z.object({ page_ids: z.array(uuid).min(1).max(100), include_label_ids: z.array(uuid).max(50).default([]), exclude_label_ids: z.array(uuid).max(50).default([]) });

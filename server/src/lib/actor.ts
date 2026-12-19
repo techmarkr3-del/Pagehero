@@ -4,7 +4,7 @@ import { forbidden, notFound } from './errors.js';
 
 export interface SecuritySettings {
   mask_customer_names: boolean; customer_photo_mode: 'show' | 'blur' | 'hide'; hide_customer_profiles: boolean;
-  hide_phone: boolean; hide_email: boolean; hide_psid: boolean; mask_page_names: boolean; hide_page_photos: boolean;
+  hide_phone: boolean; hide_email: boolean; hide_psid: boolean; mask_page_names: boolean; hide_page_names: boolean; hide_page_photos: boolean;
   hide_page_links: boolean; employee_lead_scope: 'all' | 'assigned_pages' | 'assigned_leads';
   require_campaign_approval: boolean; restrict_lead_export: boolean;
 }
