@@ -29,7 +29,7 @@ auth.post('/signup', authLimiter, async (req, res) => {
   const b = parse(z.object({ email, password, name: z.string().trim().min(1).max(100), business_name: z.string().trim().min(1).max(120), ref: z.string().max(32).optional() }), req.body);
   const taken = await one(`SELECT u.status, t.name AS workspace FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.email=$1`, [b.email]);
   if (taken?.status === 'invited') {
-    throw conflict(`This email was invited to join ${taken.workspace}. Open the invite email to set your password, or ask your admin to copy the invite link from Employees.`);
+    throw conflict(`This email was invited to join ${taken.workspace}. Open the invite email to set your password, or use Forgot password on the sign-in page to get a new invite link.`);
   }
   if (taken) throw conflict('An account with this email already exists. Sign in instead, or reset your password.');
   const hash = await bcrypt.hash(b.password, 12);
@@ -66,6 +66,7 @@ auth.post('/login', authLimiter, async (req, res) => {
     }
     throw unauthorized(msg);
   };
+  if (u?.status === 'invited' && !u.password_hash) throw unauthorized('You were invited but haven\'t set a password yet. Open your invite link, or use Forgot password to get a new one.');
   if (!u || !u.password_hash) return fail();
   if (demoClosed(u.email)) throw unauthorized('The demo workspace is closed on this site. Sign up to create your own workspace.');
   if (u.locked_until && new Date(u.locked_until) > new Date()) throw unauthorized('Too many attempts. Try again in a few minutes.');
@@ -108,10 +109,14 @@ auth.get('/me', requireUser, async (req, res) => {
 
 auth.post('/forgot', authLimiter, async (req, res) => {
   const b = parse(z.object({ email }), req.body);
-  const u = await one(`SELECT id FROM users WHERE email=$1 AND status='active'`, [b.email]);
-  if (u) {
+  const u = await one(`SELECT u.id, u.status, t.name AS workspace, t.status AS tenant_status FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.email=$1`, [b.email]);
+  if (u?.status === 'active') {
     const token = await issueToken(u.id, 'reset', 1);
     await sendEmail(b.email, 'Reset your Page Hero password', `Reset your password (valid 1 hour): ${config.appUrl}/reset-password?token=${token}`);
+  } else if (u?.status === 'invited' && u.tenant_status === 'active') {
+    // Invited but never set a password (lost the email, or it expired): send a fresh invite link instead.
+    const token = await issueToken(u.id, 'invite', 72);
+    await sendEmail(b.email, `Your invite to ${u.workspace} on Page Hero`, `Set your password to join ${u.workspace}: ${config.appUrl}/invite?token=${token}`);
   }
   res.json({ ok: true }); // same response either way: no account enumeration
 });
@@ -160,8 +165,9 @@ auth.get('/invite/:token', async (req, res) => {
     const w = await one('SELECT name FROM tenants WHERE id=$1', [t.payload.join_tenant]);
     return res.json({ ...u, workspace: w?.name, existing_account: true });
   }
-  const u = await one('SELECT u.email, u.name, t.name AS workspace FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=$1', [t.user_id]);
-  res.json(u);
+  const u = await one('SELECT u.email, u.name, u.status, t.name AS workspace, t.status AS tenant_status FROM users u JOIN tenants t ON t.id=u.tenant_id WHERE u.id=$1', [t.user_id]);
+  if (!u || u.status !== 'invited' || u.tenant_status !== 'active') throw badRequest('This invite is no longer valid. Ask your admin for a new one.');
+  res.json({ email: u.email, name: u.name, workspace: u.workspace });
 });
 
 auth.post('/invite/accept', authLimiter, async (req, res) => {
@@ -172,10 +178,10 @@ auth.post('/invite/accept', authLimiter, async (req, res) => {
   const nb = parse(z.object({ password, name: z.string().trim().min(1, 'Enter your name').max(100) }), { password: b.password, name: b.name ?? '' });
   const t = await consumeToken(b.token, 'invite');
   if (!t) throw badRequest('This invite link is invalid or has expired');
-  const u = await one(`UPDATE users SET password_hash=$2, name=$3, status='active', email_verified_at=now() WHERE id=$1 AND status='invited' RETURNING id, tenant_id`,
+  const u = await one(`UPDATE users SET password_hash=$2, name=$3, status='active', email_verified_at=now() WHERE id=$1 AND status='invited' RETURNING id, tenant_id, role`,
     [t.user_id, await bcrypt.hash(nb.password, 12), nb.name]);
   if (!u) throw badRequest('This invite is no longer valid');
-  await audit({ tenantId: u.tenant_id, actorUserId: u.id, actorRole: 'employee', action: 'employee.invite_accepted', req });
+  await audit({ tenantId: u.tenant_id, actorUserId: u.id, actorRole: u.role, action: u.role === 'employee' ? 'employee.invite_accepted' : 'account.invite_accepted', req });
   await createUserSession(res, req, u.id);
   res.json({ ok: true });
 });

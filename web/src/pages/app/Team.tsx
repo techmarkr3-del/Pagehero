@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Avatar, Badge, Button, Card, CopyButton, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge, Toggle } from '../../components/ui';
+import { Avatar, Badge, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge, Toggle } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
 
 export function Employees() {
@@ -12,7 +12,7 @@ export function Employees() {
   const [invite, setInvite] = useState(false);
   const [edit, setEdit] = useState<any>(null);
   const [remove, setRemove] = useState<any>(null);
-  const [link, setLink] = useState<{ email: string; url: string; emailSent: boolean; existing?: boolean } | null>(null);
+  const [link, setLink] = useState<InviteLink | null>(null);
   if (!data || !cat.data) return <Loading error={error || cat.error} retry={() => { reload(); cat.reload(); }} />;
   const full = data.seats_used >= data.seat_limit;
   const pageName = (id: string) => pages.data?.find((p) => p.id === id)?.name ?? 'Page';
@@ -69,14 +69,7 @@ export function Employees() {
         </Card>
       )}
       <InviteModal open={invite} onClose={(r) => { setInvite(false); reload(); if (r) setLink(r); }} pages={pages.data ?? []} />
-      <Modal open={!!link} onClose={() => setLink(null)} title="Invite link">
-        {link && <div className="space-y-3 text-sm">
-          <p>{link.emailSent ? <>We emailed this link to <b>{link.email}</b>. If it doesn't arrive, send them the link yourself.</> : <>Email isn't set up on this site yet, so no email was sent. Send this link to <b>{link.email}</b> yourself, on WhatsApp for example.</>}</p>
-          {link.existing && <p className="muted">They already have a Page Hero account. They sign in with their own password to join your team.</p>}
-          <div className="flex gap-2"><input className="input flex-1 font-mono text-xs" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} /><CopyButton text={link.url} /></div>
-          <p className="muted text-xs">The link works once and expires in 3 days. Getting a new link turns off the old one.</p>
-        </div>}
-      </Modal>
+      <InviteLinkModal link={link} onClose={() => setLink(null)} />
       {edit && <EditModal emp={edit} cat={cat.data} pages={pages.data ?? []} onClose={() => { setEdit(null); reload(); }} />}
       {remove && <RemoveModal emp={remove} others={data.employees.filter((x: any) => x.id !== remove.id && x.status === 'active')} onClose={() => { setRemove(null); reload(); }} />}
     </div>
@@ -87,7 +80,7 @@ function PageChecks({ pages, sel, set }: { pages: any[]; sel: string[]; set: (v:
   return <div className="grid gap-2 sm:grid-cols-2">{pages.map((p) => <label key={p.id} className="flex items-center gap-2 rounded-lg border border-stone-200 p-2.5 text-sm dark:border-stone-700"><input type="checkbox" checked={sel.includes(p.id)} onChange={(e) => set(e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} />{p.name}</label>)}</div>;
 }
 
-function InviteModal({ open, onClose, pages }: { open: boolean; onClose: (link?: { email: string; url: string; emailSent: boolean; existing?: boolean }) => void; pages: any[] }) {
+function InviteModal({ open, onClose, pages }: { open: boolean; onClose: (link?: InviteLink) => void; pages: any[] }) {
   const [f, setF] = useState({ email: '', name: '', preset: 'agent' });
   const [sel, setSel] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);

@@ -26,7 +26,7 @@ export function AuthPage() {
     try {
       if (tab === 'signin') await api.post('/api/auth/login', { email: form.email, password: form.password });
       else if (tab === 'signup') await api.post('/api/auth/signup', { ...form, ref });
-      else { await api.post('/api/auth/forgot', { email: form.email }); setMsg('If an account exists for that email, a reset link is on its way.'); return; }
+      else { await api.post('/api/auth/forgot', { email: form.email }); setMsg('If an account exists for that email, a reset link (or a new invite link) is on its way.'); return; }
       await refresh();
       nav(tab === 'signup' ? '/pages?welcome=1' : '/app');
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }

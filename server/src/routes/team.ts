@@ -5,7 +5,7 @@ import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { ALL_PERMISSIONS, ADMIN_ONLY, PERMISSIONS, PRESETS, type Permission } from '../lib/permissions.js';
 import { audit } from '../lib/audit.js';
 import { issueToken } from '../lib/tokens.js';
-import { emailConfigured, sendEmail } from '../lib/email.js';
+import { sendEmail } from '../lib/email.js';
 import { joinableOwner } from '../lib/invites.js';
 import { config } from '../config.js';
 import { revokeUserSessions } from '../lib/session.js';
@@ -61,19 +61,20 @@ team.post('/employees', async (req, res) => {
   await validPages(a.tenantId, b.page_ids);
   const permissions = b.permissions ?? PRESETS[b.preset];
   const inviter = a.name || a.email;
-  await seatCheck(a.tenantId);
   const existing = await one('SELECT id, tenant_id, status FROM users WHERE email=$1', [b.email]);
   if (existing) {
-    if (existing.tenant_id === a.tenantId) throw conflict('That person is already on your team. Use "Copy invite link" on their row if they haven\'t joined yet.');
+    if (existing.id === a.userId) throw conflict('That is your own email. Invite your teammate with their email address.');
+    if (existing.tenant_id === a.tenantId) throw conflict('That person is already on your team. Use "Invite link" on their row if they haven\'t joined yet.');
     // Someone who signed up on their own can still join, as long as their own workspace is empty.
     const owner = await joinableOwner(b.email);
+    await seatCheck(a.tenantId);
     if (owner === 'employee') throw conflict('That email is already an employee in another Page Hero workspace. They need to be removed there first, or use a different email.');
     if (owner === 'busy' || !owner) throw conflict('That email already runs its own Page Hero workspace with Pages, teammates or payments, so it can\'t join yours. Ask them to use a different email.');
     const token = await issueToken(owner.id, 'invite', 72, { join_tenant: a.tenantId, permissions, page_ids: b.page_ids, invited_by: a.userId });
     const url = `${config.appUrl}/invite?token=${token}`;
-    await sendEmail(b.email, `${inviter} invited you to Page Hero`, `${inviter} invited you to join their Page Hero workspace. Sign in with your existing password to accept: ${url}`);
+    const sent = await sendEmail(b.email, `${inviter} invited you to Page Hero`, `${inviter} invited you to join their Page Hero workspace. Sign in with your existing password to accept: ${url}`);
     await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.invited', metadata: { email: b.email, existing_account: true }, req });
-    return res.status(201).json({ id: null, existing_account: true, invite_url: url, email_sent: emailConfigured() });
+    return res.status(201).json({ id: null, existing_account: true, invite_url: url, email_sent: sent });
   }
   const id = await tx(async (db) => {
     await seatCheck(a.tenantId, db);
@@ -83,8 +84,8 @@ team.post('/employees', async (req, res) => {
     await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.invited', resourceType: 'user', resourceId: u.id, metadata: { email: b.email }, req }, db);
     return u.id as string;
   });
-  const url = await sendInvite(id, b.email, inviter);
-  res.status(201).json({ id, invite_url: url, email_sent: emailConfigured() });
+  const { url, sent } = await sendInvite(id, b.email, inviter);
+  res.status(201).json({ id, invite_url: url, email_sent: sent });
 });
 
 /** Seats count active and invited employees. Inside a transaction it locks the tenant row so parallel invites can't overshoot. */
@@ -97,8 +98,8 @@ async function seatCheck(tenantId: string, db?: Parameters<typeof one>[2]) {
 async function sendInvite(userId: string, email: string, inviter: string) {
   const token = await issueToken(userId, 'invite', 72);
   const url = `${config.appUrl}/invite?token=${token}`;
-  await sendEmail(email, `${inviter} invited you to Page Hero`, `You've been invited to a Page Hero workspace. Set your password to get started: ${url}`);
-  return url;
+  const sent = await sendEmail(email, `${inviter} invited you to Page Hero`, `You've been invited to a Page Hero workspace. Set your password to get started: ${url}`);
+  return { url, sent };
 }
 
 team.post('/employees/:id/resend', async (req, res) => {
@@ -106,8 +107,8 @@ team.post('/employees/:id/resend', async (req, res) => {
   const e = await loadEmployee(a.tenantId, req.params.id);
   if (e.status !== 'invited') throw badRequest('This employee already accepted their invite');
   // A fresh link each time: the owner can copy it when the email doesn't arrive.
-  const url = await sendInvite(e.id, e.email, a.name || a.email);
-  res.json({ ok: true, invite_url: url, email_sent: emailConfigured() });
+  const { url, sent } = await sendInvite(e.id, e.email, a.name || a.email);
+  res.json({ ok: true, invite_url: url, email_sent: sent });
 });
 
 /** A new link for a pending join invite (the old one stops working), or cancel it. */
@@ -120,8 +121,8 @@ team.post('/joins/resend', async (req, res) => {
   const token = await issueToken(prev.user_id, 'invite', 72, prev.payload);
   const url = `${config.appUrl}/invite?token=${token}`;
   const inviter = a.name || a.email;
-  await sendEmail(b.email, `${inviter} invited you to Page Hero`, `${inviter} invited you to join their Page Hero workspace. Sign in with your existing password to accept: ${url}`);
-  res.json({ ok: true, invite_url: url, email_sent: emailConfigured() });
+  const sent = await sendEmail(b.email, `${inviter} invited you to Page Hero`, `${inviter} invited you to join their Page Hero workspace. Sign in with your existing password to accept: ${url}`);
+  res.json({ ok: true, invite_url: url, email_sent: sent });
 });
 
 team.post('/joins/cancel', async (req, res) => {
