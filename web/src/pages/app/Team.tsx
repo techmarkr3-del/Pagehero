@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Menu, Modal, PageHeader, Loading, Spinner, StatusBadge, Toggle, confirmDialog, toast } from '../../components/ui';
+import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge, Toggle } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
 
 export function Employees() {
@@ -17,13 +17,13 @@ export function Employees() {
   if (!data || !cat.data) return <Loading error={error || cat.error} retry={() => { reload(); cat.reload(); }} />;
   const full = data.seats_used >= data.seat_limit;
   const pageName = (id: string) => pages.data?.find((p) => p.id === id)?.name ?? 'Page';
-  const act = async (url: string, body?: any, ok = 'Done') => { try { await api.post(url, body); toast(ok); reload(); } catch (e: any) { toast(e.message, 'error'); } };
+  const act = async (url: string, body?: any) => { try { await api.post(url, body); reload(); } catch (e: any) { alert(e.message); } };
   const getLink = async (email: string, url: string, body?: any) => {
-    try { const r: any = await api.post(url, body); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); reload(); } catch (e: any) { toast(e.message, 'error'); }
+    try { const r: any = await api.post(url, body); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); reload(); } catch (e: any) { alert(e.message); }
   };
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Employees" subtitle={<>Set each person’s Pages, what they can do and what they can see. <span className="tabular-nums">{data.seats_used} of {data.seat_limit}</span> seats used</>}
+      <PageHeader title="Employees" subtitle={<>Set each person’s Pages, what they can do and what they can see in one place. Seats used: <b>{data.seats_used} / {data.seat_limit}</b></>}
         actions={<Button onClick={() => setInvite(true)} disabled={full} title={full ? 'Upgrade your plan to add seats' : ''}><UserPlus className="h-4 w-4" />Add employee</Button>} />
       {full && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">All seats are in use. Upgrade your plan in Billing to invite more people.</p>}
       <Card pad={false}>
@@ -32,26 +32,19 @@ export function Employees() {
             <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Employee</th><th className="th">Status</th><th className="th">Pages</th><th className="th">Access</th><th className="th">Activity (30d)</th><th className="th">Last login</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.employees.map((e: any) => (
-                <tr key={e.id} className="transition-colors hover:bg-stone-50/60 dark:hover:bg-stone-800/30">
+                <tr key={e.id}>
                   <td className="td"><div className="flex items-center gap-3"><Avatar name={e.name || e.email} size={32} /><div><p className="font-medium">{e.name || '—'}</p><p className="muted text-xs">{e.email}</p></div></div></td>
                   <td className="td"><StatusBadge status={e.status === 'suspended' ? 'deactivated' : e.status} /></td>
                   <td className="td text-xs">{e.page_ids.length ? e.page_ids.map(pageName).join(', ') : <span className="muted">None</span>}</td>
-                  <td className="td text-xs">{(e.access && matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates.all)?.name) || `Custom · ${e.permissions.length} permissions`}<br /><span className="muted">{e.assigned_leads} assigned {e.assigned_leads === 1 ? 'lead' : 'leads'}</span></td>
-                  <td className="td text-xs tabular-nums">{fmt(e.messages_sent_30d)} {e.messages_sent_30d === 1 ? 'message' : 'messages'}<br /><span className="muted">{e.campaigns} {e.campaigns === 1 ? 'campaign' : 'campaigns'}</span></td>
-                  <td className="td text-xs">{e.last_login_at ? ago(e.last_login_at) : <span className="muted">Never</span>}<br /><span className="muted">{e.active_sessions ? `Signed in on ${e.active_sessions} ${e.active_sessions === 1 ? 'device' : 'devices'}` : 'Signed out'}</span></td>
+                  <td className="td text-xs">{(e.access && matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates.all)?.name) || `Custom · ${e.permissions.length} permissions`}<br /><span className="muted">{e.assigned_leads} assigned leads</span></td>
+                  <td className="td text-xs">{fmt(e.messages_sent_30d)} messages · {e.campaigns} campaigns</td>
+                  <td className="td muted text-xs">{ago(e.last_login_at)}<br />{e.active_sessions} active session(s)</td>
                   <td className="td whitespace-nowrap text-right">
-                    <span className="inline-flex items-center gap-1">
-                    {e.status === 'invited' && <Button size="sm" variant="ghost" onClick={() => getLink(e.email, `/api/team/employees/${e.id}/resend`)}>Invite link</Button>}
                     <Button size="sm" variant="secondary" onClick={() => setEdit(e)}>Edit access</Button>
-                    <Menu label={`More actions for ${e.name || e.email}`} items={[
-                      e.status === 'active' && e.active_sessions > 0 && { label: 'Sign out everywhere', onClick: () => act(`/api/team/employees/${e.id}/revoke-sessions`, undefined, `${e.name || e.email} signed out`) },
-                      e.status !== 'invited' && { label: e.status === 'active' ? 'Deactivate' : 'Reactivate', onClick: async () => {
-                        if (e.status === 'active' && !(await confirmDialog({ title: `Deactivate ${e.name || e.email}?`, body: 'They are signed out and can’t sign in until you reactivate them. Their seat stays taken.', confirm: 'Deactivate' }))) return;
-                        act(`/api/team/employees/${e.id}/status`, { active: e.status !== 'active' }, e.status === 'active' ? 'Employee deactivated' : 'Employee reactivated');
-                      } },
-                      { label: 'Remove from team', onClick: () => setRemove(e), danger: true },
-                    ]} />
-                    </span>
+                    {e.status === 'invited' && <Button size="sm" variant="ghost" onClick={() => getLink(e.email, `/api/team/employees/${e.id}/resend`)}>Invite link</Button>}
+                    {e.status === 'active' && <Button size="sm" variant="ghost" onClick={() => act(`/api/team/employees/${e.id}/revoke-sessions`)}>Sign out</Button>}
+                    {e.status !== 'invited' && <Button size="sm" variant="ghost" onClick={() => act(`/api/team/employees/${e.id}/status`, { active: e.status !== 'active' })}>{e.status === 'active' ? 'Deactivate' : 'Reactivate'}</Button>}
+                    <Button size="sm" variant="ghost" onClick={() => setRemove(e)}>Remove</Button>
                   </td>
                 </tr>
               ))}
@@ -61,7 +54,7 @@ export function Employees() {
       </Card>
       {data.pending_joins?.length > 0 && (
         <Card className="mt-4">
-          <h2 className="font-medium">Waiting to join</h2>
+          <h2 className="font-semibold">Waiting to join</h2>
           <p className="muted mb-3 text-sm">These people already have their own Page Hero account. They join your team when they open the invite link and sign in with their password.</p>
           <ul className="divide-y divide-stone-100 dark:divide-stone-800">
             {data.pending_joins.map((j: any) => (
@@ -69,7 +62,7 @@ export function Employees() {
                 <span><b>{j.name || j.email}</b> <span className="muted">{j.email} · invited {ago(j.created_at)}</span></span>
                 <span className="flex gap-1">
                   <Button size="sm" variant="ghost" onClick={() => getLink(j.email, '/api/team/joins/resend', { email: j.email })}>Invite link</Button>
-                  <Button size="sm" variant="ghost" onClick={() => act('/api/team/joins/cancel', { email: j.email }, 'Invite cancelled')}>Cancel invite</Button>
+                  <Button size="sm" variant="ghost" onClick={() => act('/api/team/joins/cancel', { email: j.email })}>Cancel</Button>
                 </span>
               </li>
             ))}
@@ -86,7 +79,7 @@ export function Employees() {
 }
 
 function PageChecks({ pages, sel, set }: { pages: any[]; sel: string[]; set: (v: string[]) => void }) {
-  return <div className="grid gap-2 sm:grid-cols-2">{pages.map((p) => <label key={p.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-sm transition-colors ${sel.includes(p.id) ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 hover:border-stone-300 dark:border-stone-700'}`}><input type="checkbox" checked={sel.includes(p.id)} onChange={(e) => set(e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} />{p.name}</label>)}</div>;
+  return <div className="grid gap-2 sm:grid-cols-2">{pages.map((p) => <label key={p.id} className="flex items-center gap-2 rounded-lg border border-stone-200 p-2.5 text-sm dark:border-stone-700"><input type="checkbox" checked={sel.includes(p.id)} onChange={(e) => set(e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} />{p.name}</label>)}</div>;
 }
 
 // ───── One editor for inviting and editing, so access is always set in the same place ─────
@@ -448,7 +441,6 @@ function EditModal({ emp, cat, pages, templates, onClose }: { emp: any; cat: any
     setErr(null); setSaving(true);
     try {
       await api.put(`/api/team/employees/${emp.id}`, { permissions: setup.permissions, access: setup.access, page_ids: setup.page_ids, limits: cleanLimits(setup.limits) });
-      toast(`Access saved for ${emp.name || emp.email}`);
       onClose();
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   };
@@ -468,9 +460,9 @@ function SavedTemplates({ templates }: { templates: ReturnType<typeof useTemplat
   const [busy, setBusy] = useState<string | null>(null);
   if (!saved.length) return null;
   const remove = async (t: Template) => {
-    if (!(await confirmDialog({ title: `Delete the template ${t.name}?`, body: 'Employees who were set up with it keep their access.', confirm: 'Delete template', danger: true }))) return;
+    if (!confirm(`Delete the template “${t.name}”? Employees who were set up with it keep their access.`)) return;
     setBusy(t.id);
-    try { await api.del(`/api/team/templates/${t.id}`); toast('Access template deleted'); templates.reload(); } catch (e: any) { toast(e.message, 'error'); } finally { setBusy(null); }
+    try { await api.del(`/api/team/templates/${t.id}`); templates.reload(); } catch (e: any) { alert(e.message); } finally { setBusy(null); }
   };
   return (
     <Card className="mt-4" title="Your access templates">
@@ -478,7 +470,7 @@ function SavedTemplates({ templates }: { templates: ReturnType<typeof useTemplat
       <ul className="divide-y divide-stone-100 dark:divide-stone-800">
         {saved.map((t) => (
           <li key={t.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-            <span><span className="font-medium">{t.name}</span> <span className="muted">· {t.permissions.length} permissions · names {t.access.customer_name === 'show' ? 'shown' : 'partly hidden'} · Page names {t.access.page_name === 'show' ? 'shown' : t.access.page_name === 'mask' ? 'partly hidden' : 'hidden'}</span></span>
+            <span><b>{t.name}</b> <span className="muted">· {t.permissions.length} permissions · names {t.access.customer_name === 'show' ? 'shown' : 'partly hidden'} · Page names {t.access.page_name === 'show' ? 'shown' : t.access.page_name === 'mask' ? 'partly hidden' : 'hidden'}</span></span>
             <Button size="sm" variant="ghost" loading={busy === t.id} onClick={() => remove(t)}>Delete</Button>
           </li>
         ))}
@@ -493,9 +485,9 @@ function RemoveModal({ emp, others, onClose }: { emp: any; others: any[]; onClos
   return (
     <Modal open onClose={onClose} title={`Remove ${emp.name || emp.email}?`}>
       <p className="text-sm">Their login stops working immediately. Customer data, conversations and their past campaign history stay in your workspace. Scheduled campaigns they created are cancelled.</p>
-      {emp.assigned_leads > 0 && <Field label={`Give their ${emp.assigned_leads === 1 ? 'lead' : `${emp.assigned_leads} leads`} to`}><select className="input" value={to} onChange={(e) => setTo(e.target.value)}><option value="">Leave unassigned</option>{others.map((o) => <option key={o.id} value={o.id}>{o.name || o.email}</option>)}</select></Field>}
+      {emp.assigned_leads > 0 && <Field label={`Reassign their ${emp.assigned_leads} lead(s) to`}><select className="input" value={to} onChange={(e) => setTo(e.target.value)}><option value="">Leave unassigned</option>{others.map((o) => <option key={o.id} value={o.id}>{o.name || o.email}</option>)}</select></Field>}
       <div className="mt-3"><ErrorNote error={err} /></div>
-      <div className="mt-4 flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" onClick={async () => { try { await api.del(`/api/team/employees/${emp.id}`, { reassign_to: to || null }); toast(`${emp.name || emp.email} removed`); onClose(); } catch (e: any) { setErr(e.message); } }}>Remove employee</Button></div>
+      <div className="mt-4 flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" onClick={async () => { try { await api.del(`/api/team/employees/${emp.id}`, { reassign_to: to || null }); onClose(); } catch (e: any) { setErr(e.message); } }}>Remove employee</Button></div>
     </Modal>
   );
 }

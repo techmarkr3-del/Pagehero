@@ -31,7 +31,6 @@
   --accent-soft: #e3efea;
 }
 .dark {
-  color-scheme: dark;
   /* Lighter teal on dark surfaces so the accent keeps its contrast */
   --color-brand-600: #4fb39c;
   --color-brand-700: #6cc4ae;
@@ -60,39 +59,9 @@
   --color-accent-soft: var(--accent-soft);
 }
 
-/* Motion: one curve, three durations. Feedback 150ms, things that enter 240ms, the page entrance 420ms. */
-:root { --dur-fast: 150ms; --dur-enter: 240ms; --dur-page: 420ms; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
-@keyframes pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(4px) scale(0.98); } }
-@keyframes drop-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
-@keyframes grow-up { from { transform: scaleY(0); } to { transform: none; } }
-@keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
-.rise { animation: rise var(--dur-page) var(--ease-out) both; }
-.page-enter { animation: rise var(--dur-page) var(--ease-out) both; }
-.fade-in { animation: fade-in var(--dur-enter) var(--ease-out) both; }
-.fade-out { animation: fade-out var(--dur-fast) var(--ease-out) both; }
-.pop-in { animation: pop-in var(--dur-enter) var(--ease-out) both; }
-.pop-out { animation: pop-out var(--dur-fast) var(--ease-out) both; }
-.drop-in { animation: drop-in var(--dur-fast) var(--ease-out) both; transform-origin: top right; }
-.drawer-in { animation: drawer-in var(--dur-enter) var(--ease-out) both; }
-.toast-in { animation: toast-in var(--dur-enter) var(--ease-out) both; }
-/* Chart columns grow from the baseline, left to right */
-.grow-up { transform-origin: bottom; animation: grow-up 520ms var(--ease-out) both; }
-.msg-in { animation: rise var(--dur-enter) var(--ease-out) both; }
-/* Bars fill with transform, never width, so they stay smooth on slow phones */
-.bar-fill { transform-origin: left; transition: transform 600ms var(--ease-out); }
-/* Marketing sections rise once when they scroll into view */
-.reveal { opacity: 0; transform: translateY(12px); transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out); }
-.reveal.is-in { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) {
-  .rise, .page-enter, .fade-in, .fade-out, .pop-in, .pop-out, .drop-in, .drawer-in, .toast-in, .msg-in, .grow-up { animation: none; }
-  .reveal { opacity: 1; transform: none; transition: none; }
-  .bar-fill { transition: none; }
-}
+.rise { animation: rise 480ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
 
 html, body, #root { height: 100%; }
 body { @apply bg-stone-50 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100; }
@@ -100,18 +69,6 @@ body { @apply bg-stone-50 text-stone-900 antialiased dark:bg-stone-950 dark:text
 .card { @apply rounded-xl border border-stone-200 bg-white shadow-sm dark:border-stone-800 dark:bg-stone-900; }
 .input { @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900; }
 .label { @apply mb-1 block text-xs font-medium text-stone-600 dark:text-stone-400; }
-.th { @apply h-10 px-4 text-left text-xs font-medium text-stone-500 dark:text-stone-400; }
+.th { @apply px-4 py-2.5 text-left text-xs font-medium text-stone-500; }
 .td { @apply px-4 py-3 text-sm; }
 .muted { @apply text-stone-500 dark:text-stone-400; }
-
-/* Native selects get the same quiet chevron as the rest of the chrome */
-select.input:not([multiple]) {
-  appearance: none;
-  padding-right: 2.25rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2378716c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.75rem center;
-}
-/* Checkboxes and radios take the accent */
-input[type='checkbox'], input[type='radio'] { accent-color: var(--color-brand-600); width: 1rem; height: 1rem; }
-:focus-visible { outline-color: var(--color-brand-600); }

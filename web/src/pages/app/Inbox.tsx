@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bell, FileText, Inbox as InboxIcon, Send } from 'lucide-react';
+import { ArrowLeft, Bell, FileText, Inbox as InboxIcon, Send, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Badge, Button, Empty, ErrorNote, LabelChip, Modal, Spinner, Tabs, confirmDialog, toast, usePageTitle } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, ErrorNote, Modal, Spinner, Tabs, usePageTitle } from '../../components/ui';
 import { ago, renderTemplate } from '../../lib/format';
 
 export function Inbox() {
@@ -45,22 +45,22 @@ export function Inbox() {
         <div className="space-y-2 border-b border-stone-200 p-3 dark:border-stone-800">
           <div className="flex items-center justify-between">
             <Tabs value={view} onChange={setView} items={[{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread' }]} />
-            {notifPerm === 'default' && <button title="Turn on desktop alerts" aria-label="Turn on desktop alerts" onClick={() => Notification.requestPermission().then(setNotifPerm)} className="rounded-md p-1.5 text-brand-600 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"><Bell className="h-4 w-4" /></button>}
+            {notifPerm === 'default' && <button title="Enable desktop alerts" onClick={() => Notification.requestPermission().then(setNotifPerm)} className="rounded p-1.5 text-brand-600 hover:bg-stone-100 dark:hover:bg-stone-800"><Bell className="h-4 w-4" /></button>}
           </div>
-          <input className="input" placeholder="Search name or PSID" aria-label="Search conversations" value={search} onChange={(e) => setSearch(e.target.value)} />
-          <select className="input" aria-label="Filter by Page" value={pageId} onChange={(e) => setPageId(e.target.value)}>
+          <input className="input" placeholder="Search name or PSID" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <select className="input" value={pageId} onChange={(e) => setPageId(e.target.value)}>
             <option value="">All Pages</option>{pageOptions.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
         <div className="flex-1 overflow-y-auto">
-          {list.loading && !list.data ? <Spinner /> : !list.data?.items.length ? <Empty icon={<InboxIcon className="h-5 w-5" />} title={search || pageId || view === 'unread' ? 'Nothing matches' : 'No conversations yet'} body={search || pageId || view === 'unread' ? 'Try another name, Page or the All tab.' : 'New Messenger chats appear here as they arrive.'} /> :
+          {list.loading && !list.data ? <Spinner /> : !list.data?.items.length ? <Empty icon={<InboxIcon className="h-5 w-5" />} title="No conversations" body="New Messenger chats appear here live." /> :
             list.data.items.map((l: any) => (
               <button key={l.id} onClick={() => select(l.id)}
                 className={`flex w-full gap-3 border-b border-stone-100 px-3 py-3 text-left transition-colors dark:border-stone-800 ${l.id === active ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-50 dark:hover:bg-stone-800/50'}`}>
                 <Avatar name={l.name || '?'} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2"><p className={`truncate text-sm ${l.unread_count ? 'font-semibold' : 'font-normal'}`}>{l.name || 'Messenger user'}</p><span className="muted shrink-0 font-mono text-[11px] tabular-nums">{ago(l.last_message_at)}</span></div>
-                  <p className={`truncate text-xs ${l.unread_count ? 'text-stone-700 dark:text-stone-300' : 'muted'}`}>{l.last_message_preview}</p>
+                  <div className="flex items-baseline justify-between gap-2"><p className={`truncate text-sm ${l.unread_count ? 'font-semibold' : 'font-medium'}`}>{l.name || 'Messenger user'}</p><span className="muted shrink-0 font-mono text-[11px] tabular-nums">{ago(l.last_message_at)}</span></div>
+                  <p className="muted truncate text-xs">{l.last_message_preview}</p>
                   <p className="muted mt-0.5 truncate text-[11px]">{l.page_name}</p>
                 </div>
                 {l.unread_count > 0 && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-brand-600" />}
@@ -85,15 +85,7 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
   const [sending, setSending] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
-  // Messages that were there on open don't animate; new ones rise in.
-  const seen = useRef<Set<string> | null>(null);
-  if (msgs.data && !seen.current) seen.current = new Set(msgs.data.messages.map((m: any) => m.id));
-  const firstScroll = useRef(true);
-  useEffect(() => {
-    if (!msgs.data) return;
-    bottom.current?.scrollIntoView({ behavior: firstScroll.current ? 'auto' : 'smooth', block: 'end' });
-    firstScroll.current = false;
-  }, [msgs.data?.messages.length]);
+  useEffect(() => { bottom.current?.scrollIntoView(); }, [msgs.data?.messages.length]);
   useRealtime('message', ({ lead: l, message }) => {
     if (l.id !== lead.id || !message) return;
     msgs.setData((d: any) => d && !d.messages.some((m: any) => m.id === message.id) ? { ...d, messages: [...d.messages, message], window_open: message.direction === 'in' ? true : d.window_open } : d);
@@ -117,16 +109,16 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
         <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-3 py-3 sm:px-5 dark:border-stone-800 dark:bg-stone-900">
           <button onClick={onBack} aria-label="Back to conversations" title="Back to conversations" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
           <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} />
-          <div className="min-w-0"><p className="truncate font-medium">{lead.name || 'Messenger user'}</p><p className="muted truncate text-xs">{lead.page_name} · PSID {lead.psid}</p></div>
+          <div className="min-w-0"><p className="truncate font-semibold">{lead.name || 'Messenger user'}</p><p className="muted truncate text-xs">{lead.page_name} · PSID {lead.psid}</p></div>
           {msgs.data && <span className="ml-auto hidden sm:inline">{msgs.data.window_open ? <Badge tone="green">24-hour reply window open</Badge> : <Badge tone="yellow">Reply window closed</Badge>}</span>}
         </header>
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
           {msgs.loading && !msgs.data ? <Spinner /> : msgs.data?.messages.map((m: any) => (
-            <div key={m.id} className={`flex ${m.direction === 'out' ? 'justify-end' : ''} ${seen.current && !seen.current.has(m.id) ? 'msg-in' : ''}`}>
-              <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${m.direction === 'out' ? (m.kind === 'template' ? 'rounded-br-sm border border-brand-200 bg-brand-50 dark:border-brand-500/30 dark:bg-brand-500/10' : 'rounded-br-sm bg-brand-600 text-white dark:text-stone-950') : 'rounded-bl-sm bg-white shadow-sm dark:bg-stone-800'}`}>
-                {m.kind === 'template' && <p className="mb-1 flex items-center gap-1 text-[11px] font-medium text-brand-700 dark:text-brand-200"><FileText className="h-3 w-3" />Utility template</p>}
+            <div key={m.id} className={`flex ${m.direction === 'out' ? 'justify-end' : ''}`}>
+              <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${m.direction === 'out' ? (m.kind === 'template' ? 'rounded-br-sm border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'rounded-br-sm bg-brand-600 text-white dark:text-stone-950') : 'rounded-bl-sm bg-white shadow-sm dark:bg-stone-800'}`}>
+                {m.kind === 'template' && <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3 w-3" />Utility template</p>}
                 {m.attachments?.length > 0 ? <Attachments items={m.attachments} /> : <p className="whitespace-pre-wrap">{m.body}</p>}
-                <p className={`mt-1 text-[11px] tabular-nums ${m.direction === 'out' && m.kind !== 'template' ? 'text-white/70' : 'muted'}`}>{new Date(m.created_at).toLocaleString()}{m.sent_by && ` · ${m.sent_by}`}{m.tag && ` · ${m.tag}`}{m.direction === 'out' && ` · ${m.status}`}</p>
+                <p className={`mt-1 text-[10px] ${m.direction === 'out' && m.kind !== 'template' ? 'text-white/70' : 'muted'}`}>{new Date(m.created_at).toLocaleString()}{m.sent_by && ` · ${m.sent_by}`}{m.tag && ` · ${m.tag}`}{m.direction === 'out' && ` · ${m.status}`}</p>
               </div>
             </div>
           ))}
@@ -142,16 +134,16 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
             )}
             <ErrorNote error={err} />
             <div className="flex items-end gap-2">
-              <textarea className="input min-h-[44px] flex-1 resize-none" rows={2} placeholder="Write a reply" aria-label="Reply" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
+              <textarea className="input min-h-[44px] flex-1 resize-none" rows={2} placeholder="Type a reply…" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
               <div className="flex flex-col gap-1">
-                <Button onClick={() => send()} loading={sending} disabled={!text.trim()} aria-label="Send reply" title="Send (Enter)">{!sending && <Send className="h-4 w-4" />}</Button>
+                <Button onClick={() => send()} loading={sending} disabled={!text.trim()}><Send className="h-4 w-4" /></Button>
               </div>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {(canned.data ?? []).map((c) => <button key={c.id} onClick={() => setText(c.body)} className="h-7 rounded-md border border-stone-200 px-2.5 text-xs transition-colors hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-800">{c.title}</button>)}
+              {(canned.data ?? []).map((c) => <button key={c.id} onClick={() => setText(c.body)} className="rounded-full border border-stone-200 px-2.5 py-1 text-xs hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-800">{c.title}</button>)}
               <CannedManager replies={canned.data ?? []} onSaved={canned.reload} />
-              {can('send_individual') && <button onClick={() => setTplOpen(true)} className="ml-auto flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline"><FileText className="h-3.5 w-3.5" />Send template</button>}
+              {can('send_individual') && <button onClick={() => setTplOpen(true)} className="ml-auto flex items-center gap-1 text-xs font-medium text-brand-600"><FileText className="h-3.5 w-3.5" />Send template</button>}
             </div>
           </div>
         )}
@@ -168,12 +160,12 @@ function CannedManager({ replies, onSaved }: { replies: any[]; onSaved: () => vo
   const [body, setBody] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const remove = async (c: any) => {
-    if (!(await confirmDialog({ title: `Delete the saved reply ${c.title}?`, confirm: 'Delete', danger: true }))) return;
-    try { await api.del(`/api/canned-replies/${c.id}`); toast('Saved reply deleted'); onSaved(); } catch (e: any) { setErr(e.message); }
+    if (!confirm(`Delete the saved reply “${c.title}”?`)) return;
+    try { await api.del(`/api/canned-replies/${c.id}`); onSaved(); } catch (e: any) { setErr(e.message); }
   };
   return (
     <>
-      <button onClick={() => setOpen(true)} className="text-xs text-stone-500 transition-colors hover:text-brand-600">{replies.length ? 'Manage saved replies' : 'New saved reply'}</button>
+      <button onClick={() => setOpen(true)} className="text-xs text-stone-500 hover:text-brand-600">{replies.length ? 'Manage saved replies' : 'New saved reply'}</button>
       <Modal open={open} onClose={() => setOpen(false)} title="Saved replies">
         <div className="space-y-3">
           {replies.length > 0 && (
@@ -182,10 +174,10 @@ function CannedManager({ replies, onSaved }: { replies: any[]; onSaved: () => vo
             </ul>
           )}
           <p className="label">New saved reply</p>
-          <input className="input" placeholder="Title, for example Opening hours" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="input" placeholder="Title (e.g. Opening hours)" value={title} onChange={(e) => setTitle(e.target.value)} />
           <textarea className="input" rows={4} placeholder="Reply text" value={body} onChange={(e) => setBody(e.target.value)} />
           <ErrorNote error={err} />
-          <div className="flex justify-end"><Button onClick={async () => { setErr(null); try { await api.post('/api/canned-replies', { title, body }); toast('Saved reply added'); setOpen(false); setTitle(''); setBody(''); onSaved(); } catch (e: any) { setErr(e.message); } }} disabled={!title || !body}>Save</Button></div>
+          <div className="flex justify-end"><Button onClick={async () => { setErr(null); try { await api.post('/api/canned-replies', { title, body }); setOpen(false); setTitle(''); setBody(''); onSaved(); } catch (e: any) { setErr(e.message); } }} disabled={!title || !body}>Save</Button></div>
         </div>
       </Modal>
     </>
@@ -206,14 +198,15 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
   const toggle = async (id: string) => {
     const next = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
     setSel(next);
-    try { await api.put(`/api/leads/${lead.id}/labels`, { label_ids: next }); onChanged(); } catch (e: any) { setSel(sel); toast(e.message, 'error'); }
+    await api.put(`/api/leads/${lead.id}/labels`, { label_ids: next });
+    onChanged();
   };
   const assignees = useMemo(() => (lead.assignees ?? []).map((a: any) => a.id), [lead]);
   return (
     <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-white p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
       <div className="text-center">
         <div className="flex justify-center"><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={64} /></div>
-        <p className="mt-3 font-medium">{lead.name || 'Messenger user'}</p>
+        <p className="mt-3 font-semibold">{lead.name || 'Messenger user'}</p>
         {lead.name_masked && <p className="muted text-xs">Name hidden by workspace privacy settings</p>}
         <p className="muted text-xs">{lead.page_name}</p>
       </div>
@@ -227,15 +220,16 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
       <div className="flex flex-wrap gap-1.5">
         {(labels.data ?? []).map((l) => {
           const on = sel.includes(l.id);
-          return <LabelChip key={l.id} name={l.name} color={l.color} on={on} disabled={!can('manage_labels')} onClick={() => toggle(l.id)} />;
+          return <button key={l.id} disabled={!can('manage_labels')} onClick={() => toggle(l.id)} className="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-default"
+            style={on ? { background: l.color, borderColor: l.color, color: '#fff' } : { borderColor: l.color, color: l.color }}>{l.name}</button>;
         })}
-        {!labels.data?.length && <p className="muted text-xs">No labels yet</p>}
+        {!labels.data?.length && <p className="muted text-xs">No labels yet.</p>}
       </div>
       {'notes' in lead && (
         <>
           <p className="label mt-6">Notes</p>
           <textarea className="input" rows={5} value={notes} disabled={!can('add_notes')} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} placeholder="Private notes for your team" />
-          {can('add_notes') && <Button size="sm" variant="secondary" className="mt-2" onClick={async () => { try { await api.put(`/api/leads/${lead.id}/notes`, { notes }); setSaved(true); toast('Notes saved'); } catch (e: any) { toast(e.message, 'error'); } }}>{saved ? 'Saved' : 'Save notes'}</Button>}
+          {can('add_notes') && <Button size="sm" variant="secondary" className="mt-2" onClick={async () => { await api.put(`/api/leads/${lead.id}/notes`, { notes }); setSaved(true); }}>{saved ? 'Saved' : 'Save notes'}</Button>}
         </>
       )}
       {(isAdmin ? !!team.data : can('assign_leads') && !!assignable.data) && (
@@ -263,15 +257,15 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
   const send = async () => {
     if (sending) return;
     setErr(null); setSending(true);
-    try { await api.post(`/api/leads/${lead.id}/send-template`, { template_id: tid, values: vals }); toast(`Template sent to ${lead.name || 'this customer'}`); onClose(); } catch (e: any) { setErr(e.message); } finally { setSending(false); }
+    try { await api.post(`/api/leads/${lead.id}/send-template`, { template_id: tid, values: vals }); onClose(); } catch (e: any) { setErr(e.message); } finally { setSending(false); }
   };
   return (
     <Modal open={open} onClose={onClose} title="Send a Utility template">
       <div className="space-y-3">
         <select className="input" value={tid} onChange={(e) => { setTid(e.target.value); const x = options.find((o) => o.id === e.target.value); setVals(x ? [...x.example_values] : []); }}>
-          <option value="">Choose an approved template</option>{options.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.language})</option>)}
+          <option value="">Choose an approved template…</option>{options.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.language})</option>)}
         </select>
-        {!options.length && <p className="muted text-sm">This Page has no approved templates yet. Add one in the Library.</p>}
+        {!options.length && <p className="muted text-sm">No approved templates on this Page yet. Add one in the Library.</p>}
         {t && <>
           {Array.from({ length: t.variables_count }).map((_, i) => <input key={i} className="input" placeholder={`Value for {{${i + 1}}}`} value={vals[i] ?? ''} onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); }} />)}
           <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals)}</div>
