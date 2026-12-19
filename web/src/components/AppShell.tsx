@@ -58,7 +58,7 @@ export function AppShell() {
 
   const sidebar = (
     <aside className="flex h-full w-64 flex-col border-r border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
-      <Link to="/dashboard" className="flex h-16 items-center px-5"><Logo /></Link>
+      <Link to="/app" className="flex h-16 items-center px-5"><Logo /></Link>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
         {groups.map((g) => (
           <div key={g.title}>
@@ -124,7 +124,7 @@ export function AppShell() {
         {!me.user.email_verified && <VerifyBanner />}
         <main className="flex-1 overflow-y-auto p-4 lg:p-8"><Outlet /></main>
       </div>
-      <SupportWidget number={me.supportWhatsapp} />
+      <SupportWidget number={me.supportWhatsapp} email={me.supportEmail} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
     </div>
   );
@@ -140,8 +140,8 @@ function VerifyBanner() {
   );
 }
 
-export function SupportWidget({ number }: { number?: string }) {
-  const href = number ? `https://wa.me/${number.replace(/\D/g, '')}` : 'mailto:support@pagehero.example';
+export function SupportWidget({ number, email }: { number?: string; email?: string }) {
+  const href = number ? `https://wa.me/${number.replace(/\D/g, '')}` : `mailto:${email || 'support@pagehero.example'}`;
   return (
     <a href={href} target="_blank" rel="noreferrer" title="Talk to support"
       className="fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">

@@ -180,8 +180,8 @@ export function AdminAccount() {
       <PageHeader title={data.name} subtitle={<span className="flex items-center gap-2"><StatusBadge status={data.status} />created {dt(data.created_at)}</span>}
         actions={<>
           {data.status === 'active' ? <Button variant="danger" onClick={() => confirm('Suspend this customer? All sessions are revoked and sending stops.') && run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'suspended' }), 'Suspended.')}>Suspend</Button>
-            : <Button onClick={() => run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'active' }), 'Reactivated.')}>Reactivate</Button>}
-          <Button variant="secondary" onClick={async () => { if (confirm('Delete this account? Data is retained per retention policy but the workspace is closed.')) { await api.del(`/api/admin/accounts/${id}`); nav('/admin/accounts'); } }}>Delete</Button>
+            : <Button onClick={() => run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'active' }), 'Reactivated. Campaigns paused by the suspension stay paused until the customer resumes them.')}>Reactivate</Button>}
+          <Button variant="secondary" onClick={async () => { if (confirm('Delete this account? Data is retained per retention policy but the workspace is closed.')) { try { await api.del(`/api/admin/accounts/${id}`); nav('/admin/accounts'); } catch (e: any) { setMsg(e.message); } } }}>Delete</Button>
         </>} />
       {msg && <p className="mb-4 rounded-lg bg-stone-100 px-4 py-2 text-sm dark:bg-stone-800">{msg}</p>}
       <div className="grid gap-4 sm:grid-cols-4">
@@ -201,7 +201,8 @@ export function AdminAccount() {
             <Button variant="ghost" onClick={() => run(() => api.post(`/api/admin/accounts/${id}/reset-usage`), 'Usage reset.')}>Reset usage</Button>
           </div>
           <div className="mt-4 flex gap-2 border-t border-stone-200 pt-4 dark:border-stone-800"><input className="input" type="number" placeholder="Bonus messages (negative to remove)" value={bonus} onChange={(e) => setBonus(e.target.value)} />
-            <Button variant="secondary" onClick={() => run(() => api.put(`/api/admin/accounts/${id}`, { add_bonus_messages: Number(bonus) }), 'Bonus updated.').then(() => setBonus(''))}>Add bonus</Button></div>
+            <Button variant="secondary" disabled={!bonus.trim() || !Number.isInteger(Number(bonus)) || Number(bonus) === 0}
+              onClick={() => run(() => api.put(`/api/admin/accounts/${id}`, { add_bonus_messages: Number(bonus) }), `${Number(bonus) > 0 ? 'Added' : 'Removed'} ${fmt(Math.abs(Number(bonus)))} bonus messages.`).then(() => setBonus(''))}>Add bonus</Button></div>
         </Card>
         <Card title="Users" pad={false}>
           <ul className="divide-y divide-stone-100 text-sm dark:divide-stone-800">{data.users.map((u: any) => (
@@ -230,18 +231,23 @@ function AddUser({ id, onDone }: { id: string; onDone: () => void }) {
 export function AdminPlans() {
   const { data, reload } = useApi<any>('/api/admin/plans');
   const [edits, setEdits] = useState<Record<string, any>>({});
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   if (!data) return <Spinner />;
   const val = (p: any, k: string) => edits[p.key]?.[k] ?? p[k] ?? '';
   const set = (p: any, k: string, v: any) => setEdits({ ...edits, [p.key]: { ...edits[p.key], [k]: v } });
   const save = async (p: any) => {
     const e = edits[p.key] ?? {};
     const num = (v: any) => (v === '' ? null : Number(v));
+    setNote(null);
+    try {
     await api.put(`/api/admin/plans/${p.key}`, { ...('name' in e ? { name: e.name } : {}), ...('price_usd' in e ? { price_usd: num(e.price_usd) } : {}), ...('monthly_message_quota' in e ? { monthly_message_quota: num(e.monthly_message_quota) } : {}), ...('employee_seat_limit' in e ? { employee_seat_limit: num(e.employee_seat_limit) } : {}), ...('is_public' in e ? { is_public: e.is_public } : {}) });
-    setEdits({ ...edits, [p.key]: undefined }); reload();
+    setEdits({ ...edits, [p.key]: undefined }); reload(); setNote({ ok: true, text: `${p.name} saved.` });
+    } catch (e: any) { setNote({ ok: false, text: e.message }); }
   };
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Plans & pricing" subtitle="Changes apply to new purchases and renewals. Existing customers keep their current quota until their next approval." />
+      {note && <p className={`mb-4 rounded-lg px-4 py-2 text-sm ${note.ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10'}`}>{note.text}</p>}
       <Card pad={false}><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Plan</th><th className="th">Price (USD)</th><th className="th">Messages / month</th><th className="th">Seats</th><th className="th">Public</th><th className="th" /></tr></thead>
         <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.plans.map((p: any) => (
           <tr key={p.key}><td className="td"><input className="input" value={val(p, 'name')} onChange={(e) => set(p, 'name', e.target.value)} /><p className="muted mt-1 font-mono text-xs">{p.key}</p></td>
@@ -260,13 +266,16 @@ export function AdminPlans() {
 
 function BonusRow({ b, onSaved }: { b: any; onSaved: () => void }) {
   const [v, setV] = useState(String(b.bonus_messages));
-  return <tr><td className="td font-mono">{b.plan_key}</td><td className="td"><input className="input max-w-[200px]" type="number" value={v} onChange={(e) => setV(e.target.value)} /></td><td className="td"><Button size="sm" variant="secondary" onClick={async () => { await api.put(`/api/admin/referral-bonus/${b.plan_key}`, { bonus_messages: Number(v) }); onSaved(); }}>Save</Button></td></tr>;
+  const [state, setState] = useState<string | null>(null);
+  const valid = v.trim() !== '' && Number.isInteger(Number(v)) && Number(v) >= 0;
+  return <tr><td className="td font-mono">{b.plan_key}</td><td className="td"><input className="input max-w-[200px]" type="number" min={0} value={v} onChange={(e) => { setV(e.target.value); setState(null); }} /></td>
+    <td className="td"><Button size="sm" variant="secondary" disabled={!valid || Number(v) === b.bonus_messages} onClick={async () => { try { await api.put(`/api/admin/referral-bonus/${b.plan_key}`, { bonus_messages: Number(v) }); setState('Saved'); onSaved(); } catch (e: any) { setState(e.message); } }}>Save</Button>{state && <span className="muted ml-2 text-xs">{state}</span>}</td></tr>;
 }
 
 export function AdminSettings() {
   const { data, reload } = useApi<any>('/api/admin/settings');
   if (!data) return <Spinner />;
-  const sections: [string, string, string[]][] = [['bank', 'Bank transfer details', ['bank_name', 'account_name', 'account_number', 'iban']], ['crypto', 'Crypto (USDT TRC20)', ['network', 'wallet_address']], ['support', 'Support', ['whatsapp', 'email', 'sla']]];
+  const sections: [string, string, string[]][] = [['bank', 'Bank transfer details', ['bank_name', 'account_name', 'account_number', 'iban']], ['crypto', 'Crypto (USDT TRC20)', ['network', 'wallet_address']], ['support', 'Support', ['whatsapp', 'email', 'sla', 'privacy_email']]];
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader title="Platform settings" subtitle="Shown to customers on the Billing screen and in the support widget." />
@@ -278,10 +287,12 @@ export function AdminSettings() {
 function SettingsCard({ k, title, fields, value, onSaved }: { k: string; title: string; fields: string[]; value: any; onSaved: () => void }) {
   const [v, setV] = useState<any>(value);
   const [ok, setOk] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   return (
     <Card title={title}>
       <div className="grid gap-3 sm:grid-cols-2">{fields.map((f) => <Field key={f} label={f.replace(/_/g, ' ')}><input className="input" value={v[f] ?? ''} onChange={(e) => { setV({ ...v, [f]: e.target.value }); setOk(false); }} /></Field>)}</div>
-      <Button className="mt-4" onClick={async () => { await api.put(`/api/admin/settings/${k}`, v); setOk(true); onSaved(); }}>{ok ? 'Saved' : 'Save'}</Button>
+      <Button className="mt-4" onClick={async () => { setErr(null); try { await api.put(`/api/admin/settings/${k}`, v); setOk(true); onSaved(); } catch (e: any) { setErr(e.message); } }}>{ok ? 'Saved' : 'Save'}</Button>
+      <div className="mt-2"><ErrorNote error={err} /></div>
     </Card>
   );
 }

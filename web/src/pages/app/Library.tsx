@@ -44,7 +44,7 @@ export function Library() {
               {t.rejection_reason && <p className="mt-2 text-xs text-rose-600">{t.rejection_reason}</p>}
               <div className="mt-4 flex gap-2">
                 <Button size="sm" variant="secondary" onClick={() => setPreview(t)}>Preview</Button>
-                {t.meta_status === 'approved' && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${t.id}`)}>Start campaign</Button>}
+                {t.meta_status === 'approved' && can('create_campaigns') && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${t.id}`)}>Start campaign</Button>}
                 {t.source === 'draft' && can('manage_templates') && <Button size="sm" onClick={() => setSubmitDraft(t)}>Submit to Meta</Button>}
                 {can('manage_templates') && <button className="muted ml-auto text-xs hover:text-rose-600" onClick={async () => { if (confirm('Remove this template?')) { try { await api.del(`/api/templates/${t.id}`); reload(); } catch (e: any) { alert(e.message); } } }}>Remove</button>}
               </div>

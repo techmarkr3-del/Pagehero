@@ -1,5 +1,6 @@
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { X, Loader2 } from 'lucide-react';
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { X, Loader2, Lock } from 'lucide-react';
 import { initials } from '../lib/format';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -52,7 +53,13 @@ export function Card({ title, actions, children, className = '', pad = true }: {
   );
 }
 
+/** Sets the browser tab title for the current screen. */
+export function usePageTitle(title?: string) {
+  useEffect(() => { document.title = title ? `${title} · Page Hero` : 'Page Hero'; }, [title]);
+}
+
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  usePageTitle(title);
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div><h1 className="text-[28px] font-medium leading-tight tracking-[-0.01em]">{title}</h1>{subtitle && <p className="muted mt-1 text-sm">{subtitle}</p>}</div>
@@ -147,7 +154,24 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 }
 
 export function CopyButton({ text }: { text: string }) {
-  return <Button variant="secondary" size="sm" type="button" onClick={() => navigator.clipboard.writeText(text)}>Copy</Button>;
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setState('copied'); } catch { setState('failed'); }
+    setTimeout(() => setState('idle'), 2000);
+  };
+  return <Button variant="secondary" size="sm" type="button" disabled={!text} onClick={copy} title={state === 'failed' ? 'Your browser blocked copying. Select the text and copy it instead.' : undefined}>
+    {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy blocked' : 'Copy'}</Button>;
+}
+
+/** Shown instead of a screen the signed-in person has no permission for. */
+export function NoAccess({ what }: { what: string }) {
+  usePageTitle('No access');
+  return (
+    <div className="card mx-auto mt-10 max-w-md">
+      <Empty icon={<Lock className="h-5 w-5" />} title={`You don't have access to ${what}`}
+        body="Your workspace admin decides what each employee can see. Ask them if you need this." action={<Link to="/app"><Button variant="secondary">Go to my start page</Button></Link>} />
+    </div>
+  );
 }
 
 export function Spinner() { return <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-brand-600" /></div>; }

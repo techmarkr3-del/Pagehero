@@ -17,6 +17,19 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   return data as T;
 }
 
+/** Downloads a file from the API; a refusal throws ApiError instead of opening a raw JSON page. */
+export async function download(url: string, filename: string) {
+  const res = await fetch(url, { credentials: 'include' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.error ?? `Download failed (${res.status})`);
+  }
+  const href = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = href; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
 export const api = {
   get: <T = any>(url: string) => request<T>('GET', url),
   post: <T = any>(url: string, body?: unknown) => request<T>('POST', url, body ?? {}),

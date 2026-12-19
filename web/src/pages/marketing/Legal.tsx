@@ -1,16 +1,28 @@
 import type { ReactNode } from 'react';
+import { useApi } from '../../lib/hooks';
+import { usePageTitle } from '../../components/ui';
+
+/** Contact addresses come from Super Admin > Settings > Support. */
+const useSupport = () => useApi<any>('/api/public/support').data ?? {};
 
 const H = ({ children }: { children: ReactNode }) => <h2 className="mt-10 text-xl font-semibold">{children}</h2>;
-const Doc = ({ title, children }: { title: string; children: ReactNode }) => (
+const Doc = ({ title, children }: { title: string; children: ReactNode }) => {
+  const support = useSupport();
+  usePageTitle(title);
+  return (
   <main className="mx-auto max-w-3xl px-5 py-16 text-[15px] leading-7 [&_li]:mt-1.5 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-6">
     <h1 className="text-3xl font-medium tracking-[-0.02em]">{title}</h1>
     <p className="muted">Last updated: {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>
-    <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Template text for review by your own legal counsel before launch.</p>
+    {/* The draft notice stays until a Super Admin sets the privacy contact, the last step after legal review. */}
+    {!support.privacy_email && <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Template text for review by your own legal counsel before launch.</p>}
     {children}
   </main>
-);
+  );
+};
 
 export function Privacy() {
+  const support = useSupport();
+  const privacyEmail = support.privacy_email || support.email || 'privacy@pagehero.example';
   return (
     <Doc title="Privacy policy">
       <p>This policy explains what Page Hero (“we”) collects when you use our service to manage Facebook Pages and Messenger conversations, why we collect it, and the choices you have.</p>
@@ -46,7 +58,7 @@ export function Privacy() {
         </tbody>
       </table></div>
       <H>6. Deleting your data</H>
-      <p>You can disconnect any Page at any time from the Pages screen, which deletes its stored token. To delete all data, email <b>privacy@pagehero.example</b> from your account email; we confirm within 2 business days and complete deletion within 30 days.</p>
+      <p>You can disconnect any Page at any time from the Pages screen, which deletes its stored token. To delete all data, email <b>{privacyEmail}</b> from your account email; we confirm within 2 business days and complete deletion within 30 days.</p>
       <H>7. Your rights</H>
       <p>You may request access to, correction of, or a copy of your personal data. Contact us and we will respond within 30 days.</p>
       <H>8. Security</H>

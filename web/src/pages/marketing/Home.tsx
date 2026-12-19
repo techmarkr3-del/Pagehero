@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, ChevronDown, Contact, Inbox, Megaphone, Users } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
@@ -28,6 +29,8 @@ export function Stub({ children }: { children: string }) {
 export function Home() {
   const plans = useApi<any[]>('/api/public/plans');
   const showcase = useApi<any[]>('/api/public/templates');
+  const support = useApi<any>('/api/public/support');
+  useEffect(() => { document.title = 'Page Hero — Messenger inbox & Utility campaigns'; }, []);
   return (
     <main>
       {/* Hero */}
@@ -188,7 +191,7 @@ export function Home() {
               );
             })}
           </div>
-          <p className="mt-8 text-sm text-ink-2">Need more messages or seats? <a href="mailto:support@pagehero.example" className="font-medium text-accent underline decoration-accent/30 underline-offset-4 transition-colors hover:decoration-accent">Ask about a custom plan</a>.</p>
+          <p className="mt-8 text-sm text-ink-2">Need more messages or seats? <a href={`mailto:${support.data?.email || 'support@pagehero.example'}?subject=Custom plan`} className="font-medium text-accent underline decoration-accent/30 underline-offset-4 transition-colors hover:decoration-accent">Ask about a custom plan</a>.</p>
         </div>
       </section>
 

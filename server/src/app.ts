@@ -63,7 +63,10 @@ export function createApp() {
     res.json(r[0]?.value ?? {});
   });
 
-  if (!config.isProd) app.get('/api/dev/outbox', (_req, res) => res.json(devOutbox));
+  // The dev outbox holds live reset and invite links: serve it only outside production and only when
+  // the app runs on a local address (or DEV_OUTBOX=true), so a missing NODE_ENV can't expose it.
+  const localApp = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(config.appUrl);
+  if (!config.isProd && (localApp || process.env.DEV_OUTBOX === 'true')) app.get('/api/dev/outbox', (_req, res) => res.json(devOutbox));
 
   // Private files: only via short-lived HMAC-signed URLs.
   app.get('/api/files', async (req, res) => {
@@ -85,8 +88,10 @@ export function createApp() {
   app.use('/api/templates', requireUser, templates);
   app.use('/api/campaigns', requireUser, campaigns);
   app.use('/api/team', requireUser, requireCustomerAdmin, team);
-  app.use('/api', requireUser, workspace);
+  // Super Admin routes use their own cookie and must be mounted before the workspace router,
+  // whose requireUser would otherwise reject every admin request that has no customer session.
   app.use('/api/admin', admin);
+  app.use('/api', requireUser, workspace);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 

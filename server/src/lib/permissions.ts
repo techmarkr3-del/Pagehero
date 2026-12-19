@@ -11,7 +11,8 @@ export const PERMISSIONS = {
   reply_conversations: 'Reply to conversations',
   send_individual: 'Send individual template messages',
   create_campaigns: 'Create campaigns',
-  edit_campaigns: 'Edit campaigns',
+  /** Kept so existing rows stay valid; there is no campaign editing, so the switch is not shown. */
+  edit_campaigns: 'Edit campaigns (not used)',
   delete_draft_campaigns: 'Delete draft campaigns',
   run_campaigns: 'Run campaigns',
   schedule_campaigns: 'Schedule campaigns',
@@ -52,6 +53,6 @@ export const PRESETS: Record<string, Permission[]> = {
     'add_notes', 'view_notes', 'view_labels', 'view_full_name', 'view_profile_picture', 'view_page_identity'],
   campaigner: ['view_dashboard', 'view_pages', 'view_leads', 'view_inbox', 'view_conversation_history', 'reply_conversations',
     'add_notes', 'view_notes', 'view_labels', 'view_full_name', 'view_profile_picture', 'view_page_identity',
-    'create_campaigns', 'edit_campaigns', 'delete_draft_campaigns', 'run_campaigns', 'schedule_campaigns',
+    'create_campaigns', 'delete_draft_campaigns', 'run_campaigns', 'schedule_campaigns',
     'cancel_campaigns', 'view_campaign_results', 'view_campaign_recipients', 'view_logs', 'manage_labels', 'send_individual'],
 };

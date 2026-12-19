@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { api } from '../lib/api';
 import { Avatar, StatusBadge } from './ui';
+import { useAuth } from '../lib/auth';
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [term, setTerm] = useState('');
   const [res, setRes] = useState<any>(null);
   const nav = useNavigate();
+  const { can, isAdmin } = useAuth();
   useEffect(() => {
     if (term.trim().length < 2) { setRes(null); return; }
     const t = setTimeout(() => api.get(`/api/search?q=${encodeURIComponent(term)}`).then(setRes).catch(() => {}), 200);
@@ -16,7 +18,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   useEffect(() => { if (!open) setTerm(''); }, [open]);
   if (!open) return null;
   const go = (to: string) => { nav(to); onClose(); };
-  const pagesNav = [['Dashboard', '/dashboard'], ['Inbox', '/inbox'], ['Campaigns', '/campaigns'], ['New campaign', '/campaigns/new'], ['Library', '/library'], ['Leads', '/leads'], ['Billing', '/billing']];
+  // Only offer screens this person can open.
+  const pagesNav = ([['Dashboard', '/dashboard', can('view_dashboard')], ['Inbox', '/inbox', can('view_inbox')], ['Campaigns', '/campaigns', can('create_campaigns') || can('view_campaign_results')],
+    ['New campaign', '/campaigns/new', can('create_campaigns')], ['Library', '/library', true], ['Leads', '/leads', can('view_leads')], ['Billing', '/billing', isAdmin]] as [string, string, boolean][])
+    .filter(([, , ok]) => ok);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-stone-950/50 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={onClose}>
       <div className="card w-full max-w-xl overflow-hidden" onMouseDown={(e) => e.stopPropagation()}>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Check, Download, Megaphone, Plus } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Card, Empty, ErrorNote, PageHeader, Spinner, Stat, StatusBadge } from '../../components/ui';
@@ -36,6 +36,7 @@ export function CampaignList() {
                       {c.status === 'sending' && can('cancel_campaigns') && <Button size="sm" variant="secondary" onClick={() => act(c.id, 'pause')}>Pause</Button>}
                       {c.status === 'paused' && can('run_campaigns') && <Button size="sm" onClick={() => act(c.id, 'resume')}>Resume</Button>}
                       {['scheduled', 'sending', 'paused', 'pending_approval'].includes(c.status) && can('cancel_campaigns') && <Button size="sm" variant="ghost" onClick={() => confirm('Cancel this campaign? Unsent messages will not go out.') && act(c.id, 'cancel')}>Cancel campaign</Button>}
+                      {['draft', 'pending_approval'].includes(c.status) && can('delete_draft_campaigns') && <Button size="sm" variant="ghost" onClick={async () => { if (!confirm(`Delete “${c.name}”? This cannot be undone.`)) return; try { await api.del(`/api/campaigns/${c.id}`); reload(); } catch (e: any) { alert(e.message); } }}>Delete</Button>}
                     </td>
                   </tr>
                 );
@@ -198,13 +199,15 @@ export function CampaignDetail() {
   const { id } = useParams();
   const { data, reload } = useApi<any>(`/api/campaigns/${id}`);
   const { can } = useAuth();
+  const [exportErr, setExportErr] = useState<string | null>(null);
   useRealtime('campaign', (d) => d.id === id && reload());
   if (!data) return <Spinner />;
   const done = data.sent_count + data.failed_count;
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title={data.name} subtitle={<span className="flex items-center gap-2"><StatusBadge status={data.status} /> created {dt(data.created_at)}</span>}
-        actions={can('export_campaign_results') && <a href={`/api/campaigns/${id}/export`}><Button variant="secondary"><Download className="h-4 w-4" />Export results</Button></a>} />
+        actions={can('export_campaign_results') && <Button variant="secondary" onClick={() => { setExportErr(null); download(`/api/campaigns/${id}/export`, `campaign-${id}.csv`).catch((e) => setExportErr(e.message)); }}><Download className="h-4 w-4" />Export results</Button>} />
+      {exportErr && <div className="mb-4"><ErrorNote error={exportErr} /></div>}
       <div className="grid gap-4 sm:grid-cols-4">
         <Stat label="Recipients" value={fmt(data.total_recipients)} /><Stat label="Sent" value={fmt(data.sent_count)} /><Stat label="Failed" value={fmt(data.failed_count)} />
         <Stat label="Progress" value={`${data.total_recipients ? Math.round((done / data.total_recipients) * 100) : 0}%`} hint={data.status === 'sending' ? 'Sending at a steady pace…' : data.completed_at ? `Finished ${ago(data.completed_at)}` : undefined} />
