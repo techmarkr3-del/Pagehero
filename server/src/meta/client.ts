@@ -23,6 +23,9 @@ export interface MetaClient {
   listPageTemplates(fbPageId: string, pageToken: string): Promise<{ id: string; name: string; language: string; status: string; body: string }[]>;
 }
 
+/** Page webhook fields Page Hero needs. message_echoes keeps replies sent from Meta Business Suite in the Inbox. */
+export const PAGE_WEBHOOK_FIELDS = ['messages', 'messaging_postbacks', 'message_reads', 'message_deliveries', 'message_echoes', 'message_template_status_update'];
+
 // ───────────────────────── Real Graph API ─────────────────────────
 class GraphMetaClient implements MetaClient {
   private base = `https://graph.facebook.com/${config.meta.graphVersion}`;
@@ -71,7 +74,14 @@ class GraphMetaClient implements MetaClient {
   }
 
   async subscribePage(fbPageId: string, token: string) {
-    await this.call(`/${fbPageId}/subscribed_apps`, { method: 'POST', token, body: { subscribed_fields: ['messages', 'messaging_postbacks', 'message_reads', 'message_deliveries', 'message_template_status_update'] } });
+    // Meta's docs send subscribed_fields as a comma-separated parameter; a JSON array in the body was not applied.
+    await this.call(`/${fbPageId}/subscribed_apps`, { method: 'POST', token, params: { subscribed_fields: PAGE_WEBHOOK_FIELDS.join(',') } });
+    // Confirm Meta actually stored the fields, so a silent failure shows up in the logs.
+    const r = await this.call(`/${fbPageId}/subscribed_apps`, { token });
+    const mine = (r.data ?? []).find((a: any) => String(a.id) === config.meta.appId);
+    const missing = PAGE_WEBHOOK_FIELDS.filter((f) => !(mine?.subscribed_fields ?? []).includes(f));
+    if (missing.length) throw new MetaApiError(`Page ${fbPageId} is missing webhook fields: ${missing.join(', ')}`);
+    console.log(`[meta] page ${fbPageId} subscribed to ${PAGE_WEBHOOK_FIELDS.join(',')}`);
   }
 
   async getUserProfile(psid: string, token: string) {
