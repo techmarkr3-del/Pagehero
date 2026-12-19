@@ -16,7 +16,7 @@ import { Library } from './pages/app/Library';
 import { CampaignDetail, CampaignList, CampaignWizard } from './pages/app/Campaigns';
 import { Logs } from './pages/app/Logs';
 import { Activity, Billing, Profile, Referrals } from './pages/app/Account';
-import { Employees, Security } from './pages/app/Team';
+import { Employees } from './pages/app/Team';
 import { AdminAccount, AdminAccounts, AdminAudit, AdminLayout, AdminLogin, AdminOverview, AdminPayments, AdminPlans, AdminSettings } from './pages/admin/Admin';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -74,7 +74,8 @@ export default function App() {
         <Route path="/profile" element={<Profile />} />
         <Route path="/referrals" element={<AdminOnly><Referrals /></AdminOnly>} />
         <Route path="/employees" element={<AdminOnly><Employees /></AdminOnly>} />
-        <Route path="/security" element={<AdminOnly><Security /></AdminOnly>} />
+        {/* What employees can see is now set on each employee. Old links land there. */}
+        <Route path="/security" element={<Navigate to="/employees" replace />} />
         <Route path="/activity" element={<AdminOnly><Activity /></AdminOnly>} />
         <Route path="/billing" element={<AdminOnly><Billing /></AdminOnly>} />
       </Route>

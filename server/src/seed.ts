@@ -3,6 +3,7 @@ import { q, one, pool, tx } from './db.js';
 import { migrate } from './migrate.js';
 import { encryptSecret } from './lib/crypto.js';
 import { PRESETS } from './lib/permissions.js';
+import { AGENT_ACCESS, cleanPermissions, saveAccess } from './lib/access.js';
 import { MOCK_LIBRARY } from './meta/client.js';
 
 export const PLANS = [
@@ -50,7 +51,8 @@ export async function seedDemo() {
     await q(`INSERT INTO referrals (tenant_id, code) VALUES ($1,'DEMO2026')`, [t.id], db);
     const owner = await one(`INSERT INTO users (tenant_id, email, name, password_hash, role, email_verified_at) VALUES ($1,'owner@demo.pagehero.test','Dana Owner',$2,'customer_admin',now()) RETURNING id`, [t.id, pw], db);
     const emp = await one(`INSERT INTO users (tenant_id, email, name, password_hash, role, email_verified_at) VALUES ($1,'agent@demo.pagehero.test','Sam Agent',$2,'employee',now()) RETURNING id`, [t.id, pw], db);
-    for (const p of PRESETS.agent) await q('INSERT INTO employee_permissions VALUES ($1,$2,true)', [emp.id, p], db);
+    for (const p of cleanPermissions(PRESETS.agent)) await q('INSERT INTO employee_permissions VALUES ($1,$2,true)', [emp.id, p], db);
+    await saveAccess(emp.id, AGENT_ACCESS, db);
     const pageDefs = [['1000000000001', 'Northwind Coffee Co.', 'Coffee shop'], ['1000000000002', 'Bluebird Fitness Studio', 'Gym'], ['1000000000003', 'Harbor Dental Clinic', 'Dentist']];
     const pageIds: string[] = [];
     for (const [fb, name, cat] of pageDefs) {

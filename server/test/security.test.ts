@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { client, connectPages, inbound, makeEmployee, setSeats, setup, signup, app } from './helpers.js';
+import { client, connectPages, inbound, makeEmployee, setAccess, setSeats, setup, signup, app } from './helpers.js';
 import { one, q } from '../src/db.js';
 import request from 'supertest';
 
@@ -58,7 +58,7 @@ describe('employee scope and permissions', () => {
     expect((await emp.c.get('/api/pages/connect')).status).toBe(403);
     expect((await emp.c.get('/api/team/employees')).status).toBe(403);
     expect((await emp.c.put(`/api/team/employees/${emp.id}`).send({ permissions: ['view_leads'] })).status).toBe(403);
-    expect((await emp.c.put('/api/team/security').send({ mask_customer_names: false })).status).toBe(403);
+    expect((await emp.c.post('/api/team/templates').send({ name: 'Mine', permissions: ['view_leads'], access: {} })).status).toBe(403);
     expect((await emp.c.get('/api/billing')).status).toBe(403);
     // Admin-only keys are stripped even if an owner tries to grant them.
     await A.c.put(`/api/team/employees/${emp.id}`).send({ permissions: ['manage_employees', 'billing', 'view_leads'] });
@@ -73,7 +73,7 @@ describe('employee scope and permissions', () => {
     const l1 = await inbound(A.c, pages[0].id, 'Assigned Person');
     const l2 = await inbound(A.c, pages[0].id, 'Other Person');
     const emp = await makeEmployee(A.c, ['view_leads', 'view_inbox'], [pages[0].id]);
-    await A.c.put('/api/team/security').send({ employee_lead_scope: 'assigned_leads' });
+    await setAccess(A.c, emp.id, { lead_scope: 'assigned_leads' });
     await A.c.put(`/api/leads/${l1}/assignees`).send({ user_ids: [emp.id] });
     const ids = (await emp.c.get('/api/leads')).body.items.map((l: any) => l.id);
     expect(ids).toEqual([l1]);
@@ -89,7 +89,7 @@ describe('privacy masking', () => {
     const lead = await inbound(A.c, pages[0].id, 'Muhammad Ahmed Khan');
     const emp = await makeEmployee(A.c, ['view_leads', 'view_inbox', 'view_full_name', 'view_profile_picture', 'view_psid', 'view_pages', 'view_page_identity'], [pages[0].id]);
     expect((await emp.c.get(`/api/leads/${lead}`)).body.name).toBe('Muhammad Ahmed Khan');
-    await A.c.put('/api/team/security').send({ mask_customer_names: true, hide_psid: true });
+    await setAccess(A.c, emp.id, { customer_name: 'mask', show_psid: false });
     const r = await emp.c.get(`/api/leads/${lead}`);
     expect(r.body.name).not.toContain('Ahmed');
     expect(r.body.name.startsWith('Muham')).toBe(true);
@@ -101,9 +101,10 @@ describe('privacy masking', () => {
     // Owner still sees the original.
     expect((await A.c.get(`/api/leads/${lead}`)).body.name).toBe('Muhammad Ahmed Khan');
     // Page identity masking.
-    await A.c.put('/api/team/security').send({ mask_page_names: true, hide_page_links: true });
+    await setAccess(A.c, emp.id, { page_name: 'mask', show_page_link: false });
     const p = (await emp.c.get('/api/pages')).body[0];
     expect(p.name).not.toBe(pages[0].name);
+    expect(p.name).toContain('*');
     expect(p.link).toBeNull();
     expect(p.fb_page_id).toBeNull();
     // Masking now shows part of the name; hiding swaps it for a short code everywhere it appears.
@@ -111,7 +112,7 @@ describe('privacy masking', () => {
     const masked = (await emp.c.get('/api/pages')).body[0].name as string;
     expect(masked).toContain('*');
     expect(masked.slice(0, 1)).toBe(full.slice(0, 1));
-    await A.c.put('/api/team/security').send({ hide_page_names: true });
+    await setAccess(A.c, emp.id, { page_name: 'hide' });
     const code = `Page ${String(pages[0].id).slice(0, 4).toUpperCase()}`;
     expect((await emp.c.get('/api/pages')).body[0].name).toBe(code);
     expect((await emp.c.get(`/api/leads/${lead}`)).body.page_name).toBe(code);
@@ -180,5 +181,77 @@ describe('webhooks', () => {
     expect(r2.duplicates).toBe(1);
     const n = await one(`SELECT count(*)::int n FROM messages WHERE mid='m_dup_test_1' AND page_id=$1`, [pages[0].id]);
     expect(n.n).toBe(1);
+  });
+});
+
+describe('employee access in one place', () => {
+  const agentAccess = { customer_name: 'show', customer_photo: 'show', show_phone: false, show_email: false, show_psid: false,
+    page_name: 'show', show_page_photo: true, show_page_link: true, lead_scope: 'assigned_pages', campaign_approval: false };
+
+  it('invites with visibility settings and applies them on the server', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const pages = await connectPages(A.c);
+    const lead = await inbound(A.c, pages[0].id, 'Muhammad Ahmed Khan');
+    void lead;
+    const r = await A.c.post('/api/team/employees').send({ email: `${Date.now()}x@example.com`, permissions: ['view_leads', 'view_inbox', 'view_pages'],
+      access: { ...agentAccess, customer_name: 'mask', page_name: 'hide', show_phone: true }, page_ids: [pages[0].id] });
+    expect(r.status).toBe(201);
+    const row = (await A.c.get('/api/team/employees')).body.employees.find((e: any) => e.id === r.body.id);
+    expect(row.access).toMatchObject({ customer_name: 'mask', page_name: 'hide', show_phone: true });
+    // The preview shows the same thing the employee would get.
+    const pv = (await A.c.post('/api/team/employees/preview').send({ permissions: row.permissions, access: row.access })).body.preview;
+    expect(pv.name).not.toContain('Khan');
+    expect(pv.page_name).toMatch(/^Page [0-9A-F]{4}$/);
+  });
+
+  it('old view_* permissions still map to visibility, and are not stored as permissions', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const pages = await connectPages(A.c);
+    const emp = await makeEmployee(A.c, ['view_leads', 'view_full_name', 'view_phone'], [pages[0].id]);
+    const row = (await A.c.get('/api/team/employees')).body.employees.find((e: any) => e.id === emp.id);
+    expect(row.permissions).toEqual(['view_leads']);
+    expect(row.access).toMatchObject({ customer_name: 'show', show_phone: true, show_email: false, page_name: 'hide' });
+  });
+
+  it('per-employee campaign approval and lead scope', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const pages = await connectPages(A.c);
+    const l1 = await inbound(A.c, pages[0].id, 'One');
+    await inbound(A.c, pages[1].id, 'Two');
+    const a = await makeEmployee(A.c, ['view_leads'], [pages[0].id]);
+    const b = await makeEmployee(A.c, ['view_leads'], [pages[0].id]);
+    await setAccess(A.c, a.id, { lead_scope: 'all' });
+    expect((await a.c.get('/api/leads')).body.total).toBe(2);
+    expect((await b.c.get('/api/leads')).body.items.map((l: any) => l.id)).toEqual([l1]);
+  });
+
+  it('saves, updates, lists and deletes access templates', async () => {
+    const A = await signup();
+    const body = { name: 'Support agent', permissions: ['view_inbox', 'reply_conversations', 'view_full_name'], access: { ...agentAccess, page_name: 'hide' }, limits: { max_messages_per_day: 50 } };
+    const c = await A.c.post('/api/team/templates').send(body);
+    expect(c.status).toBe(201);
+    expect(c.body.permissions).toEqual(['view_inbox', 'reply_conversations']);
+    const u = await A.c.post('/api/team/templates').send({ ...body, name: 'support AGENT', access: { ...agentAccess, page_name: 'mask' } });
+    expect(u.status).toBe(200);
+    expect(u.body.updated).toBe(true);
+    const list = (await A.c.get('/api/team/templates')).body;
+    expect(list.builtin.map((t: any) => t.id)).toEqual(['agent', 'campaigner', 'none']);
+    expect(list.saved).toHaveLength(1);
+    expect(list.saved[0]).toMatchObject({ name: 'support AGENT', access: { page_name: 'mask' }, limits: { max_messages_per_day: 50 } });
+    expect((await A.c.post('/api/team/templates').send({ ...body, name: 'Inbox agent' })).status).toBe(409);
+    // Another workspace can't see or delete it.
+    const B = await signup();
+    expect((await B.c.get('/api/team/templates')).body.saved).toHaveLength(0);
+    expect((await B.c.del(`/api/team/templates/${c.body.id}`)).status).toBe(404);
+    expect((await A.c.del(`/api/team/templates/${c.body.id}`)).status).toBe(200);
+    expect((await A.c.get('/api/team/templates')).body.saved).toHaveLength(0);
+  });
+
+  it('the old Security & privacy endpoints are gone', async () => {
+    const A = await signup();
+    expect((await A.c.put('/api/team/security').send({ hide_phone: true })).status).toBe(404);
   });
 });

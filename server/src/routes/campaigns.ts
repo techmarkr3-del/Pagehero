@@ -87,7 +87,7 @@ campaigns.post('/', async (req, res) => {
   if (!count) throw badRequest('This audience has no leads');
   if (b.launch) await assertCanSend(a, count, { campaign: true, scheduled: !!scheduledAt });
 
-  const needsApproval = b.launch && a.role === 'employee' && (!a.can('run_campaigns') || a.settings.require_campaign_approval);
+  const needsApproval = b.launch && a.role === 'employee' && (!a.can('run_campaigns') || a.access.campaign_approval);
   const status = !b.launch ? 'draft' : needsApproval ? 'pending_approval' : 'scheduled';
   const c = await tx(async (db) => {
     const c = await one(`INSERT INTO campaigns (tenant_id, created_by, name, template_id, variable_values, status, scheduled_at, total_recipients)

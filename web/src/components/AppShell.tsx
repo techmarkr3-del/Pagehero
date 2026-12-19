@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Building2, CreditCard, FileText, Gift, Inbox, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search, ShieldCheck,
+import { Bell, Building2, CreditCard, FileText, Gift, Inbox, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search,
   Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, Menu, History } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
@@ -47,7 +47,6 @@ export function AppShell() {
     { title: 'Account', items: [
       { to: '/referrals', label: 'Referrals', icon: <Gift />, show: isAdmin },
       { to: '/employees', label: 'Employees', icon: <Users />, show: isAdmin },
-      { to: '/security', label: 'Security & privacy', icon: <ShieldCheck />, show: isAdmin },
       { to: '/activity', label: 'Activity log', icon: <History />, show: isAdmin },
       { to: '/profile', label: 'Profile', icon: <User /> },
       { to: '/billing', label: 'Billing', icon: <CreditCard />, show: isAdmin },

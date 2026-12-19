@@ -57,7 +57,6 @@ leads.get('/', async (req, res) => {
 leads.get('/export', async (req, res) => {
   const a = req.actor!;
   a.require('export_leads');
-  if (a.role === 'employee' && a.settings.restrict_lead_export) throw forbidden('Lead export is restricted in this workspace');
   const params: unknown[] = [];
   const rows = await q(`SELECT ${LEAD_COLS} FROM leads l JOIN pages p ON p.id=l.page_id WHERE ${buildLeadQuery(req, params)} ORDER BY l.created_at`, params);
   const v = visibilityFor(a);

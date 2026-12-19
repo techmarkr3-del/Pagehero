@@ -1,13 +1,7 @@
 import { q, one } from '../db.js';
 import { ADMIN_ONLY, type Permission } from './permissions.js';
 import { forbidden, notFound } from './errors.js';
-
-export interface SecuritySettings {
-  mask_customer_names: boolean; customer_photo_mode: 'show' | 'blur' | 'hide'; hide_customer_profiles: boolean;
-  hide_phone: boolean; hide_email: boolean; hide_psid: boolean; mask_page_names: boolean; hide_page_names: boolean; hide_page_photos: boolean;
-  hide_page_links: boolean; employee_lead_scope: 'all' | 'assigned_pages' | 'assigned_leads';
-  require_campaign_approval: boolean; restrict_lead_export: boolean;
-}
+import { FULL_ACCESS, loadAccess, type EmployeeAccess } from './access.js';
 
 export interface Actor {
   userId: string;
@@ -17,7 +11,8 @@ export interface Actor {
   role: 'customer_admin' | 'employee';
   tenantStatus: string;
   perms: Set<Permission>;
-  settings: SecuritySettings;
+  /** What this person can see and which leads they get. Customer Admins see everything. */
+  access: EmployeeAccess;
   /** null = all Pages in the tenant (Customer Admin). */
   pageIds: string[] | null;
   can(p: Permission): boolean;
@@ -29,9 +24,9 @@ export async function loadActor(userId: string): Promise<Actor | null> {
     `SELECT u.id, u.tenant_id, u.email, u.name, u.role, u.status, t.status AS tenant_status
        FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = $1`, [userId]);
   if (!u || u.status !== 'active' || demoClosed(u.email)) return null;
-  const settings = (await one<SecuritySettings>('SELECT * FROM security_settings WHERE tenant_id=$1', [u.tenant_id]))!;
   let perms = new Set<Permission>();
   let pageIds: string[] | null = null;
+  let access: EmployeeAccess = FULL_ACCESS;
   if (u.role === 'employee') {
     const rows = await q<{ permission_key: Permission }>(
       'SELECT permission_key FROM employee_permissions WHERE user_id=$1 AND enabled', [userId]);
@@ -39,10 +34,11 @@ export async function loadActor(userId: string): Promise<Actor | null> {
     pageIds = (await q<{ page_id: string }>(
       `SELECT ep.page_id FROM employee_pages ep JOIN pages p ON p.id=ep.page_id
         WHERE ep.user_id=$1 AND p.tenant_id=$2`, [userId, u.tenant_id])).map((r) => r.page_id);
+    access = await loadAccess(userId);
   }
   const actor: Actor = {
     userId: u.id, tenantId: u.tenant_id, email: u.email, name: u.name, role: u.role, tenantStatus: u.tenant_status,
-    perms, settings, pageIds,
+    perms, access, pageIds,
     can(p) { return this.role === 'customer_admin' || this.perms.has(p); },
     require(p) { if (!this.can(p)) throw forbidden(`Missing permission: ${p}`); },
   };
@@ -57,7 +53,7 @@ export function leadScope(actor: Actor, params: unknown[], alias = 'l'): string 
   params.push(actor.tenantId);
   let sql = `${alias}.tenant_id = $${params.length}`;
   if (actor.role === 'customer_admin') return sql;
-  const scope = actor.settings.employee_lead_scope;
+  const scope = actor.access.lead_scope;
   if (scope === 'all') return sql;
   params.push(actor.pageIds ?? []);
   sql += ` AND ${alias}.page_id = ANY($${params.length}::uuid[])`;

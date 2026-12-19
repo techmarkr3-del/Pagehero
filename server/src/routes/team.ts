@@ -10,8 +10,8 @@ import { joinableOwner } from '../lib/invites.js';
 import { config } from '../config.js';
 import { revokeUserSessions } from '../lib/session.js';
 import { closeTenantConnections } from '../lib/realtime.js';
-import { maskName, presentLead, visibilityFor } from '../lib/masking.js';
-import { loadActor } from '../lib/actor.js';
+import { presentLead, visibilityFor } from '../lib/masking.js';
+import { BUILTIN_TEMPLATES, accessFromLegacy, accessSchema, cleanPermissions, limitsSchema, saveAccess, saveLimits, type EmployeeAccess } from '../lib/access.js';
 
 /** Customer Admin only (mounted behind requireCustomerAdmin). */
 export const team = Router();
@@ -31,6 +31,7 @@ team.get('/employees', async (req, res) => {
       (SELECT count(*)::int FROM employee_leads el WHERE el.user_id=u.id) AS assigned_leads,
       COALESCE((SELECT json_agg(permission_key) FROM employee_permissions WHERE user_id=u.id AND enabled), '[]') AS permissions,
       (SELECT row_to_json(x) FROM (SELECT max_campaigns_per_day, max_messages_per_campaign, max_messages_per_day, max_scheduled_campaigns FROM employee_limits WHERE user_id=u.id) x) AS limits,
+      (SELECT row_to_json(x) FROM (SELECT customer_name, customer_photo, show_phone, show_email, show_psid, page_name, show_page_photo, show_page_link, lead_scope, campaign_approval FROM employee_access WHERE user_id=u.id) x) AS access,
       (SELECT count(*)::int FROM message_logs ml WHERE ml.sent_by_user_id=u.id AND ml.status='sent' AND ml.sent_at > now() - interval '30 days') AS messages_sent_30d,
       (SELECT count(*)::int FROM campaigns c WHERE c.created_by=u.id) AS campaigns,
       (SELECT count(*)::int FROM sessions s WHERE s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS active_sessions
@@ -46,7 +47,18 @@ const permsBody = z.array(z.enum(ALL_PERMISSIONS as [Permission, ...Permission[]
 
 async function setPermissions(db: any, userId: string, perms: Permission[]) {
   await q('DELETE FROM employee_permissions WHERE user_id=$1', [userId], db);
-  for (const p of perms.filter((p) => !ADMIN_ONLY.includes(p))) await q('INSERT INTO employee_permissions VALUES ($1,$2,true)', [userId, p], db);
+  for (const p of cleanPermissions(perms)) await q('INSERT INTO employee_permissions VALUES ($1,$2,true)', [userId, p], db);
+}
+
+/**
+ * The access an invite or edit asks for. A template sets the starting point; anything sent alongside it wins.
+ * Callers that only send the old view_* permissions get the matching visibility.
+ */
+function resolveAccess(b: { preset?: string; permissions?: Permission[]; access?: EmployeeAccess }) {
+  const base = BUILTIN_TEMPLATES.find((t) => t.id === (b.preset ?? 'agent')) ?? BUILTIN_TEMPLATES[0];
+  const permissions = b.permissions ?? base.permissions;
+  const access = b.access ?? (b.permissions ? accessFromLegacy(b.permissions) : base.access);
+  return { permissions, access };
 }
 
 async function validPages(tenantId: string, ids: string[]) {
@@ -57,9 +69,10 @@ async function validPages(tenantId: string, ids: string[]) {
 team.post('/employees', async (req, res) => {
   const a = req.actor!;
   const b = parse(z.object({ email: z.string().trim().toLowerCase().email(), name: z.string().trim().max(100).default(''),
-    preset: z.enum(['none', 'agent', 'campaigner']).default('agent'), permissions: permsBody.optional(), page_ids: z.array(uuid).max(200).default([]) }), req.body);
+    preset: z.enum(['none', 'agent', 'campaigner']).default('agent'), permissions: permsBody.optional(), access: accessSchema.optional(),
+    limits: limitsSchema.optional(), page_ids: z.array(uuid).max(200).default([]) }), req.body);
   await validPages(a.tenantId, b.page_ids);
-  const permissions = b.permissions ?? PRESETS[b.preset];
+  const { permissions, access } = resolveAccess(b);
   const inviter = a.name || a.email;
   const existing = await one('SELECT id, tenant_id, status FROM users WHERE email=$1', [b.email]);
   if (existing) {
@@ -70,7 +83,7 @@ team.post('/employees', async (req, res) => {
     await seatCheck(a.tenantId);
     if (owner === 'employee') throw conflict('That email is already an employee in another Page Hero workspace. They need to be removed there first, or use a different email.');
     if (owner === 'busy' || !owner) throw conflict('That email already runs its own Page Hero workspace with Pages, teammates or payments, so it can\'t join yours. Ask them to use a different email.');
-    const token = await issueToken(owner.id, 'invite', 72, { join_tenant: a.tenantId, permissions, page_ids: b.page_ids, invited_by: a.userId });
+    const token = await issueToken(owner.id, 'invite', 72, { join_tenant: a.tenantId, permissions, access, limits: b.limits ?? null, page_ids: b.page_ids, invited_by: a.userId });
     const url = `${config.appUrl}/invite?token=${token}`;
     const sent = await sendEmail(b.email, `${inviter} invited you to Page Hero`, `${inviter} invited you to join their Page Hero workspace. Sign in with your existing password to accept: ${url}`);
     await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.invited', metadata: { email: b.email, existing_account: true }, req });
@@ -80,6 +93,8 @@ team.post('/employees', async (req, res) => {
     await seatCheck(a.tenantId, db);
     const u = await one(`INSERT INTO users (tenant_id, email, name, role, status) VALUES ($1,$2,$3,'employee','invited') RETURNING id`, [a.tenantId, b.email, b.name], db);
     await setPermissions(db, u.id, permissions);
+    await saveAccess(u.id, access, db);
+    if (b.limits) await saveLimits(u.id, b.limits, db);
     for (const p of b.page_ids) await q('INSERT INTO employee_pages VALUES ($1,$2)', [u.id, p], db);
     await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.invited', resourceType: 'user', resourceId: u.id, metadata: { email: b.email }, req }, db);
     return u.id as string;
@@ -138,26 +153,25 @@ team.put('/employees/:id', async (req, res) => {
   const e = await loadEmployee(a.tenantId, req.params.id);
   const b = parse(z.object({
     name: z.string().trim().max(100).optional(), permissions: permsBody.optional(), page_ids: z.array(uuid).max(200).optional(),
-    limits: z.object({ max_campaigns_per_day: z.number().int().min(0).nullable(), max_messages_per_campaign: z.number().int().min(0).nullable(),
-      max_messages_per_day: z.number().int().min(0).nullable(), max_scheduled_campaigns: z.number().int().min(0).nullable() }).partial().optional(),
+    access: accessSchema.optional(), limits: limitsSchema.optional(),
   }), req.body);
   if (b.page_ids) await validPages(a.tenantId, b.page_ids);
   await tx(async (db) => {
     if (b.name !== undefined) await q('UPDATE users SET name=$2 WHERE id=$1', [e.id, b.name], db);
     if (b.permissions) {
       await setPermissions(db, e.id, b.permissions);
-      await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.permissions_changed', resourceType: 'user', resourceId: e.id, metadata: { permissions: b.permissions }, req }, db);
+      await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.permissions_changed', resourceType: 'user', resourceId: e.id, metadata: { permissions: cleanPermissions(b.permissions) }, req }, db);
+    }
+    if (b.access) {
+      await saveAccess(e.id, b.access, db);
+      await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.visibility_changed', resourceType: 'user', resourceId: e.id, metadata: { access: b.access }, req }, db);
     }
     if (b.page_ids) {
       await q('DELETE FROM employee_pages WHERE user_id=$1', [e.id], db);
       for (const p of b.page_ids) await q('INSERT INTO employee_pages VALUES ($1,$2)', [e.id, p], db);
       await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.pages_changed', resourceType: 'user', resourceId: e.id, metadata: { page_ids: b.page_ids }, req }, db);
     }
-    if (b.limits) {
-      await q(`INSERT INTO employee_limits (user_id, max_campaigns_per_day, max_messages_per_campaign, max_messages_per_day, max_scheduled_campaigns)
-               VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id) DO UPDATE SET max_campaigns_per_day=$2, max_messages_per_campaign=$3, max_messages_per_day=$4, max_scheduled_campaigns=$5`,
-        [e.id, b.limits.max_campaigns_per_day ?? null, b.limits.max_messages_per_campaign ?? null, b.limits.max_messages_per_day ?? null, b.limits.max_scheduled_campaigns ?? null], db);
-    }
+    if (b.limits) await saveLimits(e.id, b.limits, db);
   });
   res.json({ ok: true });
 });
@@ -214,49 +228,46 @@ team.delete('/employees/:id', async (req, res) => {
   res.json({ ok: true, ...summary });
 });
 
-// ───── Security & privacy ─────
-const settingsBody = z.object({
-  mask_customer_names: z.boolean(), customer_photo_mode: z.enum(['show', 'blur', 'hide']), hide_customer_profiles: z.boolean(),
-  hide_phone: z.boolean(), hide_email: z.boolean(), hide_psid: z.boolean(), mask_page_names: z.boolean(), hide_page_names: z.boolean(), hide_page_photos: z.boolean(),
-  hide_page_links: z.boolean(), employee_lead_scope: z.enum(['all', 'assigned_pages', 'assigned_leads']),
-  require_campaign_approval: z.boolean(), restrict_lead_export: z.boolean(),
-}).partial();
+// ───── Access templates ─────
+const templateBody = z.object({ name: z.string().trim().min(1).max(60), permissions: permsBody, access: accessSchema, limits: limitsSchema.default({}) });
 
-team.get('/security', async (req, res) => res.json(await one('SELECT * FROM security_settings WHERE tenant_id=$1', [req.actor!.tenantId])));
-
-team.put('/security', async (req, res) => {
-  const a = req.actor!;
-  const b = parse(settingsBody, req.body);
-  const keys = Object.keys(b);
-  if (!keys.length) throw badRequest('Nothing to update');
-  const before = await one('SELECT * FROM security_settings WHERE tenant_id=$1', [a.tenantId]);
-  // Only real changes are saved and logged, so the Activity log isn't filled with no-op entries.
-  const changed = keys.filter((k) => before[k] !== (b as any)[k]);
-  if (!changed.length) return res.json(before);
-  keys.splice(0, keys.length, ...changed);
-  const sets = keys.map((k, i) => `${k}=$${i + 2}`).join(', ');
-  const after = await one(`UPDATE security_settings SET ${sets}, updated_at=now() WHERE tenant_id=$1 RETURNING *`, [a.tenantId, ...keys.map((k) => (b as any)[k])]);
-  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'privacy.settings_changed',
-    metadata: Object.fromEntries(keys.map((k) => [k, { from: before[k], to: after[k] }])), req });
-  res.json(after);
+team.get('/templates', async (req, res) => {
+  const saved = await q('SELECT id, name, permissions, access, limits, updated_at FROM access_templates WHERE tenant_id=$1 ORDER BY lower(name)', [req.actor!.tenantId]);
+  res.json({ builtin: BUILTIN_TEMPLATES, saved: saved.map((t) => ({ ...t, builtin: false })) });
 });
 
-/** Preview what an employee would see, using proposed (unsaved) settings and that employee's permissions. */
-team.post('/security/preview', async (req, res) => {
+/** Saving under a name that already exists updates that template. */
+team.post('/templates', async (req, res) => {
   const a = req.actor!;
-  const b = parse(z.object({ settings: settingsBody, employee_id: uuid.nullish() }), req.body);
+  const b = parse(templateBody, req.body);
+  if (BUILTIN_TEMPLATES.some((t) => t.name.toLowerCase() === b.name.toLowerCase())) throw conflict(`"${b.name}" is a built-in template. Choose another name.`);
+  const existing = await one('SELECT id FROM access_templates WHERE tenant_id=$1 AND lower(name)=lower($2)', [a.tenantId, b.name]);
+  const row = await one(`INSERT INTO access_templates (tenant_id, name, permissions, access, limits) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT (tenant_id, lower(name)) DO UPDATE SET name=EXCLUDED.name, permissions=EXCLUDED.permissions, access=EXCLUDED.access, limits=EXCLUDED.limits, updated_at=now()
+      RETURNING id, name, permissions, access, limits, updated_at`,
+    [a.tenantId, b.name, JSON.stringify(cleanPermissions(b.permissions)), JSON.stringify(b.access), JSON.stringify(b.limits)]);
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: existing ? 'access_template.updated' : 'access_template.created', resourceType: 'access_template', resourceId: row.id, metadata: { name: b.name }, req });
+  res.status(existing ? 200 : 201).json({ ...row, builtin: false, updated: !!existing });
+});
+
+team.delete('/templates/:id', async (req, res) => {
+  const a = req.actor!;
+  const row = await one('DELETE FROM access_templates WHERE id::text=$1 AND tenant_id=$2 RETURNING name', [req.params.id, a.tenantId]);
+  if (!row) throw notFound('Template not found');
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'access_template.deleted', resourceType: 'access_template', resourceId: req.params.id, metadata: { name: row.name }, req });
+  res.json({ ok: true });
+});
+
+/** What an employee with these (unsaved) settings would see, using the newest conversation as the sample. */
+team.post('/employees/preview', async (req, res) => {
+  const a = req.actor!;
+  const b = parse(z.object({ permissions: permsBody.default([]), access: accessSchema }), req.body);
   const sample = await one(`SELECT l.*, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link FROM leads l JOIN pages p ON p.id=l.page_id
                              WHERE l.tenant_id=$1 ORDER BY l.last_message_at DESC NULLS LAST LIMIT 1`, [a.tenantId])
-    ?? { id: '0000', page_id: '0000', name: 'Muhammad Ahmed Khan', psid: '6029384756102938', phone: '+15551234567', email: 'customer@example.com', profile_pic_url: null, notes: 'VIP customer', page_name: 'Your Page', page_picture_url: null, page_link: 'https://facebook.com/yourpage' };
-  let perms = new Set<Permission>(PRESETS.agent);
-  if (b.employee_id) {
-    const e = await loadEmployee(a.tenantId, b.employee_id);
-    const loaded = e.status === 'active' ? await loadActor(e.id) : null;
-    perms = loaded ? loaded.perms : new Set((await q('SELECT permission_key FROM employee_permissions WHERE user_id=$1 AND enabled', [e.id])).map((r) => r.permission_key));
-  }
-  const hypothetical = { ...a, role: 'employee' as const, perms, settings: { ...a.settings, ...b.settings },
-    can(p: Permission) { return perms.has(p); }, require() {} };
-  res.json({ preview: presentLead({ ...sample, labels: [] }, visibilityFor(hypothetical)), example_mask: maskName('Muhammad Ahmed Khan') });
+    ?? { id: '0000', page_id: '3f2a0000', name: 'Muhammad Ahmed Khan', psid: '6029384756102938', phone: '+15551234567', email: 'customer@example.com', profile_pic_url: null, notes: 'VIP customer', page_name: 'Ahmed Fashion Store', page_picture_url: null, page_link: 'https://facebook.com/yourpage' };
+  const perms = new Set<Permission>(cleanPermissions(b.permissions));
+  const hypothetical = { ...a, role: 'employee' as const, perms, access: b.access, can(p: Permission) { return perms.has(p); }, require() {} };
+  res.json({ preview: presentLead({ ...sample, labels: [] }, visibilityFor(hypothetical)) });
 });
 
 team.get('/audit', async (req, res) => {
