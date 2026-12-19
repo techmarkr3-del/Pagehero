@@ -94,6 +94,7 @@ leads.get('/:id/messages', async (req, res) => {
     ? await q(`SELECT m.id, m.direction, m.kind, m.body, m.attachments, m.status, m.tag, m.created_at, u.name AS sent_by
                  FROM messages m LEFT JOIN users u ON u.id=m.sent_by_user_id WHERE m.lead_id=$1 ORDER BY m.created_at`, [req.params.id])
     : await q(`SELECT id, direction, kind, body, attachments, status, tag, created_at FROM messages WHERE lead_id=$1 AND direction='in' ORDER BY created_at DESC LIMIT 1`, [req.params.id]);
+  await backfillAttachments(req.params.id, rows);
   const lead = await one('SELECT last_inbound_at FROM leads WHERE id=$1', [req.params.id]);
   res.json({ messages: rows, window_open: !!lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000 });
 });
@@ -274,3 +275,27 @@ canned.delete('/:id', async (req, res) => {
 });
 
 export { assertPageAccess };
+
+/**
+ * Messages received before Page Hero stored attachment links show only a label like "[attachment]".
+ * Ask Meta for their links once, by message id, and keep them (a few per request so the Inbox stays fast).
+ */
+async function backfillAttachments(leadId: string, rows: any[]) {
+  const missing = rows.filter((m) => m.kind === 'attachment' && m.direction === 'in' && !(m.attachments?.length)).slice(-5);
+  if (!missing.length) return;
+  const page = await one(`SELECT p.access_token_encrypted, p.status FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1`, [leadId]);
+  if (!page || page.status !== 'active') return;
+  const token = decryptSecret(page.access_token_encrypted);
+  for (const m of missing) {
+    const full = await one<{ mid: string | null }>('SELECT mid FROM messages WHERE id=$1', [m.id]);
+    if (!full?.mid) continue;
+    try {
+      const list = (await meta.getMessageAttachments(full.mid, token)).filter((x) => /^https:\/\//.test(x.url)).slice(0, 10);
+      if (!list.length) continue;
+      const names: Record<string, string> = { image: 'Photo', sticker: 'Sticker', video: 'Video', audio: 'Voice message', file: 'File' };
+      const label = m.body === '[attachment]' ? `[${[...new Set(list.map((x) => names[x.type] ?? 'Attachment'))].join(', ')}]` : m.body;
+      await q('UPDATE messages SET attachments=$2, body=$3 WHERE id=$1', [m.id, JSON.stringify(list), label]);
+      m.attachments = list; m.body = label;
+    } catch { /* best effort: the label stays */ }
+  }
+}

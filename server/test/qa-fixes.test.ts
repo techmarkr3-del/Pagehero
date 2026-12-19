@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { meta } from '../src/meta/client.js';
 import bcrypt from 'bcryptjs';
 import { generateSync } from 'otplib';
 import { client, connectPages, inbound, makeEmployee, setSeats, setup, signup, uniq } from './helpers.js';
@@ -138,5 +139,23 @@ describe('QA fixes', () => {
       expect(r.status).toBe(401);
       expect(r.body.error).toMatch(/demo workspace is closed/);
     } finally { delete process.env.CLOSE_DEMO_LOGIN; }
+  });
+
+  it('old "[attachment]" messages get their photo links from Meta when the conversation opens', async () => {
+    const A = await signup();
+    const pages = await connectPages(A.c);
+    const leadId = await inbound(A.c, pages[0].id, 'Photo sender');
+    await q(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid) VALUES ($1,$2,$3,'in','attachment','[attachment]','m_old_photo')`, [A.tenantId, leadId, pages[0].id]);
+    const spy = vi.spyOn(meta, 'getMessageAttachments').mockResolvedValue([{ type: 'image', url: 'https://scontent.xx.fbcdn.net/p.jpg' }]);
+    try {
+      const r = await A.c.get(`/api/leads/${leadId}/messages`);
+      const m = r.body.messages.find((x: any) => x.kind === 'attachment');
+      expect(m.attachments).toEqual([{ type: 'image', url: 'https://scontent.xx.fbcdn.net/p.jpg' }]);
+      expect(m.body).toBe('[Photo]');
+      expect(spy).toHaveBeenCalledWith('m_old_photo', expect.any(String));
+      spy.mockClear();
+      await A.c.get(`/api/leads/${leadId}/messages`);
+      expect(spy).not.toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
   });
 });

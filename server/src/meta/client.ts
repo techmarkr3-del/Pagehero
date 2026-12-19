@@ -15,6 +15,8 @@ export interface MetaClient {
   pagesFromCode(code: string, redirectUri: string): Promise<FbPage[]>;
   subscribePage(fbPageId: string, pageToken: string): Promise<void>;
   getUserProfile(psid: string, pageToken: string): Promise<{ name: string; profile_pic?: string }>;
+  /** Fresh links for a received message's photos, videos and files, looked up by its message id (mid). */
+  getMessageAttachments(mid: string, pageToken: string): Promise<{ type: string; url: string }[]>;
   sendText(fbPageId: string, pageToken: string, psid: string, text: string, tag?: 'HUMAN_AGENT'): Promise<SendResult>;
   sendUtilityTemplate(fbPageId: string, pageToken: string, psid: string, t: { name: string; language: string; values: string[] }): Promise<SendResult>;
   createTemplate(fbPageId: string, pageToken: string, t: { name: string; language: string; body: string; examples: string[]; header?: string | null; buttons?: any[]; libraryTemplateName?: string }): Promise<{ id: string; status: 'PENDING' | 'APPROVED' | 'REJECTED' }>;
@@ -87,6 +89,18 @@ class GraphMetaClient implements MetaClient {
   async getUserProfile(psid: string, token: string) {
     const r = await this.call(`/${psid}`, { token, params: { fields: 'name,profile_pic' } });
     return { name: r.name ?? '', profile_pic: r.profile_pic };
+  }
+
+  async getMessageAttachments(mid: string, token: string) {
+    const r = await this.call(`/${encodeURIComponent(mid)}`, { token, params: { fields: 'attachments{mime_type,image_data,video_data,file_url}' } });
+    const out: { type: string; url: string }[] = [];
+    for (const a of r.attachments?.data ?? []) {
+      const mime = String(a.mime_type ?? '');
+      if (a.image_data?.url) out.push({ type: a.image_data.render_as_sticker ? 'sticker' : 'image', url: a.image_data.url });
+      else if (a.video_data?.url) out.push({ type: 'video', url: a.video_data.url });
+      else if (a.file_url) out.push({ type: mime.startsWith('audio/') ? 'audio' : mime.startsWith('video/') ? 'video' : mime.startsWith('image/') ? 'image' : 'file', url: a.file_url });
+    }
+    return out;
   }
 
   async sendText(fbPageId: string, token: string, psid: string, text: string, tag?: 'HUMAN_AGENT') {
@@ -175,6 +189,7 @@ class MockMetaClient implements MetaClient {
   }
   async subscribePage() {}
   async getUserProfile(psid: string) { return { name: `Messenger user ${psid.slice(-4)}` }; }
+  async getMessageAttachments() { return []; }
   private result(psid: string): SendResult {
     if (psid.endsWith('13')) throw new MetaApiError('(#551) This person isn\'t available right now.', 551, 1545041);
     return { ok: true, message_id: `m_mock_${crypto.randomBytes(9).toString('base64url')}` };
