@@ -174,6 +174,17 @@ export function NoAccess({ what }: { what: string }) {
   );
 }
 
+/** Spinner while loading; if the request failed, the error and a retry button instead of spinning forever. */
+export function Loading({ error, retry }: { error?: string | null; retry?: () => void }) {
+  if (!error) return <Spinner />;
+  return (
+    <div className="mx-auto max-w-md p-10 text-center">
+      <ErrorNote error={error} />
+      {retry && <button onClick={retry} className="mt-3 text-sm font-medium text-brand-600 hover:underline">Try again</button>}
+    </div>
+  );
+}
+
 export function Spinner() { return <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-brand-600" /></div>; }
 
 export function Logo({ className = '' }: { className?: string }) {

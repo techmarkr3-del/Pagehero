@@ -3,16 +3,15 @@ import { Link } from 'react-router-dom';
 import { Building2, Gift, X } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, PageHeader, Spinner, Stat, Tabs } from '../../components/ui';
+import { Avatar, Button, Card, Empty, PageHeader, Loading, Stat, Tabs } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
 
 export function Dashboard() {
   const [range, setRange] = useState<'day' | 'week' | 'month'>('month');
-  const { data, loading } = useApi<any>(`/api/dashboard?range=${range}`);
+  const { data, loading, error, reload } = useApi<any>(`/api/dashboard?range=${range}`);
   const { isAdmin, me } = useAuth();
   const [hideRef, setHideRef] = useState(localStorage.hideRefBanner === '1');
-  if (loading && !data) return <Spinner />;
-  if (!data) return null;
+  if (!data) return <Loading error={loading ? null : error} retry={reload} />;
   const max = Math.max(1, ...data.series.map((s: any) => s.sent + s.failed));
   return (
     <div className="mx-auto max-w-6xl">

@@ -2,17 +2,17 @@ import { useEffect, useState } from 'react';
 import { ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Avatar, Badge, Button, Card, Empty, ErrorNote, Field, Modal, PageHeader, Spinner, StatusBadge, Toggle } from '../../components/ui';
+import { Avatar, Badge, Button, Card, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge, Toggle } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
 
 export function Employees() {
-  const { data, reload } = useApi<any>('/api/team/employees');
+  const { data, error, reload } = useApi<any>('/api/team/employees');
   const cat = useApi<any>('/api/team/permissions');
   const pages = useApi<any[]>('/api/pages');
   const [invite, setInvite] = useState(false);
   const [edit, setEdit] = useState<any>(null);
   const [remove, setRemove] = useState<any>(null);
-  if (!data || !cat.data) return <Spinner />;
+  if (!data || !cat.data) return <Loading error={error || cat.error} retry={() => { reload(); cat.reload(); }} />;
   const full = data.seats_used >= data.seat_limit;
   const pageName = (id: string) => pages.data?.find((p) => p.id === id)?.name ?? 'Page';
   const act = async (url: string, body?: any) => { try { await api.post(url, body); reload(); } catch (e: any) { alert(e.message); } };
@@ -145,21 +145,21 @@ function RemoveModal({ emp, others, onClose }: { emp: any; others: any[]; onClos
 }
 
 export function Security() {
-  const { data, setData } = useApi<any>('/api/team/security');
+  const { data, setData, error, reload } = useApi<any>('/api/team/security');
   const emps = useApi<any>('/api/team/employees');
   const [draft, setDraft] = useState<any>(null);
   const [preview, setPreview] = useState<any>(null);
   const [empId, setEmpId] = useState('');
   const [saved, setSaved] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   useEffect(() => { if (data && !draft) setDraft(data); }, [data]);
   useEffect(() => {
     if (!draft) return;
     const { tenant_id, updated_at, ...settings } = draft; void tenant_id; void updated_at;
     api.post('/api/team/security/preview', { settings, employee_id: empId || null }).then(setPreview).catch(() => {});
   }, [draft, empId]);
-  if (!draft) return <Spinner />;
+  if (!draft) return <Loading error={error} retry={reload} />;
   const set = (k: string) => (v: any) => { setDraft({ ...draft, [k]: v }); setSaved(false); };
-  const [saveErr, setSaveErr] = useState<string | null>(null);
   const save = async () => {
     const { tenant_id, updated_at, ...settings } = draft; void tenant_id; void updated_at;
     setSaveErr(null);

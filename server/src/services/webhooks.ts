@@ -83,9 +83,10 @@ async function handleMessaging(fbPageId: string, ev: any) {
       if (ev.delivery.mids?.length) await q(`UPDATE messages SET status='delivered' WHERE page_id=$1 AND mid = ANY($2) AND status='sent'`, [page.id, ev.delivery.mids]);
       continue;
     }
-    const text: string = ev.message?.text ?? (ev.postback ? `▶ ${ev.postback.title ?? ev.postback.payload}` : ev.message?.attachments ? '[attachment]' : '');
+    const text: string = ev.message?.text ?? (ev.postback ? `▶ ${ev.postback.title ?? ev.postback.payload}` : ev.message?.attachments ? attachmentLabel(ev.message) : '');
     const kind = ev.postback ? 'postback' : ev.message?.attachments && !ev.message?.text ? 'attachment' : 'text';
     const at = new Date(ev.timestamp ?? Date.now());
+    const attachments = attachmentList(ev.message);
 
     let lead = await one('SELECT * FROM leads WHERE page_id=$1 AND psid=$2', [page.id, psid]);
     if (!lead) {
@@ -95,9 +96,9 @@ async function handleMessaging(fbPageId: string, ev: any) {
                         ON CONFLICT (page_id, psid) DO UPDATE SET psid=EXCLUDED.psid RETURNING *`,
         [page.tenant_id, page.id, psid, ev.__name ?? profile.name, profile.profile_pic ?? null]);
     }
-    const msg = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, created_at)
-                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING *`,
-      [page.tenant_id, lead.id, page.id, isEcho ? 'out' : 'in', kind, text, ev.message?.mid ?? ev.postback?.mid ?? null, at]);
+    const msg = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, created_at, attachments)
+                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING *`,
+      [page.tenant_id, lead.id, page.id, isEcho ? 'out' : 'in', kind, text, ev.message?.mid ?? ev.postback?.mid ?? null, at, JSON.stringify(attachments)]);
     if (!msg) continue;
     if (isEcho) {
       await q(`UPDATE leads SET last_message_at=$2, last_message_preview=$3 WHERE id=$1`, [lead.id, at, text.slice(0, 140)]);
@@ -107,4 +108,26 @@ async function handleMessaging(fbPageId: string, ev: any) {
     }
     await publishLeadEvent(page.tenant_id, lead.id, 'message', { message: msg });
   }
+}
+
+/** Attachments worth showing in the Inbox: type plus an https link from Meta's CDN. Anything else is dropped. */
+export function attachmentList(message: any): { type: string; url: string }[] {
+  const out: { type: string; url: string }[] = [];
+  for (const x of message?.attachments ?? []) {
+    const url = x?.payload?.url;
+    if (typeof url !== 'string' || url.length > 2000) continue;
+    try { if (new URL(url).protocol !== 'https:') continue; } catch { continue; }
+    const type = message?.sticker_id ? 'sticker' : ['image', 'video', 'audio', 'file'].includes(x?.type) ? x.type : 'file';
+    out.push({ type, url });
+  }
+  return out.slice(0, 10);
+}
+
+/** A readable text stand-in for a Messenger attachment, used in previews, search and exports. */
+export function attachmentLabel(message: any): string {
+  if (message?.sticker_id) return String(message.sticker_id) === '369239263222822' ? '👍' : '[Sticker]';
+  const names: Record<string, string> = { image: 'Photo', video: 'Video', audio: 'Voice message', file: 'File', location: 'Location' };
+  const kinds = (message?.attachments ?? []).map((x: any) => names[x?.type] ?? 'Attachment');
+  const uniq = [...new Set(kinds)];
+  return uniq.length ? `[${uniq.join(', ')}${kinds.length > 1 ? ` ×${kinds.length}` : ''}]` : '[Attachment]';
 }

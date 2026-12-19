@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bell, FileText, Inbox as InboxIcon, Send, Zap } from 'lucide-react';
+import { ArrowLeft, Bell, FileText, Inbox as InboxIcon, Send, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
@@ -40,7 +40,8 @@ export function Inbox() {
 
   return (
     <div className="-m-4 flex h-[calc(100vh-4rem)] lg:-m-8">
-      <aside className="flex w-full max-w-xs shrink-0 flex-col border-r border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
+      <h1 className="sr-only">Inbox</h1>
+      <aside className={`${current ? 'hidden md:flex' : 'flex'} w-full shrink-0 flex-col border-r md:max-w-xs border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900`}>
         <div className="space-y-2 border-b border-stone-200 p-3 dark:border-stone-800">
           <div className="flex items-center justify-between">
             <Tabs value={view} onChange={setView} items={[{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread' }]} />
@@ -67,14 +68,14 @@ export function Inbox() {
             ))}
         </div>
       </aside>
-      {current ? <Thread key={current.id} lead={current} onChanged={list.reload} /> : (
-        <div className="flex flex-1 items-center justify-center"><Empty icon={<InboxIcon className="h-5 w-5" />} title="Select a conversation" body="Pick someone on the left to read and reply." /></div>
+      {current ? <Thread key={current.id} lead={current} onChanged={list.reload} onBack={() => { sp.delete('lead'); setSp(sp); }} /> : (
+        <div className="hidden flex-1 items-center justify-center md:flex"><Empty icon={<InboxIcon className="h-5 w-5" />} title="Select a conversation" body="Pick someone on the left to read and reply." /></div>
       )}
     </div>
   );
 }
 
-function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
+function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void; onBack: () => void }) {
   const { can, isAdmin } = useAuth();
   const msgs = useApi<any>(`/api/leads/${lead.id}/messages`);
   const canned = useApi<any[]>('/api/canned-replies');
@@ -91,7 +92,8 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
   });
 
   const send = async (humanAgent = false) => {
-    if (!text.trim()) return;
+    if (!text.trim() || sending) return;
+    if (text.trim().length > 2000) { setErr('Replies can be at most 2,000 characters. Shorten the message or split it in two.'); return; }
     setErr(null); setSending(true);
     try {
       await api.post(`/api/leads/${lead.id}/reply`, { text, human_agent: humanAgent });
@@ -104,17 +106,18 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
   return (
     <>
       <section className="flex min-w-0 flex-1 flex-col bg-stone-50 dark:bg-stone-950">
-        <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-5 py-3 dark:border-stone-800 dark:bg-stone-900">
+        <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-3 py-3 sm:px-5 dark:border-stone-800 dark:bg-stone-900">
+          <button onClick={onBack} aria-label="Back to conversations" title="Back to conversations" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
           <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} />
           <div className="min-w-0"><p className="truncate font-semibold">{lead.name || 'Messenger user'}</p><p className="muted truncate text-xs">{lead.page_name} · PSID {lead.psid}</p></div>
-          {msgs.data && <span className="ml-auto">{msgs.data.window_open ? <Badge tone="green">24-hour reply window open</Badge> : <Badge tone="yellow">Reply window closed</Badge>}</span>}
+          {msgs.data && <span className="ml-auto hidden sm:inline">{msgs.data.window_open ? <Badge tone="green">24-hour reply window open</Badge> : <Badge tone="yellow">Reply window closed</Badge>}</span>}
         </header>
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
           {msgs.loading && !msgs.data ? <Spinner /> : msgs.data?.messages.map((m: any) => (
             <div key={m.id} className={`flex ${m.direction === 'out' ? 'justify-end' : ''}`}>
               <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${m.direction === 'out' ? (m.kind === 'template' ? 'rounded-br-sm border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'rounded-br-sm bg-brand-600 text-white dark:text-stone-950') : 'rounded-bl-sm bg-white shadow-sm dark:bg-stone-800'}`}>
                 {m.kind === 'template' && <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3 w-3" />Utility template</p>}
-                <p className="whitespace-pre-wrap">{m.body}</p>
+                {m.attachments?.length > 0 ? <Attachments items={m.attachments} /> : <p className="whitespace-pre-wrap">{m.body}</p>}
                 <p className={`mt-1 text-[10px] ${m.direction === 'out' && m.kind !== 'template' ? 'text-white/70' : 'muted'}`}>{new Date(m.created_at).toLocaleString()}{m.sent_by && ` · ${m.sent_by}`}{m.tag && ` · ${m.tag}`}{m.direction === 'out' && ` · ${m.status}`}</p>
               </div>
             </div>
@@ -131,7 +134,7 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
             )}
             <ErrorNote error={err} />
             <div className="flex items-end gap-2">
-              <textarea className="input min-h-[44px] flex-1 resize-none" rows={2} placeholder="Type a reply…" value={text} onChange={(e) => setText(e.target.value)}
+              <textarea className="input min-h-[44px] flex-1 resize-none" rows={2} placeholder="Type a reply…" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
               <div className="flex flex-col gap-1">
                 <Button onClick={() => send()} loading={sending} disabled={!text.trim()}><Send className="h-4 w-4" /></Button>
@@ -250,9 +253,11 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
   const [err, setErr] = useState<string | null>(null);
   const options = (tpls.data ?? []).filter((t) => t.page_id === lead.page_id);
   const t = options.find((x) => x.id === tid);
+  const [sending, setSending] = useState(false);
   const send = async () => {
-    setErr(null);
-    try { await api.post(`/api/leads/${lead.id}/send-template`, { template_id: tid, values: vals }); onClose(); } catch (e: any) { setErr(e.message); }
+    if (sending) return;
+    setErr(null); setSending(true);
+    try { await api.post(`/api/leads/${lead.id}/send-template`, { template_id: tid, values: vals }); onClose(); } catch (e: any) { setErr(e.message); } finally { setSending(false); }
   };
   return (
     <Modal open={open} onClose={onClose} title="Send a Utility template">
@@ -266,8 +271,22 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
           <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals)}</div>
         </>}
         <ErrorNote error={err} />
-        <div className="flex justify-end"><Button onClick={send} disabled={!t}>Send</Button></div>
+        <div className="flex justify-end"><Button onClick={send} disabled={!t} loading={sending}>Send</Button></div>
       </div>
     </Modal>
+  );
+}
+
+/** Photos and stickers inline; videos, voice messages and files as links. Meta's links expire, so a broken image becomes a short note. */
+function Attachments({ items }: { items: { type: string; url: string }[] }) {
+  const [broken, setBroken] = useState<Record<number, boolean>>({});
+  const names: Record<string, string> = { video: 'Video', audio: 'Voice message', file: 'File' };
+  return (
+    <div className="space-y-2">
+      {items.map((a, i) => (a.type === 'image' || a.type === 'sticker') && !broken[i]
+        ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={a.type === 'sticker' ? 'Sticker' : 'Photo from customer'} loading="lazy" referrerPolicy="no-referrer"
+            onError={() => setBroken((b) => ({ ...b, [i]: true }))} className={`${a.type === 'sticker' ? 'max-h-24' : 'max-h-64'} max-w-full rounded-lg`} /></a>
+        : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="block font-medium text-brand-600 underline">{broken[i] ? `${a.type === 'sticker' ? 'Sticker' : 'Photo'} no longer available on Facebook` : `Open ${names[a.type] ?? 'attachment'}`}</a>)}
+    </div>
   );
 }

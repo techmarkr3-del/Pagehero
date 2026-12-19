@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { generateSync } from 'otplib';
 import { client, connectPages, inbound, makeEmployee, setSeats, setup, signup, uniq } from './helpers.js';
 import { one, q } from '../src/db.js';
+import { attachmentLabel, attachmentList } from '../src/services/webhooks.js';
 
 beforeAll(setup);
 
@@ -96,5 +97,46 @@ describe('QA fixes', () => {
     const me = (await A.c.get('/api/auth/me')).body;
     expect(me.supportWhatsapp).toBe('+15550001111');
     expect(me.supportEmail).toBe('help@test.local');
+  });
+
+  it('validation errors read as plain sentences', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const r = await A.c.post('/api/team/employees').send({ email: 'not-an-email', name: 'X', preset: 'agent', page_ids: [] });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe('Email: enter a valid email address');
+    const s = await client().post('/api/auth/signup').send({ email: uniq('v') + '@qa.test', password: '123', name: 'x', business_name: 'y' });
+    expect(s.body.error).toContain('Password: use at least 8 characters');
+  });
+
+  it('Messenger attachments get readable labels', () => {
+    expect(attachmentLabel({ sticker_id: 369239263222822, attachments: [{ type: 'image' }] })).toBe('👍');
+    expect(attachmentLabel({ attachments: [{ type: 'image' }] })).toBe('[Photo]');
+    expect(attachmentLabel({ attachments: [{ type: 'image' }, { type: 'image' }] })).toBe('[Photo ×2]');
+    expect(attachmentLabel({ attachments: [{ type: 'audio' }] })).toBe('[Voice message]');
+  });
+
+  it('keeps only https attachment links from Messenger', () => {
+    const list = attachmentList({ attachments: [
+      { type: 'image', payload: { url: 'https://scontent.xx.fbcdn.net/a.jpg' } },
+      { type: 'image', payload: { url: 'javascript:alert(1)' } },
+      { type: 'video', payload: { url: 'http://insecure.example/v.mp4' } },
+      { type: 'fallback', payload: {} },
+    ] });
+    expect(list).toEqual([{ type: 'image', url: 'https://scontent.xx.fbcdn.net/a.jpg' }]);
+  });
+
+  it('CLOSE_DEMO_LOGIN shuts out the demo accounts, including open sessions', async () => {
+    const email = uniq('owner').replace(/@.*/, '') + '@demo.pagehero.test';
+    const c = client();
+    expect((await c.post('/api/auth/signup').send({ email, password: 'demo12345', name: 'Demo', business_name: 'Demo' })).status).toBe(201);
+    expect((await c.get('/api/auth/me')).status).toBe(200);
+    process.env.CLOSE_DEMO_LOGIN = 'true';
+    try {
+      expect((await c.get('/api/auth/me')).status).toBe(401);
+      const r = await client().post('/api/auth/login').send({ email, password: 'demo12345' });
+      expect(r.status).toBe(401);
+      expect(r.body.error).toMatch(/demo workspace is closed/);
+    } finally { delete process.env.CLOSE_DEMO_LOGIN; }
   });
 });

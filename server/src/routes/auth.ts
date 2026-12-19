@@ -1,3 +1,4 @@
+import { demoClosed } from '../lib/actor.js';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
@@ -61,6 +62,7 @@ auth.post('/login', authLimiter, async (req, res) => {
     throw unauthorized(msg);
   };
   if (!u || !u.password_hash) return fail();
+  if (demoClosed(u.email)) throw unauthorized('The demo workspace is closed on this site. Sign up to create your own workspace.');
   if (u.locked_until && new Date(u.locked_until) > new Date()) throw unauthorized('Too many attempts. Try again in a few minutes.');
   if (!(await bcrypt.compare(b.password, u.password_hash))) return fail();
   if (u.status !== 'active') throw unauthorized('This account is disabled. Ask your workspace admin.');

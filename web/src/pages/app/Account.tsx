@@ -4,12 +4,12 @@ import { AlertTriangle, Check, Gift, Landmark, Upload, Wallet } from 'lucide-rea
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Badge, Button, Card, CopyButton, ErrorNote, Field, Modal, PageHeader, Spinner, Stat, StatusBadge, Tabs } from '../../components/ui';
+import { Badge, Button, Card, CopyButton, ErrorNote, Field, Modal, PageHeader, Loading, Stat, StatusBadge, Tabs } from '../../components/ui';
 import { ago, dt, fmt, money } from '../../lib/format';
 
 export function Referrals() {
-  const { data } = useApi<any>('/api/referrals');
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useApi<any>('/api/referrals');
+  if (!data) return <Loading error={error} retry={reload} />;
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Referrals" subtitle="Share Page Hero with other businesses and earn bonus messages when they pick a plan." />
@@ -87,9 +87,9 @@ export function Profile() {
 }
 
 export function Billing() {
-  const { data, reload } = useApi<any>('/api/billing');
+  const { data, error, reload } = useApi<any>('/api/billing');
   const [plan, setPlan] = useState<any>(null);
-  if (!data) return <Spinner />;
+  if (!data) return <Loading error={error} retry={reload} />;;
   const pct = data.usage.limit ? Math.min(100, (data.usage.used / data.usage.limit) * 100) : 0;
   const pending = data.payments.find((p: any) => p.status === 'pending');
   return (
@@ -181,8 +181,8 @@ function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any;
 }
 
 export function Activity() {
-  const { data } = useApi<any[]>('/api/team/audit?limit=200');
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useApi<any[]>('/api/team/audit?limit=200');
+  if (!data) return <Loading error={error} retry={reload} />;
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Activity log" subtitle="Security-sensitive actions in your workspace. This log cannot be edited." />

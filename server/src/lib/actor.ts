@@ -28,7 +28,7 @@ export async function loadActor(userId: string): Promise<Actor | null> {
   const u = await one(
     `SELECT u.id, u.tenant_id, u.email, u.name, u.role, u.status, t.status AS tenant_status
        FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = $1`, [userId]);
-  if (!u || u.status !== 'active') return null;
+  if (!u || u.status !== 'active' || demoClosed(u.email)) return null;
   const settings = (await one<SecuritySettings>('SELECT * FROM security_settings WHERE tenant_id=$1', [u.tenant_id]))!;
   let perms = new Set<Permission>();
   let pageIds: string[] | null = null;
@@ -88,4 +88,9 @@ export async function assertLeadAccess(actor: Actor, leadId: string) {
   const params: unknown[] = [leadId];
   const ok = await one(`SELECT 1 FROM leads l WHERE l.id=$1 AND ${leadScope(actor, params)}`, params);
   if (!ok) throw forbidden('This conversation is not assigned to you');
+}
+
+/** CLOSE_DEMO_LOGIN=true shuts the seeded demo accounts (public password) out of this server: no sign-in, and open sessions end. */
+export function demoClosed(email: string): boolean {
+  return process.env.CLOSE_DEMO_LOGIN === 'true' && /@demo\.pagehero\.test$/i.test(email);
 }

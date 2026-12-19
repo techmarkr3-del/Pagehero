@@ -22,7 +22,8 @@ pages.get('/', async (req, res) => {
   const rows = await q(`SELECT p.*, (SELECT count(*)::int FROM leads l WHERE l.page_id=p.id) AS lead_count
                           FROM pages p WHERE ${pageScope(a, params)} ORDER BY p.status, p.name`, params);
   const v = visibilityFor(a);
-  res.json(rows.map((p) => presentPage(p, v)));
+  const canSimulate = config.meta.mode === 'mock';
+  res.json(rows.map((p) => ({ ...presentPage(p, v), can_simulate: canSimulate })));
 });
 
 /** Step 1 of Facebook Login for Business. State is HMAC-bound to this user and expires in 10 minutes. */
