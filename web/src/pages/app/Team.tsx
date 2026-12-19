@@ -89,7 +89,7 @@ const GROUPS: [string, string[]][] = [
   ['Workspace', ['view_dashboard', 'view_pages', 'view_page_identity', 'connect_pages', 'view_logs', 'view_employee_activity']],
   ['Leads & inbox', ['view_leads', 'view_inbox', 'view_conversation_history', 'reply_conversations', 'send_individual', 'assign_leads', 'add_notes', 'view_notes', 'manage_labels', 'view_labels', 'export_leads']],
   ['Customer profile visibility', ['view_full_name', 'view_profile_picture', 'view_phone', 'view_email', 'view_psid']],
-  ['Campaigns & templates', ['create_campaigns', 'edit_campaigns', 'delete_draft_campaigns', 'run_campaigns', 'schedule_campaigns', 'cancel_campaigns', 'view_campaign_results', 'view_campaign_recipients', 'export_campaign_results', 'manage_templates']],
+  ['Campaigns & templates', ['create_campaigns', 'delete_draft_campaigns', 'run_campaigns', 'schedule_campaigns', 'cancel_campaigns', 'view_campaign_results', 'view_campaign_recipients', 'export_campaign_results', 'manage_templates']],
 ];
 
 function EditModal({ emp, cat, pages, onClose }: { emp: any; cat: any; pages: any[]; onClose: () => void }) {
@@ -159,11 +159,17 @@ export function Security() {
   }, [draft, empId]);
   if (!draft) return <Spinner />;
   const set = (k: string) => (v: any) => { setDraft({ ...draft, [k]: v }); setSaved(false); };
-  const save = async () => { const { tenant_id, updated_at, ...settings } = draft; void tenant_id; void updated_at; setData(await api.put('/api/team/security', settings)); setSaved(true); };
+  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const save = async () => {
+    const { tenant_id, updated_at, ...settings } = draft; void tenant_id; void updated_at;
+    setSaveErr(null);
+    try { setData(await api.put('/api/team/security', settings)); setSaved(true); } catch (e: any) { setSaveErr(e.message); }
+  };
   const p = preview?.preview;
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Security & privacy" subtitle="Control what employees can see. These rules are enforced on the server, so hidden data never reaches their browser." actions={<Button onClick={save}>{saved ? 'Saved' : 'Save changes'}</Button>} />
+      {saveErr && <div className="mb-4"><ErrorNote error={saveErr} /></div>}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card title="Customer profiles">

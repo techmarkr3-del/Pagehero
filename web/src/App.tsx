@@ -2,7 +2,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { useAuth } from './lib/auth';
 import { AppShell } from './components/AppShell';
-import { Spinner } from './components/ui';
+import { NoAccess, Spinner } from './components/ui';
 import { MarketingLayout } from './pages/marketing/Layout';
 import { Home } from './pages/marketing/Home';
 import { AuthPage, TokenPage } from './pages/marketing/Auth';
@@ -27,15 +27,23 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** Renders a no-access screen when the person holds none of the listed permissions. */
+function Need({ any, what, children }: { any: string[]; what: string; children: ReactNode }) {
+  const { can } = useAuth();
+  return any.some(can) ? <>{children}</> : <NoAccess what={what} />;
+}
+
 function AdminOnly({ children }: { children: ReactNode }) {
   const { isAdmin } = useAuth();
-  return isAdmin ? <>{children}</> : <Navigate to="/dashboard" replace />;
+  return isAdmin ? <>{children}</> : <Navigate to="/app" replace />;
 }
 
 /** Employees without dashboard access land on the first screen they can use. */
 function Landing() {
   const { can } = useAuth();
-  return <Navigate to={can('view_dashboard') ? '/dashboard' : can('view_inbox') ? '/inbox' : '/profile'} replace />;
+  const first: [string, string][] = [['view_dashboard', '/dashboard'], ['view_inbox', '/inbox'], ['view_leads', '/leads'], ['create_campaigns', '/campaigns'],
+    ['view_campaign_results', '/campaigns'], ['manage_templates', '/library'], ['view_logs', '/logs'], ['view_pages', '/pages']];
+  return <Navigate to={first.find(([p]) => can(p))?.[1] ?? '/profile'} replace />;
 }
 
 export default function App() {
@@ -53,16 +61,16 @@ export default function App() {
       </Route>
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route path="/app" element={<Landing />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/pages" element={<PagesScreen />} />
-        <Route path="/leads" element={<Leads />} />
-        <Route path="/labels" element={<Labels />} />
-        <Route path="/inbox" element={<Inbox />} />
+        <Route path="/dashboard" element={<Need any={['view_dashboard']} what="the dashboard"><Dashboard /></Need>} />
+        <Route path="/pages" element={<Need any={['view_pages']} what="Facebook Pages"><PagesScreen /></Need>} />
+        <Route path="/leads" element={<Need any={['view_leads']} what="leads"><Leads /></Need>} />
+        <Route path="/labels" element={<Need any={['manage_labels', 'view_leads']} what="labels"><Labels /></Need>} />
+        <Route path="/inbox" element={<Need any={['view_inbox']} what="conversations"><Inbox /></Need>} />
         <Route path="/library" element={<Library />} />
-        <Route path="/campaigns" element={<CampaignList />} />
-        <Route path="/campaigns/new" element={<CampaignWizard />} />
-        <Route path="/campaigns/:id" element={<CampaignDetail />} />
-        <Route path="/logs" element={<Logs />} />
+        <Route path="/campaigns" element={<Need any={['create_campaigns', 'view_campaign_results']} what="campaigns"><CampaignList /></Need>} />
+        <Route path="/campaigns/new" element={<Need any={['create_campaigns']} what="creating campaigns"><CampaignWizard /></Need>} />
+        <Route path="/campaigns/:id" element={<Need any={['view_campaign_results']} what="campaign results"><CampaignDetail /></Need>} />
+        <Route path="/logs" element={<Need any={['view_logs']} what="message logs"><Logs /></Need>} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/referrals" element={<AdminOnly><Referrals /></AdminOnly>} />
         <Route path="/employees" element={<AdminOnly><Employees /></AdminOnly>} />

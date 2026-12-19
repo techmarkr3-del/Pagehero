@@ -77,7 +77,7 @@ admin.get('/overview', async (_req, res) => {
     one(`SELECT count(*)::int total, count(*) FILTER (WHERE status='active')::int active, count(*) FILTER (WHERE status='suspended')::int suspended FROM tenants WHERE status<>'deleted'`),
     one(`SELECT count(*) FILTER (WHERE role='employee' AND status IN ('active','invited'))::int employees FROM users`),
     one(`SELECT count(*) FILTER (WHERE status='active')::int n FROM pages`),
-    one(`SELECT count(*) FILTER (WHERE status='sent')::int total, count(*) FILTER (WHERE status='sent' AND sent_at > date_trunc('month', now()))::int month,
+    one(`SELECT count(*) FILTER (WHERE status='sent')::int total, count(*) FILTER (WHERE status='sent' AND sent_at > date_trunc('month', now()))::int AS month,
                 count(*) FILTER (WHERE status='failed' AND sent_at > now() - interval '24 hours')::int failed_24h FROM message_logs`),
     one(`SELECT count(*)::int total, count(*) FILTER (WHERE status='failed')::int failed, count(*) FILTER (WHERE status='sending')::int sending FROM campaigns`),
     one(`SELECT count(*) FILTER (WHERE received_at > now() - interval '24 hours')::int total, count(*) FILTER (WHERE error IS NOT NULL AND received_at > now() - interval '24 hours')::int errors FROM webhook_events`),

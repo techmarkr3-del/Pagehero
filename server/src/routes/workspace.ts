@@ -60,15 +60,16 @@ workspace.get('/search', async (req, res) => {
   if (term.length < 2) return res.json({ leads: [], templates: [], campaigns: [] });
   const v = visibilityFor(a);
   let leadsOut: any[] = [];
-  if (a.can('view_leads') && (v.fullName || v.psid)) {
+  if ((a.can('view_leads') || a.can('view_inbox')) && (v.fullName || v.psid)) {
     const params: unknown[] = []; const scope = leadScope(a, params);
     params.push(`%${term}%`);
     const cond = v.fullName ? `(lower(l.name) LIKE $${params.length} OR l.psid LIKE $${params.length})` : `l.psid LIKE $${params.length}`;
     leadsOut = (await q(`SELECT l.id, l.name, l.psid, l.page_id, l.profile_pic_url FROM leads l WHERE ${scope} AND ${cond} LIMIT 8`, params)).map((l) => presentLead({ ...l, labels: [] }, v));
   }
   const templatesOut = await q(`SELECT id, name, meta_status FROM templates WHERE tenant_id=$1 AND (lower(name) LIKE $2 OR lower(body_text) LIKE $2) LIMIT 5`, [a.tenantId, `%${term}%`]);
-  const campaignsOut = a.can('view_campaign_results') ? await q(`SELECT id, name, status FROM campaigns WHERE tenant_id=$1 AND lower(name) LIKE $2 ${a.role === 'employee' ? 'AND created_by=$3' : ''} LIMIT 5`,
-    [a.tenantId, `%${term}%`, ...(a.role === 'employee' ? [a.userId] : [])]) : [];
+  const ownOnly = a.role === 'employee' && !a.can('view_employee_activity');
+  const campaignsOut = a.can('view_campaign_results') ? await q(`SELECT id, name, status FROM campaigns WHERE tenant_id=$1 AND lower(name) LIKE $2 ${ownOnly ? 'AND created_by=$3' : ''} LIMIT 5`,
+    [a.tenantId, `%${term}%`, ...(ownOnly ? [a.userId] : [])]) : [];
   res.json({ leads: leadsOut, templates: templatesOut, campaigns: campaignsOut });
 });
 

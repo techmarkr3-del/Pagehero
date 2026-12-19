@@ -4,7 +4,7 @@ import { Bell, FileText, Inbox as InboxIcon, Send, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Badge, Button, Empty, ErrorNote, Modal, Spinner, Tabs } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, ErrorNote, Modal, Spinner, Tabs, usePageTitle } from '../../components/ui';
 import { ago, renderTemplate } from '../../lib/format';
 
 export function Inbox() {
@@ -15,7 +15,11 @@ export function Inbox() {
   const [view, setView] = useState<'all' | 'unread'>('all');
   const qs = new URLSearchParams({ limit: '100', ...(pageId ? { page_id: pageId } : {}), ...(search ? { search } : {}), ...(view === 'unread' ? { unread: 'true' } : {}) });
   const list = useApi<any>(`/api/leads?${qs}`);
-  const pages = useApi<any[]>('/api/pages');
+  const { can } = useAuth();
+  usePageTitle('Inbox');
+  const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
+  // Without Pages access, the filter is built from the Pages of the conversations they can see.
+  const pageOptions = pages.data ?? [...new Map((list.data?.items ?? []).map((l: any) => [l.page_id, { id: l.page_id, name: l.page_name }])).values()];
   const [notifPerm, setNotifPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied');
 
   useRealtime('message', ({ lead, message }) => {
@@ -44,7 +48,7 @@ export function Inbox() {
           </div>
           <input className="input" placeholder="Search name or PSID" value={search} onChange={(e) => setSearch(e.target.value)} />
           <select className="input" value={pageId} onChange={(e) => setPageId(e.target.value)}>
-            <option value="">All Pages</option>{(pages.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value="">All Pages</option>{pageOptions.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
         <div className="flex-1 overflow-y-auto">
@@ -135,7 +139,7 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {(canned.data ?? []).map((c) => <button key={c.id} onClick={() => setText(c.body)} className="rounded-full border border-stone-200 px-2.5 py-1 text-xs hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-800">{c.title}</button>)}
-              <CannedManager onSaved={canned.reload} />
+              <CannedManager replies={canned.data ?? []} onSaved={canned.reload} />
               {can('send_individual') && <button onClick={() => setTplOpen(true)} className="ml-auto flex items-center gap-1 text-xs font-medium text-brand-600"><FileText className="h-3.5 w-3.5" />Send template</button>}
             </div>
           </div>
@@ -147,18 +151,30 @@ function Thread({ lead, onChanged }: { lead: any; onChanged: () => void }) {
   );
 }
 
-function CannedManager({ onSaved }: { onSaved: () => void }) {
+function CannedManager({ replies, onSaved }: { replies: any[]; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const remove = async (c: any) => {
+    if (!confirm(`Delete the saved reply “${c.title}”?`)) return;
+    try { await api.del(`/api/canned-replies/${c.id}`); onSaved(); } catch (e: any) { setErr(e.message); }
+  };
   return (
     <>
-      <button onClick={() => setOpen(true)} className="text-xs text-stone-500 hover:text-brand-600">New saved reply</button>
-      <Modal open={open} onClose={() => setOpen(false)} title="New saved reply">
+      <button onClick={() => setOpen(true)} className="text-xs text-stone-500 hover:text-brand-600">{replies.length ? 'Manage saved replies' : 'New saved reply'}</button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Saved replies">
         <div className="space-y-3">
+          {replies.length > 0 && (
+            <ul className="divide-y divide-stone-100 rounded-lg border border-stone-200 text-sm dark:divide-stone-800 dark:border-stone-700">
+              {replies.map((c) => <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-2"><span className="min-w-0 truncate"><b>{c.title}</b> <span className="muted">{c.body}</span></span><Button size="sm" variant="ghost" onClick={() => remove(c)}>Delete</Button></li>)}
+            </ul>
+          )}
+          <p className="label">New saved reply</p>
           <input className="input" placeholder="Title (e.g. Opening hours)" value={title} onChange={(e) => setTitle(e.target.value)} />
           <textarea className="input" rows={4} placeholder="Reply text" value={body} onChange={(e) => setBody(e.target.value)} />
-          <div className="flex justify-end"><Button onClick={async () => { await api.post('/api/canned-replies', { title, body }); setOpen(false); setTitle(''); setBody(''); onSaved(); }} disabled={!title || !body}>Save</Button></div>
+          <ErrorNote error={err} />
+          <div className="flex justify-end"><Button onClick={async () => { setErr(null); try { await api.post('/api/canned-replies', { title, body }); setOpen(false); setTitle(''); setBody(''); onSaved(); } catch (e: any) { setErr(e.message); } }} disabled={!title || !body}>Save</Button></div>
         </div>
       </Modal>
     </>
@@ -169,6 +185,10 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
   const { can } = useAuth();
   const labels = useApi<any[]>('/api/labels');
   const team = useApi<any>(isAdmin ? '/api/team/employees' : null);
+  const assignable = useApi<any[]>(!isAdmin && can('assign_leads') ? '/api/leads/assignable-employees' : null);
+  // Admins can assign anyone (which also grants the Page); employees only people who already have this Page.
+  const candidates: any[] = isAdmin ? (team.data?.employees ?? []).filter((e: any) => e.status === 'active') : (assignable.data ?? []).filter((e: any) => e.page_ids.includes(lead.page_id));
+  const [assignErr, setAssignErr] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>(lead.labels.map((l: any) => l.id));
   const [notes, setNotes] = useState(lead.notes ?? '');
   const [saved, setSaved] = useState(false);
@@ -209,13 +229,14 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
           {can('add_notes') && <Button size="sm" variant="secondary" className="mt-2" onClick={async () => { await api.put(`/api/leads/${lead.id}/notes`, { notes }); setSaved(true); }}>{saved ? 'Saved' : 'Save notes'}</Button>}
         </>
       )}
-      {isAdmin && team.data && (
+      {(isAdmin ? !!team.data : can('assign_leads') && !!assignable.data) && (
         <>
           <p className="label mt-6">Assigned to</p>
-          <select className="input" multiple value={assignees} onChange={async (e) => { await api.put(`/api/leads/${lead.id}/assignees`, { user_ids: [...e.target.selectedOptions].map((o) => o.value) }); onChanged(); }}>
-            {team.data.employees.filter((e: any) => e.status === 'active').map((e: any) => <option key={e.id} value={e.id}>{e.name || e.email}</option>)}
+          <select className="input" multiple value={assignees} onChange={async (e) => { setAssignErr(null); try { await api.put(`/api/leads/${lead.id}/assignees`, { user_ids: [...e.target.selectedOptions].map((o) => o.value) }); onChanged(); } catch (x: any) { setAssignErr(x.message); } }}>
+            {candidates.map((e: any) => <option key={e.id} value={e.id}>{e.name || e.email}</option>)}
           </select>
-          <p className="muted mt-1 text-xs">Hold Ctrl/⌘ to choose several. Assigning also grants access to this lead’s Page.</p>
+          <ErrorNote error={assignErr} />
+          <p className="muted mt-1 text-xs">Hold Ctrl/⌘ to choose several. {isAdmin ? 'Assigning also grants access to this lead’s Page.' : 'Only teammates who already have this Page are listed.'}</p>
         </>
       )}
     </aside>

@@ -38,9 +38,12 @@ function buildLeadQuery(req: any, params: unknown[]) {
   return where;
 }
 
+/** The inbox is built on the lead list, so inbox-only employees may read it as well. */
+function requireLeadsOrInbox(a: any) { if (!a.can('view_leads') && !a.can('view_inbox')) a.require('view_leads'); }
+
 leads.get('/', async (req, res) => {
   const a = req.actor!;
-  a.require('view_leads');
+  requireLeadsOrInbox(a);
   const { limit, offset } = pageQuery(req.query);
   const params: unknown[] = [];
   const where = buildLeadQuery(req, params);
@@ -65,9 +68,17 @@ leads.get('/export', async (req, res) => {
   res.type('text/csv').attachment('leads.csv').send(lines.join('\n'));
 });
 
+/** Active employees who can be assigned leads (for employees holding assign_leads; admins use the team API). */
+leads.get('/assignable-employees', async (req, res) => {
+  const a = req.actor!;
+  a.require('assign_leads');
+  res.json(await q(`SELECT u.id, u.name, u.email, COALESCE((SELECT json_agg(ep.page_id) FROM employee_pages ep WHERE ep.user_id=u.id), '[]') AS page_ids
+                      FROM users u WHERE u.tenant_id=$1 AND u.role='employee' AND u.status='active' ORDER BY u.name, u.email`, [a.tenantId]));
+});
+
 leads.get('/:id', async (req, res) => {
   const a = req.actor!;
-  a.require('view_leads');
+  requireLeadsOrInbox(a);
   await assertLeadAccess(a, req.params.id);
   const lead = await one(`SELECT ${LEAD_COLS} FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1`, [req.params.id]);
   res.json(presentLead(lead, visibilityFor(a)));
@@ -199,6 +210,11 @@ leads.put('/:id/assignees', async (req, res) => {
   const lead = await one('SELECT page_id FROM leads WHERE id=$1', [req.params.id]);
   const users = await q(`SELECT u.id FROM users u WHERE u.tenant_id=$1 AND u.role='employee' AND u.id = ANY($2::uuid[])`, [a.tenantId, b.user_ids]);
   if (users.length !== b.user_ids.length) throw notFound('Employee not found');
+  // Only the workspace admin may widen Page access by assigning; employees can assign within existing access.
+  if (a.role === 'employee' && b.user_ids.length) {
+    const withPage = await q('SELECT user_id FROM employee_pages WHERE page_id=$1 AND user_id = ANY($2::uuid[])', [lead.page_id, b.user_ids]);
+    if (withPage.length !== new Set(b.user_ids).size) throw forbidden('You can only assign this lead to employees who already have its Page');
+  }
   await tx(async (db) => {
     await q('DELETE FROM employee_leads WHERE lead_id=$1', [req.params.id], db);
     for (const u of users) {

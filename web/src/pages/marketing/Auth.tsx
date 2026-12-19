@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { Button, ErrorNote, Field, Logo, Tabs } from '../../components/ui';
+import { Button, ErrorNote, Field, Logo, Tabs, usePageTitle } from '../../components/ui';
 
 export function AuthPage() {
   const [sp] = useSearchParams();
@@ -14,7 +14,11 @@ export function AuthPage() {
   const { refresh, me } = useAuth();
   const nav = useNavigate();
   const ref = sp.get('ref') ?? undefined;
-  useEffect(() => { if (me) nav('/dashboard'); }, [me]);
+  usePageTitle(tab === 'signup' ? 'Create account' : tab === 'forgot' ? 'Reset password' : 'Sign in');
+  useEffect(() => { if (me) nav('/app'); }, [me]);
+  // Links such as "Start free trial" change ?tab= while this page is already open: follow them.
+  const urlTab = sp.get('tab') === 'signup' || sp.get('ref') ? 'signup' : 'signin';
+  useEffect(() => { setTab(urlTab); setErr(null); setMsg(null); }, [urlTab]);
 
   const set = (k: keyof typeof form) => (e: any) => setForm({ ...form, [k]: e.target.value });
   const submit = async (e: FormEvent) => {
@@ -24,7 +28,7 @@ export function AuthPage() {
       else if (tab === 'signup') await api.post('/api/auth/signup', { ...form, ref });
       else { await api.post('/api/auth/forgot', { email: form.email }); setMsg('If an account exists for that email, a reset link is on its way.'); return; }
       await refresh();
-      nav(tab === 'signup' ? '/pages?welcome=1' : '/dashboard');
+      nav(tab === 'signup' ? '/pages?welcome=1' : '/app');
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
 
@@ -32,7 +36,7 @@ export function AuthPage() {
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-paper px-4 py-16">
       <div className="card w-full max-w-md p-8">
         <div className="mb-6 text-center"><Logo className="text-xl" /></div>
-        {tab !== 'forgot' && <div className="mb-6 flex justify-center"><Tabs value={tab} onChange={(v) => { setTab(v); setErr(null); }} items={[{ value: 'signin', label: 'Sign in' }, { value: 'signup', label: 'Create account' }]} /></div>}
+        {tab !== 'forgot' && <div className="mb-6 flex justify-center"><Tabs value={tab} onChange={(v) => { setTab(v); setErr(null); setMsg(null); setForm((f) => ({ ...f, password: '' })); }} items={[{ value: 'signin', label: 'Sign in' }, { value: 'signup', label: 'Create account' }]} /></div>}
         {tab === 'forgot' && <h1 className="mb-4 text-center text-lg font-semibold">Reset your password</h1>}
         <form onSubmit={submit} className="space-y-4">
           {tab === 'signup' && <>
@@ -80,7 +84,7 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
     e.preventDefault(); setErr(null);
     try {
       if (kind === 'reset') { await api.post('/api/auth/reset', { token, password: pw }); setState('done'); }
-      if (kind === 'invite') { await api.post('/api/auth/invite/accept', { token, password: pw, name }); await refresh(); nav('/dashboard'); }
+      if (kind === 'invite') { await api.post('/api/auth/invite/accept', { token, password: pw, name }); await refresh(); nav('/app'); }
     } catch (e: any) { setErr(e.message); }
   };
   const titles = { reset: 'Choose a new password', verify: 'Verifying your email', confirm: 'Confirming your new email', invite: 'Join your team on Page Hero' };

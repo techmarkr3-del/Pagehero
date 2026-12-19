@@ -158,7 +158,11 @@ templates.post('/import', async (req, res) => {
 
 templates.delete('/:id', async (req, res) => {
   const a = req.actor!; a.require('manage_templates');
-  const inUse = await one(`SELECT 1 FROM campaigns WHERE template_id::text=$1 AND status IN ('scheduled','sending','paused','pending_approval')`, [req.params.id]);
+  const owned = await one(`SELECT page_id FROM templates WHERE id::text=$1 AND tenant_id=$2`, [req.params.id, a.tenantId]);
+  if (!owned) throw notFound();
+  // Employees may only remove templates on their assigned Pages (unattached drafts are shared).
+  if (owned.page_id) await assertPageAccess(a, owned.page_id);
+  const inUse = await one(`SELECT 1 FROM campaigns WHERE template_id::text=$1 AND tenant_id=$2 AND status IN ('scheduled','sending','paused','pending_approval')`, [req.params.id, a.tenantId]);
   if (inUse) throw badRequest('This template is used by an active campaign');
   const r = await tx(async (db) => {
     const t = await one(`SELECT id FROM templates WHERE id::text=$1 AND tenant_id=$2`, [req.params.id, a.tenantId], db);

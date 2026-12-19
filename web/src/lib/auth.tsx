@@ -10,6 +10,7 @@ export interface Me {
   visibility: any;
   usage: { used: number; limit: number; remaining: number };
   supportWhatsapp: string;
+  supportEmail: string;
 }
 
 const Ctx = createContext<{ me: Me | null; loading: boolean; refresh: () => Promise<void>; can: (p: string) => boolean; isAdmin: boolean; logout: () => Promise<void> }>(null as any);

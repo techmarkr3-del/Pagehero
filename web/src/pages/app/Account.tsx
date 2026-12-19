@@ -42,8 +42,8 @@ export function Referrals() {
 }
 
 export function Profile() {
-  const { me, refresh } = useAuth();
-  const pages = useApi<any[]>('/api/pages');
+  const { me, refresh, can } = useAuth();
+  const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
   const [name, setName] = useState(me?.user.name ?? '');
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
   const [email, setEmail] = useState('');
@@ -60,7 +60,7 @@ export function Profile() {
         <form onSubmit={run('name', () => api.put('/api/profile', { name }), 'Saved.')} className="flex gap-3">
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} /><Button>Save</Button>
         </form>
-        {msg.name && <p className="mt-2 text-sm text-emerald-600">{msg.name}</p>}
+        {msg.name && <p className="mt-2 text-sm text-emerald-600">{msg.name}</p>}<div className="mt-2"><ErrorNote error={err.name} /></div>
       </Card>
       <Card title="Email address">
         <p className="muted mb-3 text-sm">Currently <b>{me?.user.email}</b>. We'll send a confirmation link to the new address; nothing changes until you click it.</p>
@@ -78,10 +78,10 @@ export function Profile() {
         </form>
         {msg.pw && <p className="mt-2 text-sm text-emerald-600">{msg.pw}</p>}<div className="mt-2"><ErrorNote error={err.pw} /></div>
       </Card>
-      <Card title="Facebook connection">
+      {can('view_pages') && <Card title="Facebook connection">
         <p className="text-sm">{(pages.data ?? []).filter((p) => p.status === 'active').length} Page(s) connected.</p>
-        <Link to="/pages" className="mt-2 inline-block text-sm font-medium text-brand-600">Manage Pages →</Link>
-      </Card>
+        <Link to="/pages" className="mt-2 inline-block text-sm font-medium text-brand-600">{can('connect_pages') ? 'Manage Pages →' : 'View Pages →'}</Link>
+      </Card>}
     </div>
   );
 }
@@ -113,7 +113,7 @@ export function Billing() {
             <p className="font-semibold">{p.name}</p>
             <p className="mt-1 text-2xl font-semibold">{p.key === 'custom' ? 'Let’s talk' : <>{money(p.price_usd)}<span className="muted text-sm font-normal">/mo</span></>}</p>
             <ul className="mt-3 flex-1 space-y-1.5 text-xs">{(p.features ?? []).map((f: string) => <li key={f} className="flex gap-1.5"><Check className="h-3.5 w-3.5 shrink-0 text-brand-600" />{f}</li>)}</ul>
-            {p.key === 'custom' ? <a href={`mailto:${data.payment_details.support?.email ?? ''}?subject=Custom plan`} className="mt-4"><Button variant="secondary" className="w-full">Contact us</Button></a>
+            {p.key === 'custom' ? <a href={`mailto:${data.payment_details.support?.email || 'support@pagehero.example'}?subject=Custom plan`} className="mt-4"><Button variant="secondary" className="w-full">Contact us</Button></a>
               : <Button className="mt-4 w-full" variant={p.is_current ? 'secondary' : 'primary'} disabled={!!pending} onClick={() => setPlan(p)}>{p.is_current ? 'Renew' : 'Choose'}</Button>}
           </div>
         ))}
@@ -123,7 +123,7 @@ export function Billing() {
           <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Date</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th">Note</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.payments.map((p: any) => (
               <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td">{p.plan_name}</td><td className="td">{money(p.amount_usd)}</td><td className="td text-xs">{p.method === 'crypto' ? 'USDT TRC20' : 'Bank transfer'}</td><td className="td"><StatusBadge status={p.status} /></td><td className="td muted text-xs">{p.review_note}</td>
-                <td className="td"><button className="text-xs text-brand-600" onClick={async () => { const r = await api.get(`/api/billing/payments/${p.id}/receipt`); window.open(r.url, '_blank'); }}>Receipt</button></td></tr>
+                <td className="td"><button className="text-xs text-brand-600" onClick={async () => { try { const r = await api.get(`/api/billing/payments/${p.id}/receipt`); window.open(r.url, '_blank'); } catch (e: any) { alert(e.message); } }}>Receipt</button></td></tr>
             ))}</tbody></table>
         )}
       </Card>

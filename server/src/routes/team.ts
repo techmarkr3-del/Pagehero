@@ -181,6 +181,10 @@ team.put('/security', async (req, res) => {
   const keys = Object.keys(b);
   if (!keys.length) throw badRequest('Nothing to update');
   const before = await one('SELECT * FROM security_settings WHERE tenant_id=$1', [a.tenantId]);
+  // Only real changes are saved and logged, so the Activity log isn't filled with no-op entries.
+  const changed = keys.filter((k) => before[k] !== (b as any)[k]);
+  if (!changed.length) return res.json(before);
+  keys.splice(0, keys.length, ...changed);
   const sets = keys.map((k, i) => `${k}=$${i + 2}`).join(', ');
   const after = await one(`UPDATE security_settings SET ${sets}, updated_at=now() WHERE tenant_id=$1 RETURNING *`, [a.tenantId, ...keys.map((k) => (b as any)[k])]);
   await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'privacy.settings_changed',

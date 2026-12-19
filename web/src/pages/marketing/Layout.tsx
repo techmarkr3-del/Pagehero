@@ -58,7 +58,7 @@ export function MarketingLayout() {
         </div>
         <div className="mx-auto max-w-6xl border-t border-hair px-6 py-6 text-xs text-ink-3">© {new Date().getFullYear()} Page Hero. All rights reserved.</div>
       </footer>
-      <SupportWidget number={support.data?.whatsapp} />
+      <SupportWidget number={support.data?.whatsapp} email={support.data?.email} />
     </div>
   );
 }

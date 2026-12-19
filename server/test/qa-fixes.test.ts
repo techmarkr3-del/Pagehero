@@ -1,0 +1,100 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import bcrypt from 'bcryptjs';
+import { generateSync } from 'otplib';
+import { client, connectPages, inbound, makeEmployee, setSeats, setup, signup, uniq } from './helpers.js';
+import { one, q } from '../src/db.js';
+
+beforeAll(setup);
+
+/** Signs in a fresh Super Admin through password + TOTP, with no customer session in the jar. */
+async function superAdmin() {
+  const email = uniq('admin');
+  await q(`INSERT INTO admin_users (email, password_hash, role) VALUES ($1,$2,'super_admin')`, [email, await bcrypt.hash('adminpass123', 4)]);
+  const c = client();
+  const login = await c.post('/api/admin/login').send({ email, password: 'adminpass123' });
+  expect(login.status).toBe(200);
+  const { secret } = (await c.post('/api/admin/2fa/setup')).body;
+  expect((await c.post('/api/admin/2fa/verify').send({ code: generateSync({ secret }) })).status).toBe(200);
+  return c;
+}
+
+describe('QA fixes', () => {
+  it('Super Admin signs in without a customer session and the overview loads', async () => {
+    const c = await superAdmin();
+    expect((await c.get('/api/admin/me')).status).toBe(200);
+    const o = await c.get('/api/admin/overview');
+    expect(o.status).toBe(200);
+    expect(typeof o.body.msgs.month).toBe('number');
+  });
+
+  it('employees cannot delete templates on Pages outside their assignment', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const pages = await connectPages(A.c);
+    const other = (await A.c.post('/api/templates/clone').send({ library_name: 'order_confirmation', language: 'en_US', page_ids: [pages[1].id] }));
+    if (other.status !== 201) {
+      // Fall back to a direct row if the simulator library has other names.
+      await q(`INSERT INTO templates (tenant_id, page_id, name, language, source, meta_status, body_text, example_values, variables_count)
+               VALUES ($1,$2,'qa_tpl','en_US','page_owned','approved','Hi {{1}}, your order is ready.','["A"]',1)`, [A.tenantId, pages[1].id]);
+    }
+    const t = await one('SELECT id FROM templates WHERE tenant_id=$1 AND page_id=$2 LIMIT 1', [A.tenantId, pages[1].id]);
+    const emp = await makeEmployee(A.c, ['manage_templates', 'view_pages'], [pages[0].id]);
+    expect((await emp.c.del(`/api/templates/${t.id}`)).status).toBe(403);
+    expect(await one('SELECT 1 FROM templates WHERE id=$1', [t.id])).toBeTruthy();
+  });
+
+  it('inbox-only employees can list their conversations', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const pages = await connectPages(A.c);
+    await inbound(A.c, pages[0].id, 'Jordan');
+    const emp = await makeEmployee(A.c, ['view_inbox'], [pages[0].id]);
+    const r = await emp.c.get('/api/leads');
+    expect(r.status).toBe(200);
+    expect(r.body.total).toBeGreaterThan(0);
+  });
+
+  it('saving unchanged privacy settings writes no audit entry', async () => {
+    const A = await signup();
+    const s = (await A.c.get('/api/team/security')).body;
+    const before = (await one(`SELECT count(*)::int n FROM audit_logs WHERE tenant_id=$1 AND action='privacy.settings_changed'`, [A.tenantId])).n;
+    expect((await A.c.put('/api/team/security').send({ hide_phone: s.hide_phone })).status).toBe(200);
+    const after = (await one(`SELECT count(*)::int n FROM audit_logs WHERE tenant_id=$1 AND action='privacy.settings_changed'`, [A.tenantId])).n;
+    expect(after).toBe(before);
+  });
+
+  it('employees with assign_leads can assign only within existing Page access', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const pages = await connectPages(A.c);
+    const lead = await inbound(A.c, pages[0].id, 'Sam');
+    const lead2 = await inbound(A.c, pages[0].id, 'Lee');
+    const assigner = await makeEmployee(A.c, ['view_leads', 'view_inbox', 'assign_leads'], [pages[0].id]);
+    const same = await makeEmployee(A.c, ['view_inbox'], [pages[0].id]);
+    const outsider = await makeEmployee(A.c, ['view_inbox'], [pages[1].id]);
+    expect((await assigner.c.get('/api/leads/assignable-employees')).status).toBe(200);
+    expect((await assigner.c.put(`/api/leads/${lead}/assignees`).send({ user_ids: [same.id] })).status).toBe(200);
+    expect((await assigner.c.put(`/api/leads/${lead2}/assignees`).send({ user_ids: [outsider.id] })).status).toBe(403);
+    expect(await one('SELECT 1 FROM employee_pages WHERE user_id=$1 AND page_id=$2', [outsider.id, pages[0].id])).toBeFalsy();
+  });
+
+  it('a workspace export block removes export_leads from the employee permissions it reports', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const pages = await connectPages(A.c);
+    const emp = await makeEmployee(A.c, ['view_leads', 'export_leads'], [pages[0].id]);
+    await A.c.put('/api/team/security').send({ restrict_lead_export: true });
+    expect((await emp.c.get('/api/auth/me')).body.permissions).not.toContain('export_leads');
+    await A.c.put('/api/team/security').send({ restrict_lead_export: false });
+    expect((await emp.c.get('/api/auth/me')).body.permissions).toContain('export_leads');
+  });
+
+  it('the in-app support number follows the Super Admin setting', async () => {
+    const adm = await superAdmin();
+    expect((await adm.put('/api/admin/settings/support').send({ whatsapp: '+15550001111', email: 'help@test.local' })).status).toBe(200);
+    const A = await signup();
+    const me = (await A.c.get('/api/auth/me')).body;
+    expect(me.supportWhatsapp).toBe('+15550001111');
+    expect(me.supportEmail).toBe('help@test.local');
+  });
+});
