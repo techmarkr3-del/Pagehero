@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Avatar, Badge, Button, Card, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge, Toggle } from '../../components/ui';
+import { Avatar, Badge, Button, Card, CopyButton, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge, Toggle } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
 
 export function Employees() {
@@ -12,10 +12,14 @@ export function Employees() {
   const [invite, setInvite] = useState(false);
   const [edit, setEdit] = useState<any>(null);
   const [remove, setRemove] = useState<any>(null);
+  const [link, setLink] = useState<{ email: string; url: string; emailSent: boolean; existing?: boolean } | null>(null);
   if (!data || !cat.data) return <Loading error={error || cat.error} retry={() => { reload(); cat.reload(); }} />;
   const full = data.seats_used >= data.seat_limit;
   const pageName = (id: string) => pages.data?.find((p) => p.id === id)?.name ?? 'Page';
   const act = async (url: string, body?: any) => { try { await api.post(url, body); reload(); } catch (e: any) { alert(e.message); } };
+  const getLink = async (email: string, url: string, body?: any) => {
+    try { const r: any = await api.post(url, body); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); reload(); } catch (e: any) { alert(e.message); }
+  };
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Employees" subtitle={<>Employees share your workspace’s message quota. Seats used: <b>{data.seats_used} / {data.seat_limit}</b></>}
@@ -36,7 +40,7 @@ export function Employees() {
                   <td className="td muted text-xs">{ago(e.last_login_at)}<br />{e.active_sessions} active session(s)</td>
                   <td className="td whitespace-nowrap text-right">
                     <Button size="sm" variant="secondary" onClick={() => setEdit(e)}>Edit access</Button>
-                    {e.status === 'invited' && <Button size="sm" variant="ghost" onClick={() => act(`/api/team/employees/${e.id}/resend`)}>Resend invite</Button>}
+                    {e.status === 'invited' && <Button size="sm" variant="ghost" onClick={() => getLink(e.email, `/api/team/employees/${e.id}/resend`)}>Invite link</Button>}
                     {e.status === 'active' && <Button size="sm" variant="ghost" onClick={() => act(`/api/team/employees/${e.id}/revoke-sessions`)}>Sign out</Button>}
                     {e.status !== 'invited' && <Button size="sm" variant="ghost" onClick={() => act(`/api/team/employees/${e.id}/status`, { active: e.status !== 'active' })}>{e.status === 'active' ? 'Deactivate' : 'Reactivate'}</Button>}
                     <Button size="sm" variant="ghost" onClick={() => setRemove(e)}>Remove</Button>
@@ -47,7 +51,32 @@ export function Employees() {
           </table></div>
         )}
       </Card>
-      <InviteModal open={invite} onClose={() => { setInvite(false); reload(); }} pages={pages.data ?? []} />
+      {data.pending_joins?.length > 0 && (
+        <Card className="mt-4">
+          <h2 className="font-semibold">Waiting to join</h2>
+          <p className="muted mb-3 text-sm">These people already have their own Page Hero account. They join your team when they open the invite link and sign in with their password.</p>
+          <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+            {data.pending_joins.map((j: any) => (
+              <li key={j.email} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span><b>{j.name || j.email}</b> <span className="muted">{j.email} · invited {ago(j.created_at)}</span></span>
+                <span className="flex gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => getLink(j.email, '/api/team/joins/resend', { email: j.email })}>Invite link</Button>
+                  <Button size="sm" variant="ghost" onClick={() => act('/api/team/joins/cancel', { email: j.email })}>Cancel</Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      <InviteModal open={invite} onClose={(r) => { setInvite(false); reload(); if (r) setLink(r); }} pages={pages.data ?? []} />
+      <Modal open={!!link} onClose={() => setLink(null)} title="Invite link">
+        {link && <div className="space-y-3 text-sm">
+          <p>{link.emailSent ? <>We emailed this link to <b>{link.email}</b>. If it doesn't arrive, send them the link yourself.</> : <>Email isn't set up on this site yet, so no email was sent. Send this link to <b>{link.email}</b> yourself, on WhatsApp for example.</>}</p>
+          {link.existing && <p className="muted">They already have a Page Hero account. They sign in with their own password to join your team.</p>}
+          <div className="flex gap-2"><input className="input flex-1 font-mono text-xs" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} /><CopyButton text={link.url} /></div>
+          <p className="muted text-xs">The link works once and expires in 3 days. Getting a new link turns off the old one.</p>
+        </div>}
+      </Modal>
       {edit && <EditModal emp={edit} cat={cat.data} pages={pages.data ?? []} onClose={() => { setEdit(null); reload(); }} />}
       {remove && <RemoveModal emp={remove} others={data.employees.filter((x: any) => x.id !== remove.id && x.status === 'active')} onClose={() => { setRemove(null); reload(); }} />}
     </div>
@@ -58,13 +87,22 @@ function PageChecks({ pages, sel, set }: { pages: any[]; sel: string[]; set: (v:
   return <div className="grid gap-2 sm:grid-cols-2">{pages.map((p) => <label key={p.id} className="flex items-center gap-2 rounded-lg border border-stone-200 p-2.5 text-sm dark:border-stone-700"><input type="checkbox" checked={sel.includes(p.id)} onChange={(e) => set(e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} />{p.name}</label>)}</div>;
 }
 
-function InviteModal({ open, onClose, pages }: { open: boolean; onClose: () => void; pages: any[] }) {
+function InviteModal({ open, onClose, pages }: { open: boolean; onClose: (link?: { email: string; url: string; emailSent: boolean; existing?: boolean }) => void; pages: any[] }) {
   const [f, setF] = useState({ email: '', name: '', preset: 'agent' });
   const [sel, setSel] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const send = async () => { setErr(null); try { await api.post('/api/team/employees', { ...f, page_ids: sel }); setF({ email: '', name: '', preset: 'agent' }); setSel([]); onClose(); } catch (e: any) { setErr(e.message); } };
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    if (sending) return;
+    setErr(null); setSending(true);
+    try {
+      const r: any = await api.post('/api/team/employees', { ...f, page_ids: sel });
+      const email = f.email; setF({ email: '', name: '', preset: 'agent' }); setSel([]);
+      onClose({ email, url: r.invite_url, emailSent: r.email_sent, existing: r.existing_account });
+    } catch (e: any) { setErr(e.message); } finally { setSending(false); }
+  };
   return (
-    <Modal open={open} onClose={onClose} title="Invite an employee">
+    <Modal open={open} onClose={() => onClose()} title="Invite an employee">
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Email"><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
@@ -79,7 +117,7 @@ function InviteModal({ open, onClose, pages }: { open: boolean; onClose: () => v
         </Field>
         <div><p className="label">Pages they can access</p><PageChecks pages={pages} sel={sel} set={setSel} /></div>
         <ErrorNote error={err} />
-        <div className="flex justify-end"><Button onClick={send} disabled={!f.email}>Send invite</Button></div>
+        <div className="flex justify-end"><Button onClick={send} disabled={!f.email} loading={sending}>Send invite</Button></div>
       </div>
     </Modal>
   );

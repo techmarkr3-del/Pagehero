@@ -6,7 +6,7 @@ import { Button, ErrorNote, Field, Logo, Tabs, usePageTitle } from '../../compon
 
 export function AuthPage() {
   const [sp] = useSearchParams();
-  const [tab, setTab] = useState<'signin' | 'signup' | 'forgot'>(sp.get('tab') === 'signup' || sp.get('ref') ? 'signup' : 'signin');
+  const [tab, setTab] = useState<'signin' | 'signup' | 'forgot'>(sp.get('tab') === 'signup' || sp.get('ref') ? 'signup' : sp.get('tab') === 'forgot' ? 'forgot' : 'signin');
   const [form, setForm] = useState({ email: '', password: '', name: '', business_name: '' });
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -17,7 +17,7 @@ export function AuthPage() {
   usePageTitle(tab === 'signup' ? 'Create account' : tab === 'forgot' ? 'Reset password' : 'Sign in');
   useEffect(() => { if (me) nav('/app'); }, [me]);
   // Links such as "Start free trial" change ?tab= while this page is already open: follow them.
-  const urlTab = sp.get('tab') === 'signup' || sp.get('ref') ? 'signup' : 'signin';
+  const urlTab = sp.get('tab') === 'signup' || sp.get('ref') ? 'signup' : sp.get('tab') === 'forgot' ? 'forgot' : 'signin';
   useEffect(() => { setTab(urlTab); setErr(null); setMsg(null); }, [urlTab]);
 
   const set = (k: keyof typeof form) => (e: any) => setForm({ ...form, [k]: e.target.value });
@@ -97,8 +97,13 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
         {state === 'idle' && (kind === 'reset' || (kind === 'invite' && invite)) && (
           <form onSubmit={submit} className="space-y-4">
             {invite && <p className="muted text-sm">You were invited to <b>{invite.workspace}</b> as <b>{invite.email}</b>.</p>}
-            {kind === 'invite' && <Field label="Your name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>}
-            <Field label="Password" hint="At least 8 characters"><input className="input" type="password" minLength={8} required value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+            {invite?.existing_account && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+              You already have a Page Hero account. Enter its password to join as an employee. Your own empty workspace, <b>{invite.current_workspace}</b>, will be closed.</p>}
+            {kind === 'invite' && !invite?.existing_account && <Field label="Your name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>}
+            {invite?.existing_account
+              ? <Field label="Your current password"><input className="input" type="password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+              : <Field label="Password" hint="At least 8 characters"><input className="input" type="password" autoComplete="new-password" minLength={8} required value={pw} onChange={(e) => setPw(e.target.value)} /></Field>}
+            {invite?.existing_account && <p className="muted text-xs">Forgot it? <Link to="/auth?tab=forgot" className="font-medium text-brand-600">Reset your password</Link>, then open this link again.</p>}
             <ErrorNote error={err} />
             <Button className="w-full">{kind === 'invite' ? 'Join workspace' : 'Save password'}</Button>
           </form>

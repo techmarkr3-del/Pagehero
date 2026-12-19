@@ -158,4 +158,60 @@ describe('QA fixes', () => {
       expect(spy).not.toHaveBeenCalled();
     } finally { spy.mockRestore(); }
   });
+
+  describe('employee invites', () => {
+    it('gives the owner a copyable invite link, and tells an invited person who tries to sign up what to do', async () => {
+      const A = await signup();
+      const email = uniq('inv') ;
+      const r = await A.c.post('/api/team/employees').send({ email, name: 'Friend', preset: 'agent', page_ids: [] });
+      expect(r.status).toBe(201);
+      expect(r.body.invite_url).toMatch(/\/invite\?token=/);
+      expect(r.body.email_sent).toBe(false);
+      const s = await client().post('/api/auth/signup').send({ email, password: 'qaPass12345', name: 'F', business_name: 'F' });
+      expect(s.status).toBe(409);
+      expect(s.body.error).toMatch(/invited to join/);
+      const again = await A.c.post(`/api/team/employees/${r.body.id}/resend`);
+      expect(again.body.invite_url).not.toBe(r.body.invite_url);
+      // The old link stops working once a new one is made.
+      const old = new URL(r.body.invite_url).searchParams.get('token');
+      expect((await client().get(`/api/auth/invite/${old}`)).status).toBe(400);
+    });
+
+    it('lets someone who signed up on their own join a team, closing their empty workspace', async () => {
+      const A = await signup();
+      await setSeats(A.tenantId, 3);
+      const pages = await connectPages(A.c);
+      const friend = await signup();
+      const r = await A.c.post('/api/team/employees').send({ email: friend.email, name: '', preset: 'agent', page_ids: [pages[0].id] });
+      expect(r.status).toBe(201);
+      expect(r.body.existing_account).toBe(true);
+      const list = await A.c.get('/api/team/employees');
+      expect(list.body.pending_joins.map((j: any) => j.email)).toContain(friend.email);
+      const token = new URL(r.body.invite_url).searchParams.get('token');
+      const info = await client().get(`/api/auth/invite/${token}`);
+      expect(info.body.existing_account).toBe(true);
+      const c = client();
+      expect((await c.post('/api/auth/invite/accept').send({ token, password: 'wrong-password' })).status).toBe(401);
+      const ok = await c.post('/api/auth/invite/accept').send({ token, password: 'password123' });
+      expect(ok.status).toBe(200);
+      const me = await c.get('/api/auth/me');
+      expect(me.body.user.role).toBe('employee');
+      expect(me.body.permissions).toContain('view_inbox');
+      expect((await friend.c.get('/api/auth/me')).status).toBe(401);
+      const old = await one('SELECT status FROM tenants WHERE id=$1', [friend.tenantId]);
+      expect(old.status).toBe('deleted');
+      const after = await A.c.get('/api/team/employees');
+      expect(after.body.employees.map((e: any) => e.email)).toContain(friend.email);
+      expect(after.body.pending_joins).toHaveLength(0);
+    });
+
+    it('refuses to pull in an account whose own workspace is in use', async () => {
+      const A = await signup();
+      const B = await signup();
+      await connectPages(B.c);
+      const r = await A.c.post('/api/team/employees').send({ email: B.email, preset: 'agent', page_ids: [] });
+      expect(r.status).toBe(409);
+      expect(r.body.error).toMatch(/runs its own Page Hero workspace/);
+    });
+  });
 });
