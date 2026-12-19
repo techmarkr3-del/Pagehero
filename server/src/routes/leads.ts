@@ -91,9 +91,9 @@ leads.get('/:id/messages', async (req, res) => {
   const v = visibilityFor(a);
   // Without history permission an employee only sees the latest inbound message they need to answer.
   const rows = v.history
-    ? await q(`SELECT m.id, m.direction, m.kind, m.body, m.status, m.tag, m.created_at, u.name AS sent_by
+    ? await q(`SELECT m.id, m.direction, m.kind, m.body, m.attachments, m.status, m.tag, m.created_at, u.name AS sent_by
                  FROM messages m LEFT JOIN users u ON u.id=m.sent_by_user_id WHERE m.lead_id=$1 ORDER BY m.created_at`, [req.params.id])
-    : await q(`SELECT id, direction, kind, body, status, tag, created_at FROM messages WHERE lead_id=$1 AND direction='in' ORDER BY created_at DESC LIMIT 1`, [req.params.id]);
+    : await q(`SELECT id, direction, kind, body, attachments, status, tag, created_at FROM messages WHERE lead_id=$1 AND direction='in' ORDER BY created_at DESC LIMIT 1`, [req.params.id]);
   const lead = await one('SELECT last_inbound_at FROM leads WHERE id=$1', [req.params.id]);
   res.json({ messages: rows, window_open: !!lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000 });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Building2, CreditCard, FileText, Gift, Inbox, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search, ShieldCheck,
   Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, Menu, History } from 'lucide-react';
 import { useAuth } from '../lib/auth';
@@ -142,9 +142,11 @@ function VerifyBanner() {
 
 export function SupportWidget({ number, email }: { number?: string; email?: string }) {
   const href = number ? `https://wa.me/${number.replace(/\D/g, '')}` : `mailto:${email || 'support@pagehero.example'}`;
+  // In the Inbox it sits above the reply box, so it never covers Send or Send template.
+  const inInbox = useLocation().pathname.startsWith('/inbox');
   return (
-    <a href={href} target="_blank" rel="noreferrer" title="Talk to support"
-      className="fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+    <a href={href} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support"
+      className={`fixed ${inInbox ? 'bottom-40' : 'bottom-5'} right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600`}>
       <MessageCircle className="h-5 w-5" />
     </a>
   );

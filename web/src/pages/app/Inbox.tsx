@@ -117,7 +117,7 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
             <div key={m.id} className={`flex ${m.direction === 'out' ? 'justify-end' : ''}`}>
               <div className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${m.direction === 'out' ? (m.kind === 'template' ? 'rounded-br-sm border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'rounded-br-sm bg-brand-600 text-white dark:text-stone-950') : 'rounded-bl-sm bg-white shadow-sm dark:bg-stone-800'}`}>
                 {m.kind === 'template' && <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3 w-3" />Utility template</p>}
-                <p className="whitespace-pre-wrap">{m.body}</p>
+                {m.attachments?.length > 0 ? <Attachments items={m.attachments} /> : <p className="whitespace-pre-wrap">{m.body}</p>}
                 <p className={`mt-1 text-[10px] ${m.direction === 'out' && m.kind !== 'template' ? 'text-white/70' : 'muted'}`}>{new Date(m.created_at).toLocaleString()}{m.sent_by && ` · ${m.sent_by}`}{m.tag && ` · ${m.tag}`}{m.direction === 'out' && ` · ${m.status}`}</p>
               </div>
             </div>
@@ -274,5 +274,19 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
         <div className="flex justify-end"><Button onClick={send} disabled={!t} loading={sending}>Send</Button></div>
       </div>
     </Modal>
+  );
+}
+
+/** Photos and stickers inline; videos, voice messages and files as links. Meta's links expire, so a broken image becomes a short note. */
+function Attachments({ items }: { items: { type: string; url: string }[] }) {
+  const [broken, setBroken] = useState<Record<number, boolean>>({});
+  const names: Record<string, string> = { video: 'Video', audio: 'Voice message', file: 'File' };
+  return (
+    <div className="space-y-2">
+      {items.map((a, i) => (a.type === 'image' || a.type === 'sticker') && !broken[i]
+        ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={a.type === 'sticker' ? 'Sticker' : 'Photo from customer'} loading="lazy" referrerPolicy="no-referrer"
+            onError={() => setBroken((b) => ({ ...b, [i]: true }))} className={`${a.type === 'sticker' ? 'max-h-24' : 'max-h-64'} max-w-full rounded-lg`} /></a>
+        : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="block font-medium text-brand-600 underline">{broken[i] ? `${a.type === 'sticker' ? 'Sticker' : 'Photo'} no longer available on Facebook` : `Open ${names[a.type] ?? 'attachment'}`}</a>)}
+    </div>
   );
 }

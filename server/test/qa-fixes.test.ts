@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { generateSync } from 'otplib';
 import { client, connectPages, inbound, makeEmployee, setSeats, setup, signup, uniq } from './helpers.js';
 import { one, q } from '../src/db.js';
-import { attachmentLabel } from '../src/services/webhooks.js';
+import { attachmentLabel, attachmentList } from '../src/services/webhooks.js';
 
 beforeAll(setup);
 
@@ -114,5 +114,15 @@ describe('QA fixes', () => {
     expect(attachmentLabel({ attachments: [{ type: 'image' }] })).toBe('[Photo]');
     expect(attachmentLabel({ attachments: [{ type: 'image' }, { type: 'image' }] })).toBe('[Photo ×2]');
     expect(attachmentLabel({ attachments: [{ type: 'audio' }] })).toBe('[Voice message]');
+  });
+
+  it('keeps only https attachment links from Messenger', () => {
+    const list = attachmentList({ attachments: [
+      { type: 'image', payload: { url: 'https://scontent.xx.fbcdn.net/a.jpg' } },
+      { type: 'image', payload: { url: 'javascript:alert(1)' } },
+      { type: 'video', payload: { url: 'http://insecure.example/v.mp4' } },
+      { type: 'fallback', payload: {} },
+    ] });
+    expect(list).toEqual([{ type: 'image', url: 'https://scontent.xx.fbcdn.net/a.jpg' }]);
   });
 });
