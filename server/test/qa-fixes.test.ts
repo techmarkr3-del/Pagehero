@@ -125,4 +125,18 @@ describe('QA fixes', () => {
     ] });
     expect(list).toEqual([{ type: 'image', url: 'https://scontent.xx.fbcdn.net/a.jpg' }]);
   });
+
+  it('CLOSE_DEMO_LOGIN shuts out the demo accounts, including open sessions', async () => {
+    const email = uniq('owner').replace(/@.*/, '') + '@demo.pagehero.test';
+    const c = client();
+    expect((await c.post('/api/auth/signup').send({ email, password: 'demo12345', name: 'Demo', business_name: 'Demo' })).status).toBe(201);
+    expect((await c.get('/api/auth/me')).status).toBe(200);
+    process.env.CLOSE_DEMO_LOGIN = 'true';
+    try {
+      expect((await c.get('/api/auth/me')).status).toBe(401);
+      const r = await client().post('/api/auth/login').send({ email, password: 'demo12345' });
+      expect(r.status).toBe(401);
+      expect(r.body.error).toMatch(/demo workspace is closed/);
+    } finally { delete process.env.CLOSE_DEMO_LOGIN; }
+  });
 });
