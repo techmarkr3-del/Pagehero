@@ -228,6 +228,9 @@ team.delete('/employees/:id', async (req, res) => {
   res.json({ ok: true, ...summary });
 });
 
+// Security & privacy moved onto each employee. A tab opened before that change still calls these.
+team.all(['/security', '/security/preview'], (_req, res) => res.status(410).json({ error: 'Security & privacy moved to Employees. Reload the page to see the new version.', code: 'moved' }));
+
 // ───── Access templates ─────
 const templateBody = z.object({ name: z.string().trim().min(1).max(60), permissions: permsBody, access: accessSchema, limits: limitsSchema.default({}) });
 

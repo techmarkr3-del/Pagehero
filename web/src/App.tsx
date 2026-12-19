@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { newBuildAvailable } from './lib/api';
 import { useAuth } from './lib/auth';
 import { AppShell } from './components/AppShell';
 import { NoAccess, Spinner } from './components/ui';
@@ -46,8 +47,20 @@ function Landing() {
   return <Navigate to={first.find(([p]) => can(p))?.[1] ?? '/profile'} replace />;
 }
 
+/** After a deploy, the next click to another screen loads the new version instead of running old code. */
+function ReloadOnNewBuild() {
+  const loc = useLocation();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (newBuildAvailable) window.location.reload();
+  }, [loc.pathname]);
+  return null;
+}
+
 export default function App() {
-  return (
+  return (<>
+    <ReloadOnNewBuild />
     <Routes>
       <Route element={<MarketingLayout />}>
         <Route path="/" element={<Home />} />
@@ -91,5 +104,5 @@ export default function App() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
-  );
+  </>);
 }

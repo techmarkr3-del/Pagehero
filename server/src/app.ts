@@ -52,6 +52,11 @@ export function createApp() {
     next();
   });
 
+  // Tells open tabs which web build is live, so a tab still running an older build reloads (web/src/lib/api.ts).
+  const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+  const build = (() => { try { return JSON.parse(fs.readFileSync(path.join(distDir, 'version.json'), 'utf8')).build as string; } catch { return ''; } })();
+  if (build) app.use('/api', (_req, res, next) => { res.setHeader('x-app-build', build); next(); });
+
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
   app.get('/api/public/plans', async (_req, res) => {
@@ -96,7 +101,7 @@ export function createApp() {
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
   // Serve the built web app in production.
-  const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+  const dist = distDir;
   if (fs.existsSync(dist)) {
     app.use(express.static(dist, { index: false }));
     app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
