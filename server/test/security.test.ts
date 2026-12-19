@@ -106,6 +106,21 @@ describe('privacy masking', () => {
     expect(p.name).not.toBe(pages[0].name);
     expect(p.link).toBeNull();
     expect(p.fb_page_id).toBeNull();
+    // Masking now shows part of the name; hiding swaps it for a short code everywhere it appears.
+    const full = pages[0].name as string;
+    const masked = (await emp.c.get('/api/pages')).body[0].name as string;
+    expect(masked).toContain('*');
+    expect(masked.slice(0, 1)).toBe(full.slice(0, 1));
+    await A.c.put('/api/team/security').send({ hide_page_names: true });
+    const code = `Page ${String(pages[0].id).slice(0, 4).toUpperCase()}`;
+    expect((await emp.c.get('/api/pages')).body[0].name).toBe(code);
+    expect((await emp.c.get(`/api/leads/${lead}`)).body.page_name).toBe(code);
+    for (const path of ['/api/pages', `/api/leads/${lead}`, '/api/leads', '/api/templates', '/api/campaigns']) {
+      const body = JSON.stringify((await emp.c.get(path)).body);
+      expect(body, path).not.toContain(full);
+    }
+    // The owner still sees the real name.
+    expect((await A.c.get('/api/pages')).body[0].name).toBe(full);
   });
 });
 

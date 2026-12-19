@@ -6,6 +6,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { extractPlaceholders, renderTemplate, validateUtilityTemplate } from '../lib/templateValidation.js';
 import { assertPageAccess, pageScope } from '../lib/actor.js';
 import { decryptSecret } from '../lib/crypto.js';
+import { pageName, visibilityFor } from '../lib/masking.js';
 import { audit } from '../lib/audit.js';
 import { enqueue } from '../lib/queue.js';
 import { config } from '../config.js';
@@ -23,7 +24,8 @@ templates.get('/', async (req, res) => {
   // Employees only see templates for their assigned Pages (plus unattached drafts).
   if (a.pageIds) { params.push(a.pageIds); where += ` AND (t.page_id IS NULL OR t.page_id = ANY($${params.length}::uuid[]))`; }
   const rows = await q(`SELECT t.*, p.name AS page_name FROM templates t LEFT JOIN pages p ON p.id=t.page_id WHERE ${where} ORDER BY t.created_at DESC`, params);
-  res.json(rows);
+  const v = visibilityFor(a);
+  res.json(rows.map((t) => ({ ...t, page_name: t.page_id ? pageName(t.page_name, t.page_id, v) : t.page_name })));
 });
 
 /** Meta's template library search takes a Page access token: use any active Page of the workspace. */

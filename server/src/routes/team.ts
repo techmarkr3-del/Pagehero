@@ -217,7 +217,7 @@ team.delete('/employees/:id', async (req, res) => {
 // ───── Security & privacy ─────
 const settingsBody = z.object({
   mask_customer_names: z.boolean(), customer_photo_mode: z.enum(['show', 'blur', 'hide']), hide_customer_profiles: z.boolean(),
-  hide_phone: z.boolean(), hide_email: z.boolean(), hide_psid: z.boolean(), mask_page_names: z.boolean(), hide_page_photos: z.boolean(),
+  hide_phone: z.boolean(), hide_email: z.boolean(), hide_psid: z.boolean(), mask_page_names: z.boolean(), hide_page_names: z.boolean(), hide_page_photos: z.boolean(),
   hide_page_links: z.boolean(), employee_lead_scope: z.enum(['all', 'assigned_pages', 'assigned_leads']),
   require_campaign_approval: z.boolean(), restrict_lead_export: z.boolean(),
 }).partial();

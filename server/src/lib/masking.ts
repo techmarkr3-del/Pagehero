@@ -19,7 +19,7 @@ export const maskPsid = (p: string) => (p.length > 4 ? '•'.repeat(p.length - 4
 
 export interface Visibility {
   fullName: boolean; photo: 'show' | 'blur' | 'hide'; phone: boolean; email: boolean; psid: boolean;
-  notes: boolean; labels: boolean; history: boolean; pageIdentity: { name: boolean; photo: boolean; link: boolean };
+  notes: boolean; labels: boolean; history: boolean; pageIdentity: { name: 'show' | 'mask' | 'hide'; photo: boolean; link: boolean };
   hideProfile: boolean;
 }
 
@@ -27,7 +27,7 @@ export interface Visibility {
 export function visibilityFor(actor: Actor): Visibility {
   if (actor.role === 'customer_admin') {
     return { fullName: true, photo: 'show', phone: true, email: true, psid: true, notes: true, labels: true, history: true,
-      pageIdentity: { name: true, photo: true, link: true }, hideProfile: false };
+      pageIdentity: { name: 'show', photo: true, link: true }, hideProfile: false };
   }
   const s = actor.settings, can = (p: Parameters<Actor['can']>[0]) => actor.can(p);
   const pageId = can('view_page_identity');
@@ -41,7 +41,7 @@ export function visibilityFor(actor: Actor): Visibility {
     notes: can('view_notes'),
     labels: can('view_labels'),
     history: can('view_conversation_history'),
-    pageIdentity: { name: pageId && !s.mask_page_names, photo: pageId && !s.hide_page_photos, link: pageId && !s.hide_page_links },
+    pageIdentity: { name: !pageId || s.hide_page_names ? 'hide' : s.mask_page_names ? 'mask' : 'show', photo: pageId && !s.hide_page_photos, link: pageId && !s.hide_page_links },
   };
 }
 
@@ -63,10 +63,17 @@ export function presentLead(lead: any, v: Visibility) {
   return out;
 }
 
+/** A Page's name as this viewer may see it: in full, partly masked, or replaced by a short code from its id. */
+export function pageName(name: string | null | undefined, pageId: unknown, v: Visibility): string {
+  if (v.pageIdentity.name === 'show') return name ?? '';
+  if (v.pageIdentity.name === 'mask' && name) return maskName(name);
+  return `Page ${String(pageId ?? '').replace(/-/g, '').slice(0, 4).toUpperCase()}`;
+}
+
 export function presentPageFields(row: any, v: Visibility, prefix = '') {
   const o: any = {};
   const nameKey = prefix ? `${prefix}name` : 'name';
-  o[nameKey] = v.pageIdentity.name ? row[nameKey] : `Page ${String(row[prefix ? 'page_id' : 'id'] ?? '').slice(0, 4).toUpperCase()}`;
+  o[nameKey] = pageName(row[nameKey], row[prefix ? 'page_id' : 'id'], v);
   o[`${prefix}picture_url`] = v.pageIdentity.photo ? row[`${prefix}picture_url`] ?? null : null;
   o[`${prefix}link`] = v.pageIdentity.link ? row[`${prefix}link`] ?? null : null;
   if (!prefix) o.fb_page_id = v.pageIdentity.link ? row.fb_page_id : null;
