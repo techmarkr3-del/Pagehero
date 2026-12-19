@@ -3,6 +3,16 @@ export class ApiError extends Error {
   constructor(status: number, message: string, code?: string, details?: any) { super(message); this.status = status; this.code = code; this.details = details; }
 }
 
+/**
+ * True once the server is serving a newer build than the one in this tab.
+ * Screens can disappear between builds, so the app reloads on the next navigation (see App.tsx).
+ */
+export let newBuildAvailable = false;
+function checkBuild(res: Response) {
+  const served = res.headers.get('x-app-build');
+  if (served && served !== __BUILD_ID__) newBuildAvailable = true;
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
   const res = await fetch(url, {
@@ -11,7 +21,10 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     headers: { 'x-requested-with': 'pagehero', ...(body && !isForm ? { 'content-type': 'application/json' } : {}) },
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
+  checkBuild(res);
   const text = await res.text();
+  // A screen from an older build calling an endpoint that no longer exists: load the new version instead of showing "Not found".
+  if (newBuildAvailable && (res.status === 404 || res.status === 410) && method === 'GET') { window.location.reload(); return new Promise<T>(() => {}); }
   const data = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `Request failed (${res.status})`, data?.code, data?.details);
   return data as T;

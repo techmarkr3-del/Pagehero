@@ -250,8 +250,11 @@ describe('employee access in one place', () => {
     expect((await A.c.get('/api/team/templates')).body.saved).toHaveLength(0);
   });
 
-  it('the old Security & privacy endpoints are gone', async () => {
+  it('the old Security & privacy endpoints tell an old tab to reload', async () => {
     const A = await signup();
-    expect((await A.c.put('/api/team/security').send({ hide_phone: true })).status).toBe(404);
+    for (const r of [await A.c.get('/api/team/security'), await A.c.put('/api/team/security').send({ hide_phone: true }), await A.c.post('/api/team/security/preview').send({})]) {
+      expect(r.status).toBe(410);
+      expect(r.body.error).toMatch(/moved to Employees.*Reload/);
+    }
   });
 });
