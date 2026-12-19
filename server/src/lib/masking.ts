@@ -13,6 +13,23 @@ export function maskName(name: string): string {
   return out;
 }
 
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Hides a customer's name inside message text, e.g. a campaign that filled in {name}.
+ * The whole name is masked the same way as everywhere else; then any single part of it left over
+ * (such as just the first name) is masked too. Matching ignores case.
+ */
+export function hideNameIn(text: string | null | undefined, name: string | null | undefined): string | null | undefined {
+  if (!text || !name?.trim()) return text;
+  const full = name.trim();
+  let out = text.replace(new RegExp(escapeRe(full), 'gi'), maskName(full));
+  for (const part of new Set(full.split(/\s+/).filter((w) => w.length >= 3))) {
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(part)}(?![\\p{L}\\p{N}])`, 'giu'), maskName(part));
+  }
+  return out;
+}
+
 export const maskPhone = (p?: string | null) => (p ? p.replace(/\d(?=\d{2})/g, '•') : p);
 export const maskEmail = (e?: string | null) => (e ? e.replace(/^(.).*(@.*)$/, '$1•••$2') : e);
 export const maskPsid = (p: string) => (p.length > 4 ? '•'.repeat(p.length - 4) + p.slice(-4) : '••••');
@@ -46,6 +63,7 @@ export function visibilityFor(actor: Actor): Visibility {
 export function presentLead(lead: any, v: Visibility) {
   const out: any = { ...lead };
   out.name = v.fullName ? lead.name : maskName(lead.name);
+  if (!v.fullName && 'last_message_preview' in lead) out.last_message_preview = hideNameIn(lead.last_message_preview, lead.name);
   out.name_masked = !v.fullName;
   if (v.photo === 'hide') out.profile_pic_url = null;
   out.photo_mode = v.photo === 'show' ? 'show' : v.photo;

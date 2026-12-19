@@ -118,3 +118,38 @@ describe('billing and referrals', () => {
     expect(r.bonus_balance).toBe(20000);
   });
 });
+
+describe('names inside messages', () => {
+  it('hides a {name} filled in by a campaign from employees who see names partly hidden', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const pages = await connectPages(A.c);
+    const lead = await inbound(A.c, pages[0].id, 'Muhammad Ahmed Khan', '555000000901');
+    const tpl = await approvedTemplate(A.c, [pages[0].id]);
+    const c = await A.c.post('/api/campaigns').send({ name: 'Ship', template_id: tpl, page_ids: [pages[0].id], variable_values: ['{name}', '#7', 'Friday'], compliance_confirmed: true });
+    expect(c.status).toBe(201);
+    await drain();
+    const owner = (await A.c.get(`/api/leads/${lead}/messages`)).body.messages.find((m: any) => m.direction === 'out');
+    expect(owner.body).toContain('Muhammad Ahmed Khan');
+
+    const masked = await makeEmployee(A.c, ['view_inbox', 'view_leads', 'view_conversation_history'], [pages[0].id]);
+    const msgs = (await masked.c.get(`/api/leads/${lead}/messages`)).body.messages;
+    const out = msgs.find((m: any) => m.direction === 'out');
+    expect(out.body).toContain('Muham');
+    for (const word of ['Muhammad', 'Ahmed', 'Khan']) {
+      expect(JSON.stringify(msgs)).not.toContain(word);
+      expect(JSON.stringify((await masked.c.get('/api/leads')).body)).not.toContain(word);
+      expect(JSON.stringify((await masked.c.get(`/api/leads/${lead}`)).body)).not.toContain(word);
+    }
+
+    const full = await makeEmployee(A.c, ['view_inbox', 'view_conversation_history', 'view_full_name'], [pages[0].id]);
+    expect((await full.c.get(`/api/leads/${lead}/messages`)).body.messages.find((m: any) => m.direction === 'out').body).toContain('Muhammad Ahmed Khan');
+  });
+
+  it('also hides just the first name and ignores case, without touching other words', async () => {
+    const { hideNameIn } = await import('../src/lib/masking.js');
+    expect(hideNameIn('Hi muhammad, Mr KHAN called. Khanate is a word.', 'Muhammad Ahmed Khan')).toBe('Hi Mu******, Mr K*** called. Khanate is a word.');
+    expect(hideNameIn('Hello there', '')).toBe('Hello there');
+    expect(hideNameIn('Price (USD) $5', 'A (B)')).toBe('Price (USD) $5');
+  });
+});

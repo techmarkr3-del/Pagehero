@@ -1,7 +1,7 @@
 import type { Response } from 'express';
 import { loadActor, leadScope, type Actor } from './actor.js';
 import { one } from '../db.js';
-import { presentLead, visibilityFor } from './masking.js';
+import { hideNameIn, presentLead, visibilityFor } from './masking.js';
 
 /**
  * Server-Sent Events hub. Each connection is bound to an authenticated actor; every event is
@@ -46,7 +46,9 @@ export async function publishLeadEvent(tenantId: string, leadId: string, event: 
                               FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1 AND ${leadScope(actor, params)}`, params);
     if (!lead) continue;
     const v = visibilityFor(actor);
-    send(c, event, { lead: presentLead(lead, v), ...(v.history ? extra : {}) });
+    const msg = extra.message as { body?: string } | undefined;
+    const shown = !v.fullName && msg ? { ...extra, message: { ...msg, body: hideNameIn(msg.body, lead.name) } } : extra;
+    send(c, event, { lead: presentLead(lead, v), ...(v.history ? shown : {}) });
   }
 }
 
