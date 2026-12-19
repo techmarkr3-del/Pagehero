@@ -14,6 +14,7 @@ import { config } from '../config.js';
 import { addConnection } from '../lib/realtime.js';
 import { workspaceUsage } from '../lib/quota.js';
 import { ADMIN_ONLY, ALL_PERMISSIONS, PERMISSIONS } from '../lib/permissions.js';
+import { accessFromLegacy, accessSchema, cleanPermissions, limitsSchema, saveAccess, saveLimits } from '../lib/access.js';
 import { joinableOwner } from '../lib/invites.js';
 import { visibilityFor } from '../lib/masking.js';
 
@@ -98,8 +99,7 @@ auth.get('/me', requireUser, async (req, res) => {
   res.json({
     user: { id: a.userId, email: a.email, name: a.name, role: a.role, email_verified: !!u.email_verified_at },
     tenant: t, subscription: sub,
-    // Workspace-wide restrictions override individual grants, so the UI never offers a blocked action.
-    permissions: a.role === 'customer_admin' ? Object.keys(PERMISSIONS) : [...a.perms].filter((p) => !(p === 'export_leads' && a.settings.restrict_lead_export)),
+    permissions: a.role === 'customer_admin' ? Object.keys(PERMISSIONS) : [...a.perms],
     visibility: visibilityFor(a),
     usage: await workspaceUsage(a.tenantId),
     supportWhatsapp: support?.whatsapp || process.env.WHATSAPP_SUPPORT_NUMBER || '',
@@ -207,8 +207,13 @@ async function acceptJoin(req: any, res: any, peek: any, pw: string, name?: stri
     await q(`UPDATE users SET tenant_id=$2, role='employee', status='active', name=COALESCE(NULLIF($3,''), name), email_verified_at=COALESCE(email_verified_at, now()) WHERE id=$1`,
       [user.id, target, name ?? ''], db);
     await q('DELETE FROM employee_permissions WHERE user_id=$1', [user.id], db);
-    const perms = (peek.payload.permissions ?? []).filter((p: string) => (ALL_PERMISSIONS as string[]).includes(p) && !(ADMIN_ONLY as string[]).includes(p));
-    for (const p of perms) await q('INSERT INTO employee_permissions VALUES ($1,$2,true)', [user.id, p], db);
+    const asked: string[] = (peek.payload.permissions ?? []).filter((p: string) => (ALL_PERMISSIONS as string[]).includes(p) && !(ADMIN_ONLY as string[]).includes(p));
+    for (const p of cleanPermissions(asked)) await q('INSERT INTO employee_permissions VALUES ($1,$2,true)', [user.id, p], db);
+    // Invites made before access moved onto the employee carry only the old view_* permissions.
+    const access = accessSchema.safeParse(peek.payload.access);
+    await saveAccess(user.id, access.success ? access.data : accessFromLegacy(asked), db);
+    const limits = limitsSchema.safeParse(peek.payload.limits);
+    if (peek.payload.limits && limits.success) await saveLimits(user.id, limits.data, db);
     const pages = await q('SELECT id FROM pages WHERE tenant_id=$1 AND id = ANY($2::uuid[])', [target, peek.payload.page_ids ?? []], db);
     for (const p of pages) await q('INSERT INTO employee_pages VALUES ($1,$2) ON CONFLICT DO NOTHING', [user.id, p.id], db);
     await q(`UPDATE tenants SET status='deleted' WHERE id=$1`, [oldTenant], db);

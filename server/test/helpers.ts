@@ -59,3 +59,11 @@ export async function setSeats(tenantId: string, seats: number, quota?: number) 
   await q('UPDATE tenants SET employee_limit=$2 WHERE id=$1', [tenantId, seats]);
   if (quota !== undefined) await q('UPDATE tenants SET message_quota=$2 WHERE id=$1', [tenantId, quota]);
 }
+
+/** Change some of one employee's visibility settings, keeping the rest. */
+export async function setAccess(owner: ReturnType<typeof client>, empId: string, patch: Record<string, unknown>) {
+  const list = (await owner.get('/api/team/employees')).body.employees;
+  const current = list.find((e: any) => e.id === empId).access;
+  const r = await owner.put(`/api/team/employees/${empId}`).send({ access: { ...current, ...patch } });
+  if (r.status !== 200) throw new Error(`setAccess failed ${r.status} ${JSON.stringify(r.body)}`);
+}

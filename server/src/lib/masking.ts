@@ -20,28 +20,25 @@ export const maskPsid = (p: string) => (p.length > 4 ? '•'.repeat(p.length - 4
 export interface Visibility {
   fullName: boolean; photo: 'show' | 'blur' | 'hide'; phone: boolean; email: boolean; psid: boolean;
   notes: boolean; labels: boolean; history: boolean; pageIdentity: { name: 'show' | 'mask' | 'hide'; photo: boolean; link: boolean };
-  hideProfile: boolean;
 }
 
-/** Combines workspace privacy settings with the employee's own permissions. Both must allow. */
+/** What this viewer may see, from their own access settings and permissions. */
 export function visibilityFor(actor: Actor): Visibility {
   if (actor.role === 'customer_admin') {
     return { fullName: true, photo: 'show', phone: true, email: true, psid: true, notes: true, labels: true, history: true,
-      pageIdentity: { name: 'show', photo: true, link: true }, hideProfile: false };
+      pageIdentity: { name: 'show', photo: true, link: true } };
   }
-  const s = actor.settings, can = (p: Parameters<Actor['can']>[0]) => actor.can(p);
-  const pageId = can('view_page_identity');
+  const x = actor.access, can = (p: Parameters<Actor['can']>[0]) => actor.can(p);
   return {
-    hideProfile: s.hide_customer_profiles,
-    fullName: can('view_full_name') && !s.mask_customer_names && !s.hide_customer_profiles,
-    photo: s.hide_customer_profiles || !can('view_profile_picture') ? 'hide' : s.customer_photo_mode,
-    phone: can('view_phone') && !s.hide_phone && !s.hide_customer_profiles,
-    email: can('view_email') && !s.hide_email && !s.hide_customer_profiles,
-    psid: can('view_psid') && !s.hide_psid,
+    fullName: x.customer_name === 'show',
+    photo: x.customer_photo,
+    phone: x.show_phone,
+    email: x.show_email,
+    psid: x.show_psid,
     notes: can('view_notes'),
     labels: can('view_labels'),
     history: can('view_conversation_history'),
-    pageIdentity: { name: !pageId || s.hide_page_names ? 'hide' : s.mask_page_names ? 'mask' : 'show', photo: pageId && !s.hide_page_photos, link: pageId && !s.hide_page_links },
+    pageIdentity: { name: x.page_name, photo: x.show_page_photo, link: x.show_page_link },
   };
 }
 

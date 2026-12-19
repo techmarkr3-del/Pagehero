@@ -56,15 +56,6 @@ describe('QA fixes', () => {
     expect(r.body.total).toBeGreaterThan(0);
   });
 
-  it('saving unchanged privacy settings writes no audit entry', async () => {
-    const A = await signup();
-    const s = (await A.c.get('/api/team/security')).body;
-    const before = (await one(`SELECT count(*)::int n FROM audit_logs WHERE tenant_id=$1 AND action='privacy.settings_changed'`, [A.tenantId])).n;
-    expect((await A.c.put('/api/team/security').send({ hide_phone: s.hide_phone })).status).toBe(200);
-    const after = (await one(`SELECT count(*)::int n FROM audit_logs WHERE tenant_id=$1 AND action='privacy.settings_changed'`, [A.tenantId])).n;
-    expect(after).toBe(before);
-  });
-
   it('employees with assign_leads can assign only within existing Page access', async () => {
     const A = await signup();
     await setSeats(A.tenantId, 5);
@@ -80,15 +71,16 @@ describe('QA fixes', () => {
     expect(await one('SELECT 1 FROM employee_pages WHERE user_id=$1 AND page_id=$2', [outsider.id, pages[0].id])).toBeFalsy();
   });
 
-  it('a workspace export block removes export_leads from the employee permissions it reports', async () => {
+  it('lead export follows the employee’s own export permission', async () => {
     const A = await signup();
     await setSeats(A.tenantId, 5);
     const pages = await connectPages(A.c);
     const emp = await makeEmployee(A.c, ['view_leads', 'export_leads'], [pages[0].id]);
-    await A.c.put('/api/team/security').send({ restrict_lead_export: true });
-    expect((await emp.c.get('/api/auth/me')).body.permissions).not.toContain('export_leads');
-    await A.c.put('/api/team/security').send({ restrict_lead_export: false });
     expect((await emp.c.get('/api/auth/me')).body.permissions).toContain('export_leads');
+    expect((await emp.c.get('/api/leads/export')).status).toBe(200);
+    await A.c.put(`/api/team/employees/${emp.id}`).send({ permissions: ['view_leads'] });
+    expect((await emp.c.get('/api/auth/me')).body.permissions).not.toContain('export_leads');
+    expect((await emp.c.get('/api/leads/export')).status).toBe(403);
   });
 
   it('the in-app support number follows the Super Admin setting', async () => {
