@@ -6,6 +6,7 @@ import { ALL_PERMISSIONS, ADMIN_ONLY, PERMISSIONS, PRESETS, type Permission } fr
 import { audit } from '../lib/audit.js';
 import { issueToken } from '../lib/tokens.js';
 import { sendEmail } from '../lib/email.js';
+import { joinableOwner } from '../lib/invites.js';
 import { config } from '../config.js';
 import { revokeUserSessions } from '../lib/session.js';
 import { closeTenantConnections } from '../lib/realtime.js';
@@ -35,7 +36,10 @@ team.get('/employees', async (req, res) => {
       (SELECT count(*)::int FROM sessions s WHERE s.user_id=u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS active_sessions
     FROM users u WHERE u.tenant_id=$1 AND u.role='employee' AND u.status<>'deleted' ORDER BY u.created_at`, [a.tenantId]);
   const t = await one('SELECT employee_limit FROM tenants WHERE id=$1', [a.tenantId]);
-  res.json({ seat_limit: t.employee_limit, seats_used: rows.length, employees: rows });
+  // People with their own (empty) account who were invited to join and haven't accepted yet.
+  const pending_joins = await q(`SELECT DISTINCT ON (u.id) u.email, u.name, t.created_at, t.expires_at FROM auth_tokens t JOIN users u ON u.id=t.user_id
+      WHERE t.kind='invite' AND t.used_at IS NULL AND t.expires_at > now() AND t.payload->>'join_tenant' = $1 ORDER BY u.id, t.created_at DESC`, [a.tenantId]);
+  res.json({ seat_limit: t.employee_limit, seats_used: rows.length, employees: rows, pending_joins });
 });
 
 const permsBody = z.array(z.enum(ALL_PERMISSIONS as [Permission, ...Permission[]])).max(ALL_PERMISSIONS.length);
@@ -55,32 +59,77 @@ team.post('/employees', async (req, res) => {
   const b = parse(z.object({ email: z.string().trim().toLowerCase().email(), name: z.string().trim().max(100).default(''),
     preset: z.enum(['none', 'agent', 'campaigner']).default('agent'), permissions: permsBody.optional(), page_ids: z.array(uuid).max(200).default([]) }), req.body);
   await validPages(a.tenantId, b.page_ids);
+  const permissions = b.permissions ?? PRESETS[b.preset];
+  const inviter = a.name || a.email;
+  const existing = await one('SELECT id, tenant_id, status FROM users WHERE email=$1', [b.email]);
+  if (existing) {
+    if (existing.id === a.userId) throw conflict('That is your own email. Invite your teammate with their email address.');
+    if (existing.tenant_id === a.tenantId) throw conflict('That person is already on your team. Use "Invite link" on their row if they haven\'t joined yet.');
+    // Someone who signed up on their own can still join, as long as their own workspace is empty.
+    const owner = await joinableOwner(b.email);
+    await seatCheck(a.tenantId);
+    if (owner === 'employee') throw conflict('That email is already an employee in another Page Hero workspace. They need to be removed there first, or use a different email.');
+    if (owner === 'busy' || !owner) throw conflict('That email already runs its own Page Hero workspace with Pages, teammates or payments, so it can\'t join yours. Ask them to use a different email.');
+    const token = await issueToken(owner.id, 'invite', 72, { join_tenant: a.tenantId, permissions, page_ids: b.page_ids, invited_by: a.userId });
+    const url = `${config.appUrl}/invite?token=${token}`;
+    const sent = await sendEmail(b.email, `${inviter} invited you to Page Hero`, `${inviter} invited you to join their Page Hero workspace. Sign in with your existing password to accept: ${url}`);
+    await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.invited', metadata: { email: b.email, existing_account: true }, req });
+    return res.status(201).json({ id: null, existing_account: true, invite_url: url, email_sent: sent });
+  }
   const id = await tx(async (db) => {
-    // Seat check inside the transaction, locking the tenant row, so parallel invites can't overshoot.
-    const t = await one('SELECT employee_limit FROM tenants WHERE id=$1 FOR UPDATE', [a.tenantId], db);
-    const used = await one(`SELECT count(*)::int n FROM users WHERE tenant_id=$1 AND role='employee' AND status<>'deleted'`, [a.tenantId], db);
-    if (used.n >= t.employee_limit) throw badRequest(`Your plan includes ${t.employee_limit} employee seat(s). Upgrade to add more.`);
-    if (await one('SELECT 1 FROM users WHERE email=$1', [b.email], db)) throw conflict('That email already has a Page Hero account');
+    await seatCheck(a.tenantId, db);
     const u = await one(`INSERT INTO users (tenant_id, email, name, role, status) VALUES ($1,$2,$3,'employee','invited') RETURNING id`, [a.tenantId, b.email, b.name], db);
-    await setPermissions(db, u.id, b.permissions ?? PRESETS[b.preset]);
+    await setPermissions(db, u.id, permissions);
     for (const p of b.page_ids) await q('INSERT INTO employee_pages VALUES ($1,$2)', [u.id, p], db);
     await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.invited', resourceType: 'user', resourceId: u.id, metadata: { email: b.email }, req }, db);
     return u.id as string;
   });
-  await sendInvite(id, b.email, a.name || a.email);
-  res.status(201).json({ id });
+  const { url, sent } = await sendInvite(id, b.email, inviter);
+  res.status(201).json({ id, invite_url: url, email_sent: sent });
 });
+
+/** Seats count active and invited employees. Inside a transaction it locks the tenant row so parallel invites can't overshoot. */
+async function seatCheck(tenantId: string, db?: Parameters<typeof one>[2]) {
+  const t = await one(`SELECT employee_limit FROM tenants WHERE id=$1 ${db ? 'FOR UPDATE' : ''}`, [tenantId], db);
+  const used = await one(`SELECT count(*)::int n FROM users WHERE tenant_id=$1 AND role='employee' AND status<>'deleted'`, [tenantId], db);
+  if (used.n >= t.employee_limit) throw badRequest(`Your plan includes ${t.employee_limit} employee seat(s). Upgrade to add more.`);
+}
 
 async function sendInvite(userId: string, email: string, inviter: string) {
   const token = await issueToken(userId, 'invite', 72);
-  await sendEmail(email, `${inviter} invited you to Page Hero`, `You've been invited to a Page Hero workspace. Set your password to get started: ${config.appUrl}/invite?token=${token}`);
+  const url = `${config.appUrl}/invite?token=${token}`;
+  const sent = await sendEmail(email, `${inviter} invited you to Page Hero`, `You've been invited to a Page Hero workspace. Set your password to get started: ${url}`);
+  return { url, sent };
 }
 
 team.post('/employees/:id/resend', async (req, res) => {
   const a = req.actor!;
   const e = await loadEmployee(a.tenantId, req.params.id);
   if (e.status !== 'invited') throw badRequest('This employee already accepted their invite');
-  await sendInvite(e.id, e.email, a.name || a.email);
+  // A fresh link each time: the owner can copy it when the email doesn't arrive.
+  const { url, sent } = await sendInvite(e.id, e.email, a.name || a.email);
+  res.json({ ok: true, invite_url: url, email_sent: sent });
+});
+
+/** A new link for a pending join invite (the old one stops working), or cancel it. */
+team.post('/joins/resend', async (req, res) => {
+  const a = req.actor!;
+  const b = parse(z.object({ email: z.string().trim().toLowerCase().email() }), req.body);
+  const prev = await one(`SELECT t.user_id, t.payload FROM auth_tokens t JOIN users u ON u.id=t.user_id
+      WHERE u.email=$1 AND t.kind='invite' AND t.used_at IS NULL AND t.expires_at > now() AND t.payload->>'join_tenant'=$2 ORDER BY t.created_at DESC LIMIT 1`, [b.email, a.tenantId]);
+  if (!prev) throw notFound('No pending invite for that email');
+  const token = await issueToken(prev.user_id, 'invite', 72, prev.payload);
+  const url = `${config.appUrl}/invite?token=${token}`;
+  const inviter = a.name || a.email;
+  const sent = await sendEmail(b.email, `${inviter} invited you to Page Hero`, `${inviter} invited you to join their Page Hero workspace. Sign in with your existing password to accept: ${url}`);
+  res.json({ ok: true, invite_url: url, email_sent: sent });
+});
+
+team.post('/joins/cancel', async (req, res) => {
+  const a = req.actor!;
+  const b = parse(z.object({ email: z.string().trim().toLowerCase().email() }), req.body);
+  await q(`UPDATE auth_tokens SET used_at=now() WHERE kind='invite' AND used_at IS NULL AND payload->>'join_tenant'=$2
+             AND user_id=(SELECT id FROM users WHERE email=$1)`, [b.email, a.tenantId]);
   res.json({ ok: true });
 });
 

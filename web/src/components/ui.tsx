@@ -194,3 +194,19 @@ export function Logo({ className = '' }: { className?: string }) {
     </span>
   );
 }
+
+export type InviteLink = { email: string; url: string; emailSent: boolean; existing?: boolean };
+
+/** After an invite: the link to copy, and whether the email actually went out. */
+export function InviteLinkModal({ link, onClose }: { link: InviteLink | null; onClose: () => void }) {
+  return (
+    <Modal open={!!link} onClose={onClose} title="Invite link">
+      {link && <div className="space-y-3 text-sm">
+        <p>{link.emailSent ? <>We emailed this link to <b>{link.email}</b>. If it doesn't arrive, send them the link yourself.</> : <>No email went out: email isn't set up on this site, or the mail server refused it. Send this link to <b>{link.email}</b> yourself, on WhatsApp for example.</>}</p>
+        {link.existing && <p className="muted">They already have a Page Hero account. They sign in with their own password to join your team.</p>}
+        <div className="flex gap-2"><input className="input flex-1 font-mono text-xs" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} /><CopyButton text={link.url} /></div>
+        <p className="muted text-xs">The link works once and expires in 3 days. Getting a new link turns off the old one.</p>
+      </div>}
+    </Modal>
+  );
+}

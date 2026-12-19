@@ -4,7 +4,7 @@ import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, Sl
 import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Button, Card, ErrorNote, Field, Logo, Modal, PageHeader, Loading, Spinner, Stat, StatusBadge } from '../../components/ui';
+import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, PageHeader, Loading, Spinner, Stat, StatusBadge, type InviteLink } from '../../components/ui';
 import { dt, fmt, money } from '../../lib/format';
 
 function ThemeToggle({ className = '' }: { className?: string }) {
@@ -150,6 +150,7 @@ export function AdminAccounts() {
   const [search, setSearch] = useState('');
   const { data, reload } = useApi<any[]>(`/api/admin/accounts?search=${encodeURIComponent(search)}`);
   const [create, setCreate] = useState(false);
+  const [link, setLink] = useState<InviteLink | null>(null);
   const [f, setF] = useState({ business_name: '', email: '', plan_key: 'starter' });
   const [err, setErr] = useState<string | null>(null);
   return (
@@ -169,9 +170,10 @@ export function AdminAccounts() {
           <Field label="Admin email" hint="They get an invite to set a password."><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Plan"><select className="input" value={f.plan_key} onChange={(e) => setF({ ...f, plan_key: e.target.value })}>{['starter', 'basic', 'premium', 'business', 'custom'].map((k) => <option key={k}>{k}</option>)}</select></Field>
           <ErrorNote error={err} />
-          <div className="flex justify-end"><Button onClick={async () => { try { await api.post('/api/admin/accounts', f); setCreate(false); reload(); } catch (e: any) { setErr(e.message); } }}>Create</Button></div>
+          <div className="flex justify-end"><Button onClick={async () => { try { const r: any = await api.post('/api/admin/accounts', f); setCreate(false); reload(); setLink({ email: f.email, url: r.invite_url, emailSent: r.email_sent }); } catch (e: any) { setErr(e.message); } }}>Create</Button></div>
         </div>
       </Modal>
+      <InviteLinkModal link={link} onClose={() => setLink(null)} />
     </div>
   );
 }
@@ -236,7 +238,8 @@ export function AdminAccount() {
 
 function AddUser({ id, onDone }: { id: string; onDone: () => void }) {
   const [email, setEmail] = useState('');
-  return <div className="flex gap-2 border-t border-stone-200 p-4 dark:border-stone-800"><input className="input" type="email" placeholder="Add customer admin by email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button variant="secondary" onClick={async () => { try { await api.post(`/api/admin/accounts/${id}/users`, { email }); setEmail(''); onDone(); } catch (e: any) { alert(e.message); } }}>Invite</Button></div>;
+  const [link, setLink] = useState<InviteLink | null>(null);
+  return <><InviteLinkModal link={link} onClose={() => setLink(null)} /><div className="flex gap-2 border-t border-stone-200 p-4 dark:border-stone-800"><input className="input" type="email" placeholder="Add customer admin by email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button variant="secondary" onClick={async () => { try { const r: any = await api.post(`/api/admin/accounts/${id}/users`, { email }); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); setEmail(''); onDone(); } catch (e: any) { alert(e.message); } }}>Invite</Button></div></>;
 }
 
 export function AdminPlans() {

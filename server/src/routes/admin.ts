@@ -140,9 +140,10 @@ admin.post('/accounts', async (req, res) => {
     return { tenantId: t.id, userId: u.id };
   });
   const token = await issueToken(r.userId, 'invite', 72);
-  await sendEmail(b.email, 'Your Page Hero workspace is ready', `Set your password to get started: ${config.appUrl}/invite?token=${token}`);
+  const url = `${config.appUrl}/invite?token=${token}`;
+  const sent = await sendEmail(b.email, 'Your Page Hero workspace is ready', `Set your password to get started: ${url}`);
   await log(req, 'account_created', { tenantId: r.tenantId, resourceType: 'tenant', resourceId: r.tenantId, metadata: { email: b.email, plan: b.plan_key } });
-  res.status(201).json({ id: r.tenantId });
+  res.status(201).json({ id: r.tenantId, invite_url: url, email_sent: sent });
 });
 
 async function loadTenant(id: string) {
@@ -210,6 +211,8 @@ admin.delete('/accounts/:id', async (req, res) => {
     await q(`UPDATE tenants SET status='deleted' WHERE id=$1`, [t.id], db);
     await revokeTenantSessions(t.id, db);
     await q(`UPDATE pages SET status='revoked', access_token_encrypted='' WHERE tenant_id=$1`, [t.id], db);
+    // Free the emails so these people can sign up again or be invited elsewhere.
+    await q(`UPDATE users SET status='deleted', password_hash=NULL, email = 'deleted+' || id || '@removed.invalid' WHERE tenant_id=$1`, [t.id], db);
     await q(`UPDATE campaigns SET status='cancelled' WHERE tenant_id=$1 AND status IN ('sending','scheduled','paused','pending_approval')`, [t.id], db);
   });
   closeTenantConnections(t.id);
@@ -223,9 +226,10 @@ admin.post('/accounts/:id/users', async (req, res) => {
   if (await one('SELECT 1 FROM users WHERE email=$1', [b.email])) throw conflict('Email already in use');
   const u = await one(`INSERT INTO users (tenant_id, email, name, role, status) VALUES ($1,$2,$3,'customer_admin','invited') RETURNING id`, [t.id, b.email, b.name]);
   const token = await issueToken(u.id, 'invite', 72);
-  await sendEmail(b.email, 'You were added to a Page Hero workspace', `Set your password: ${config.appUrl}/invite?token=${token}`);
+  const url = `${config.appUrl}/invite?token=${token}`;
+  const sent = await sendEmail(b.email, 'You were added to a Page Hero workspace', `Set your password: ${url}`);
   await log(req, 'customer_user_added', { tenantId: t.id, resourceType: 'user', resourceId: u.id, metadata: { email: b.email } });
-  res.status(201).json({ id: u.id });
+  res.status(201).json({ id: u.id, invite_url: url, email_sent: sent });
 });
 
 admin.post('/accounts/:id/users/:userId/status', async (req, res) => {
