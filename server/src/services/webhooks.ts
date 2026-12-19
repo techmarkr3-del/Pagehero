@@ -83,7 +83,7 @@ async function handleMessaging(fbPageId: string, ev: any) {
       if (ev.delivery.mids?.length) await q(`UPDATE messages SET status='delivered' WHERE page_id=$1 AND mid = ANY($2) AND status='sent'`, [page.id, ev.delivery.mids]);
       continue;
     }
-    const text: string = ev.message?.text ?? (ev.postback ? `▶ ${ev.postback.title ?? ev.postback.payload}` : ev.message?.attachments ? '[attachment]' : '');
+    const text: string = ev.message?.text ?? (ev.postback ? `▶ ${ev.postback.title ?? ev.postback.payload}` : ev.message?.attachments ? attachmentLabel(ev.message) : '');
     const kind = ev.postback ? 'postback' : ev.message?.attachments && !ev.message?.text ? 'attachment' : 'text';
     const at = new Date(ev.timestamp ?? Date.now());
 
@@ -107,4 +107,13 @@ async function handleMessaging(fbPageId: string, ev: any) {
     }
     await publishLeadEvent(page.tenant_id, lead.id, 'message', { message: msg });
   }
+}
+
+/** A readable stand-in for a Messenger attachment, since Page Hero shows text only. */
+export function attachmentLabel(message: any): string {
+  if (message?.sticker_id) return String(message.sticker_id) === '369239263222822' ? '👍' : '[Sticker]';
+  const names: Record<string, string> = { image: 'Photo', video: 'Video', audio: 'Voice message', file: 'File', location: 'Location' };
+  const kinds = (message?.attachments ?? []).map((x: any) => names[x?.type] ?? 'Attachment');
+  const uniq = [...new Set(kinds)];
+  return uniq.length ? `[${uniq.join(', ')}${kinds.length > 1 ? ` ×${kinds.length}` : ''}]` : '[Attachment]';
 }

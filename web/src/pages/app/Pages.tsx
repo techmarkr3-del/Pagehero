@@ -40,9 +40,9 @@ export function PagesScreen() {
                 <Avatar name={p.name} src={p.picture_url} size={44} />
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{p.name} <StatusBadge status={p.status} /></p>
-                  <p className="muted text-xs">{p.category ?? 'Page'} · {fmt(p.lead_count)} leads · connected {ago(p.token_created_at)}{p.link && <> · <a href={p.link} target="_blank" rel="noreferrer" className="text-brand-600">View on Facebook</a></>}</p>
+                  <p className="muted text-xs">{p.category ?? 'Page'} · {fmt(p.lead_count)} {p.lead_count === 1 ? 'lead' : 'leads'} · connected {ago(p.token_created_at)}{p.link && <> · <a href={p.link} target="_blank" rel="noreferrer" className="text-brand-600">View on Facebook</a></>}</p>
                 </div>
-                {p.status === 'active' && <Button variant="ghost" size="sm" onClick={() => setSim(p)} title="Simulator only"><MessageSquarePlus className="h-4 w-4" />Simulate message</Button>}
+                {p.status === 'active' && p.can_simulate && <Button variant="ghost" size="sm" onClick={() => setSim(p)} title="Simulator only"><MessageSquarePlus className="h-4 w-4" />Simulate message</Button>}
                 {can('connect_pages') && (p.status === 'active' ? <Button variant="secondary" size="sm" onClick={() => disconnect(p)}>Disconnect</Button> : <Button size="sm" onClick={connect}>Reconnect</Button>)}
               </li>
             ))}
