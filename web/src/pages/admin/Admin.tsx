@@ -1,10 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
-import { Activity, Building, CreditCard, LogOut, Settings, ShieldAlert, SlidersHorizontal } from 'lucide-react';
+import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, SlidersHorizontal, Sun } from 'lucide-react';
+import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { Button, Card, ErrorNote, Field, Logo, Modal, PageHeader, Spinner, Stat, StatusBadge } from '../../components/ui';
 import { dt, fmt, money } from '../../lib/format';
+
+function ThemeToggle({ className = '' }: { className?: string }) {
+  const { dark, toggle } = useTheme();
+  const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  return <button type="button" onClick={toggle} title={label} aria-label={label} className={`rounded-lg p-1.5 transition-colors ${className}`}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>;
+}
 
 export function AdminLogin() {
   const [step, setStep] = useState<'pw' | 'setup' | 'code'>('pw');
@@ -22,7 +29,8 @@ export function AdminLogin() {
     } catch (x: any) { setErr(x.message); }
   };
   return (
-    <div className="flex min-h-full items-center justify-center bg-stone-900 p-4">
+    <div className="relative flex min-h-full items-center justify-center bg-stone-900 p-4 dark:bg-stone-950">
+      <ThemeToggle className="absolute right-4 top-4 text-stone-400 hover:bg-white/10 hover:text-white" />
       <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-8">
         <div className="text-center"><Logo /><p className="muted mt-1 text-xs">Staff console</p></div>
         {step === 'pw' && <>
@@ -46,13 +54,16 @@ export function AdminLayout() {
   const items = [['/admin', 'Overview', Activity], ['/admin/payments', 'Payments', CreditCard], ['/admin/accounts', 'Accounts', Building], ['/admin/plans', 'Plans & pricing', SlidersHorizontal], ['/admin/settings', 'Settings', Settings], ['/admin/audit', 'Audit log', ShieldAlert]] as const;
   return (
     <div className="flex h-full">
-      <aside className="flex w-60 flex-col bg-stone-900 text-stone-300">
+      <aside className="flex w-60 flex-col bg-stone-900 text-stone-300 dark:border-r dark:border-stone-800">
         <div className="flex h-16 items-center px-5 text-white"><Logo /><span className="ml-2 text-xs text-stone-400">Admin</span></div>
         <nav className="flex-1 space-y-1 px-3">
           {items.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/admin'} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-white/10 text-white' : 'hover:bg-white/5'}`}><Icon className="h-4 w-4" />{label}</NavLink>)}
         </nav>
         <div className="border-t border-white/10 p-4 text-xs"><p className="truncate">{me.data.email}</p>
-          <button className="mt-2 flex items-center gap-1 text-stone-400 hover:text-white" onClick={async () => { await api.post('/api/admin/logout'); nav('/admin/login'); }}><LogOut className="h-3.5 w-3.5" />Sign out</button></div>
+          <div className="mt-2 flex items-center justify-between">
+            <button className="flex items-center gap-1 text-stone-400 hover:text-white" onClick={async () => { await api.post('/api/admin/logout'); nav('/admin/login'); }}><LogOut className="h-3.5 w-3.5" />Sign out</button>
+            <ThemeToggle className="text-stone-400 hover:bg-white/10 hover:text-white" />
+          </div></div>
       </aside>
       <main className="flex-1 overflow-y-auto p-8"><Outlet /></main>
     </div>
@@ -247,7 +258,7 @@ export function AdminPlans() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Plans & pricing" subtitle="Changes apply to new purchases and renewals. Existing customers keep their current quota until their next approval." />
-      {note && <p className={`mb-4 rounded-lg px-4 py-2 text-sm ${note.ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10'}`}>{note.text}</p>}
+      {note && <p className={`mb-4 rounded-lg px-4 py-2 text-sm ${note.ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'}`}>{note.text}</p>}
       <Card pad={false}><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Plan</th><th className="th">Price (USD)</th><th className="th">Messages / month</th><th className="th">Seats</th><th className="th">Public</th><th className="th" /></tr></thead>
         <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.plans.map((p: any) => (
           <tr key={p.key}><td className="td"><input className="input" value={val(p, 'name')} onChange={(e) => set(p, 'name', e.target.value)} /><p className="muted mt-1 font-mono text-xs">{p.key}</p></td>
