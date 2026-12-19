@@ -97,4 +97,14 @@ describe('QA fixes', () => {
     expect(me.supportWhatsapp).toBe('+15550001111');
     expect(me.supportEmail).toBe('help@test.local');
   });
+
+  it('validation errors read as plain sentences', async () => {
+    const A = await signup();
+    await setSeats(A.tenantId, 5);
+    const r = await A.c.post('/api/team/employees').send({ email: 'not-an-email', name: 'X', preset: 'agent', page_ids: [] });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe('Email: enter a valid email address');
+    const s = await client().post('/api/auth/signup').send({ email: uniq('v') + '@qa.test', password: '123', name: 'x', business_name: 'y' });
+    expect(s.body.error).toContain('Password: use at least 8 characters');
+  });
 });

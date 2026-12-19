@@ -89,7 +89,7 @@ export function AppShell() {
       {mobile && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className="flex-1 bg-stone-950/40" /></div>}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
-          <button className="lg:hidden" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
+          <button className="lg:hidden" aria-label="Open menu" title="Open menu" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
           <button onClick={() => setPalette(true)} className="flex h-9 w-full max-w-sm items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500 transition-colors hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800">
             <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-white px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>

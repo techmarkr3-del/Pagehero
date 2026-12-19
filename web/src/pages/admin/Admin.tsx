@@ -4,7 +4,7 @@ import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, Sl
 import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Button, Card, ErrorNote, Field, Logo, Modal, PageHeader, Spinner, Stat, StatusBadge } from '../../components/ui';
+import { Button, Card, ErrorNote, Field, Logo, Modal, PageHeader, Loading, Spinner, Stat, StatusBadge } from '../../components/ui';
 import { dt, fmt, money } from '../../lib/format';
 
 function ThemeToggle({ className = '' }: { className?: string }) {
@@ -71,8 +71,8 @@ export function AdminLayout() {
 }
 
 export function AdminOverview() {
-  const { data } = useApi<any>('/api/admin/overview');
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useApi<any>('/api/admin/overview');
+  if (!data) return <Loading error={error} retry={reload} />;
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Platform overview" />
@@ -178,13 +178,13 @@ export function AdminAccounts() {
 
 export function AdminAccount() {
   const { id } = useParams();
-  const { data, reload } = useApi<any>(`/api/admin/accounts/${id}`);
+  const { data, error, reload } = useApi<any>(`/api/admin/accounts/${id}`);
   const [f, setF] = useState<any>(null);
   const [bonus, setBonus] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const nav = useNavigate();
   useEffect(() => { if (data) setF({ message_quota: data.message_quota, employee_limit: data.employee_limit, plan_key: data.plan?.key }); }, [data]);
-  if (!data || !f) return <Spinner />;
+  if (!data || !f) return <Loading error={error} retry={reload} />;
   const run = async (fn: () => Promise<any>, ok: string) => { try { await fn(); setMsg(ok); reload(); } catch (e: any) { setMsg(e.message); } };
   return (
     <div className="mx-auto max-w-6xl">
@@ -240,10 +240,10 @@ function AddUser({ id, onDone }: { id: string; onDone: () => void }) {
 }
 
 export function AdminPlans() {
-  const { data, reload } = useApi<any>('/api/admin/plans');
+  const { data, error, reload } = useApi<any>('/api/admin/plans');
   const [edits, setEdits] = useState<Record<string, any>>({});
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  if (!data) return <Spinner />;
+  if (!data) return <Loading error={error} retry={reload} />;
   const val = (p: any, k: string) => edits[p.key]?.[k] ?? p[k] ?? '';
   const set = (p: any, k: string, v: any) => setEdits({ ...edits, [p.key]: { ...edits[p.key], [k]: v } });
   const save = async (p: any) => {
@@ -284,8 +284,8 @@ function BonusRow({ b, onSaved }: { b: any; onSaved: () => void }) {
 }
 
 export function AdminSettings() {
-  const { data, reload } = useApi<any>('/api/admin/settings');
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useApi<any>('/api/admin/settings');
+  if (!data) return <Loading error={error} retry={reload} />;
   const sections: [string, string, string[]][] = [['bank', 'Bank transfer details', ['bank_name', 'account_name', 'account_number', 'iban']], ['crypto', 'Crypto (USDT TRC20)', ['network', 'wallet_address']], ['support', 'Support', ['whatsapp', 'email', 'sla', 'privacy_email']]];
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -309,8 +309,8 @@ function SettingsCard({ k, title, fields, value, onSaved }: { k: string; title: 
 }
 
 export function AdminAudit() {
-  const { data } = useApi<any[]>('/api/admin/audit?limit=200');
-  if (!data) return <Spinner />;
+  const { data, error, reload } = useApi<any[]>('/api/admin/audit?limit=200');
+  if (!data) return <Loading error={error} retry={reload} />;
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Audit log" subtitle="Every privileged and security-sensitive action across the platform. Append-only." />

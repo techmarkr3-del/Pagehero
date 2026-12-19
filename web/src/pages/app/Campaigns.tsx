@@ -4,7 +4,7 @@ import { Check, Download, Megaphone, Plus } from 'lucide-react';
 import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, PageHeader, Spinner, Stat, StatusBadge } from '../../components/ui';
+import { Avatar, Button, Card, Empty, ErrorNote, PageHeader, Loading, Spinner, Stat, StatusBadge } from '../../components/ui';
 import { ago, dt, fmt, renderTemplate } from '../../lib/format';
 
 export function CampaignList() {
@@ -197,11 +197,11 @@ function LabelPicker({ labels, sel, onToggle }: { labels: any[]; sel: string[]; 
 
 export function CampaignDetail() {
   const { id } = useParams();
-  const { data, reload } = useApi<any>(`/api/campaigns/${id}`);
+  const { data, error, reload } = useApi<any>(`/api/campaigns/${id}`);
   const { can } = useAuth();
   const [exportErr, setExportErr] = useState<string | null>(null);
   useRealtime('campaign', (d) => d.id === id && reload());
-  if (!data) return <Spinner />;
+  if (!data) return <Loading error={error} retry={reload} />;
   const done = data.sent_count + data.failed_count;
   return (
     <div className="mx-auto max-w-5xl">
