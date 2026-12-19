@@ -174,7 +174,7 @@ export function NoAccess({ what }: { what: string }) {
   return (
     <div className="card mx-auto mt-10 max-w-md">
       <Empty icon={<Lock className="h-5 w-5" />} title={`You don't have access to ${what}`}
-        body="Your workspace admin decides what each employee can see. Ask them if you need this." action={<Link to="/app"><Button variant="secondary">Go to my start page</Button></Link>} />
+        body="Ask your admin for access." action={<Link to="/app"><Button variant="secondary">Go to my start page</Button></Link>} />
     </div>
   );
 }

@@ -20,7 +20,7 @@ export function Labels() {
   const remove = async (l: any) => { if (confirm(`Delete label “${l.name}”? It is removed from all leads.`)) { await api.del(`/api/labels/${l.id}`); reload(); } };
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Labels" subtitle="Tag leads in the inbox, then include or exclude them when you build a campaign audience." />
+      <PageHeader title="Labels" subtitle="Tag leads in chats and use them in campaigns." />
       {can('manage_labels') && (
         <Card className="mb-6">
           <div className="flex flex-wrap items-end gap-3">
@@ -32,7 +32,7 @@ export function Labels() {
         </Card>
       )}
       <Card pad={false}>
-        {loading ? <Spinner /> : !data?.length ? <Empty icon={<Tags className="h-5 w-5" />} title="No labels yet" body="Create labels like “VIP” or “Needs follow-up”." /> : (
+        {loading ? <Spinner /> : !data?.length ? <Empty icon={<Tags className="h-5 w-5" />} title="No labels yet" body="Try “VIP” or “Follow up”." /> : (
           <ul className="divide-y divide-stone-100 dark:divide-stone-800">
             {data.map((l) => (
               <li key={l.id} className="flex items-center gap-4 px-5 py-3">

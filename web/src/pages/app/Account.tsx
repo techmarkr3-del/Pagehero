@@ -12,7 +12,7 @@ export function Referrals() {
   if (!data) return <Loading error={error} retry={reload} />;
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Referrals" subtitle="Share Page Hero with other businesses and earn bonus messages when they pick a plan." />
+      <PageHeader title="Referrals" subtitle="Invite a business, get bonus messages." />
       <Card className="mb-6">
         <div className="flex flex-wrap items-center gap-4">
           <Gift className="h-8 w-8 text-brand-600" />
@@ -94,7 +94,7 @@ export function Billing() {
   const pending = data.payments.find((p: any) => p.status === 'pending');
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Billing" subtitle="Plans are paid by bank transfer or USDT (TRC20). A team member checks every receipt and activates your plan." />
+      <PageHeader title="Billing" subtitle="Pay by bank transfer or USDT (TRC20)." />
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <Card title="Current plan">
           <p className="text-2xl font-semibold">{data.subscription?.name}</p>
@@ -103,7 +103,7 @@ export function Billing() {
         <Card title="Messages this cycle" className="md:col-span-2">
           <p className="text-2xl font-semibold tabular-nums">{fmt(data.usage.used)} <span className="muted text-base font-normal">/ {fmt(data.usage.limit)}</span></p>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className="h-full bg-brand-600" style={{ width: `${pct}%` }} /></div>
-          <p className="muted mt-2 text-xs">Shared by everyone in your workspace. Includes bonus messages from referrals. Resets when a payment is approved.</p>
+          <p className="muted mt-2 text-xs">Shared by your whole team. Resets on each payment.</p>
         </Card>
       </div>
       {pending && <p className="mb-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Your {pending.plan_name} payment is being reviewed. {data.payment_details.support?.sla}</p>}
@@ -185,7 +185,7 @@ export function Activity() {
   if (!data) return <Loading error={error} retry={reload} />;
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Activity log" subtitle="Security-sensitive actions in your workspace. This log cannot be edited." />
+      <PageHeader title="Activity log" subtitle="Key actions in your workspace." />
       <Card pad={false}><div className="overflow-x-auto"><table className="w-full">
         <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">When</th><th className="th">Who</th><th className="th">Action</th><th className="th">Details</th><th className="th">IP</th></tr></thead>
         <tbody className="divide-y divide-stone-100 text-sm dark:divide-stone-800">{data.map((a) => (

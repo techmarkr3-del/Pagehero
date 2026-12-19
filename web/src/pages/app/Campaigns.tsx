@@ -14,10 +14,10 @@ export function CampaignList() {
   const act = async (id: string, a: string) => { try { await api.post(`/api/campaigns/${id}/${a}`); reload(); } catch (e: any) { alert(e.message); } };
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Campaigns" subtitle="Bulk Utility messages, sent at a steady pace to stay within Meta’s limits."
+      <PageHeader title="Campaigns" subtitle="Send a template to many leads."
         actions={can('create_campaigns') && <Link to="/campaigns/new"><Button><Plus className="h-4 w-4" />New campaign</Button></Link>} />
       <Card pad={false}>
-        {loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Megaphone className="h-5 w-5" />} title="No campaigns yet" body="Send an approved Utility template to a group of leads." action={can('create_campaigns') && <Link to="/campaigns/new"><Button>Create campaign</Button></Link>} /> : (
+        {loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Megaphone className="h-5 w-5" />} title="No campaigns yet" body="Send a template to many leads at once." action={can('create_campaigns') && <Link to="/campaigns/new"><Button>Create campaign</Button></Link>} /> : (
           <div className="overflow-x-auto"><table className="w-full">
             <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Campaign</th><th className="th">Status</th><th className="th">Progress</th><th className="th">Pages</th><th className="th">Created</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
@@ -127,8 +127,8 @@ export function CampaignWizard() {
         {step === 1 && (
           <div className="space-y-5">
             <p className="text-sm">By default the audience is <b>everyone</b> on the selected Pages. Narrow it with labels:</p>
-            <div><p className="label">Only include leads with any of these labels</p><LabelPicker labels={labels.data ?? []} sel={include} onToggle={(id) => togg(include, setInclude, id)} /></div>
-            <div><p className="label">Exclude leads with any of these labels</p><LabelPicker labels={labels.data ?? []} sel={exclude} onToggle={(id) => togg(exclude, setExclude, id)} /></div>
+            <div><p className="label">Include labels</p><LabelPicker labels={labels.data ?? []} sel={include} onToggle={(id) => togg(include, setInclude, id)} /></div>
+            <div><p className="label">Exclude labels</p><LabelPicker labels={labels.data ?? []} sel={exclude} onToggle={(id) => togg(exclude, setExclude, id)} /></div>
             <div className="rounded-xl bg-stone-50 p-4 dark:bg-stone-800"><p className="muted text-xs">Audience size</p><p className="text-2xl font-semibold">{count == null ? '…' : fmt(count)}</p><p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
           </div>
         )}
