@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { q, one, tx } from '../db.js';
 import { assertLeadAccess, leadScope, assertPageAccess } from '../lib/actor.js';
-import { presentLead, visibilityFor } from '../lib/masking.js';
+import { hideNameIn, presentLead, visibilityFor } from '../lib/masking.js';
 import { pageQuery, parse, uuid, z } from '../lib/validate.js';
 import { audit } from '../lib/audit.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -94,7 +94,9 @@ leads.get('/:id/messages', async (req, res) => {
                  FROM messages m LEFT JOIN users u ON u.id=m.sent_by_user_id WHERE m.lead_id=$1 ORDER BY m.created_at`, [req.params.id])
     : await q(`SELECT id, direction, kind, body, attachments, status, tag, created_at FROM messages WHERE lead_id=$1 AND direction='in' ORDER BY created_at DESC LIMIT 1`, [req.params.id]);
   await backfillAttachments(req.params.id, rows);
-  const lead = await one('SELECT last_inbound_at FROM leads WHERE id=$1', [req.params.id]);
+  const lead = await one('SELECT last_inbound_at, name FROM leads WHERE id=$1', [req.params.id]);
+  // Campaigns fill in {name}, so the message text can hold the full name an employee may not see.
+  if (!v.fullName) for (const m of rows) m.body = hideNameIn(m.body, lead.name);
   res.json({ messages: rows, window_open: !!lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000 });
 });
 
