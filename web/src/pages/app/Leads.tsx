@@ -4,7 +4,7 @@ import { Contact, Download } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
 import { download } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, PageHeader, Spinner } from '../../components/ui';
+import { Avatar, Button, Card, Empty, ErrorNote, LabelChip, PageHeader, Spinner } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
 
 export function Leads() {
@@ -23,6 +23,7 @@ export function Leads() {
     try { await download(`/api/leads/export?${qs}`, 'leads.csv'); } catch (e: any) { setExportErr(e.message); } finally { setExporting(false); }
   };
   const pageOptions = pages.data ?? [...new Map((data?.items ?? []).map((l: any) => [l.page_id, { id: l.page_id, name: l.page_name }])).values()];
+  const filtered = !!(search || sp.get('page_id') || sp.get('label_id'));
   const setFilter = (k: string, v: string) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); setSp(n); setOffset(0); };
   return (
     <div className="mx-auto max-w-6xl">
@@ -30,7 +31,7 @@ export function Leads() {
         actions={can('export_leads') && <Button variant="secondary" onClick={exportCsv} loading={exporting}><Download className="h-4 w-4" />Export CSV</Button>} />
       {exportErr && <div className="mb-4"><ErrorNote error={exportErr} /></div>}
       <div className="mb-4 flex flex-wrap gap-3">
-        <input className="input max-w-xs" placeholder="Search name or PSID…" value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} />
+        <input className="input max-w-xs" placeholder="Search name or PSID" aria-label="Search leads" value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} />
         <select className="input max-w-[220px]" value={sp.get('page_id') ?? ''} onChange={(e) => setFilter('page_id', e.target.value)}>
           <option value="">All Pages</option>{pageOptions.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
@@ -39,19 +40,19 @@ export function Leads() {
         </select>
       </div>
       <Card pad={false}>
-        {loading && !data ? <Spinner /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title="No leads found" body="Leads appear automatically when people message your Pages." /> : (
+        {loading && !data ? <Spinner /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title={filtered ? 'No leads match these filters' : 'No leads yet'} body={filtered ? <button className="font-medium text-brand-600 hover:underline" onClick={() => { setSearch(''); setSp(new URLSearchParams()); setOffset(0); }}>Clear filters</button> : 'Leads appear automatically when people message your Pages.'} /> : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Lead</th><th className="th">PSID</th><th className="th">Page</th><th className="th">Labels</th><th className="th">Last message</th></tr></thead>
               <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                 {data.items.map((l: any) => (
-                  <tr key={l.id} className="hover:bg-stone-50 dark:hover:bg-stone-800/50">
+                  <tr key={l.id} className="transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/50">
                     <td className="td">{can('view_inbox')
                       ? <Link to={`/inbox?lead=${l.id}`} className="flex items-center gap-3 font-medium"><Avatar name={l.name} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} size={32} />{l.name || 'Messenger user'}</Link>
                       : <span className="flex items-center gap-3 font-medium"><Avatar name={l.name} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} size={32} />{l.name || 'Messenger user'}</span>}</td>
-                    <td className="td font-mono text-xs">{l.psid}</td>
+                    <td className="td muted font-mono text-xs tabular-nums">{l.psid}</td>
                     <td className="td">{l.page_name}</td>
-                    <td className="td"><div className="flex flex-wrap gap-1">{l.labels.map((lb: any) => <span key={lb.id} className="rounded-full px-2 py-0.5 text-xs font-medium text-white" style={{ background: lb.color }}>{lb.name}</span>)}</div></td>
+                    <td className="td"><div className="flex flex-wrap gap-1">{l.labels.map((lb: any) => <LabelChip key={lb.id} name={lb.name} color={lb.color} />)}</div></td>
                     <td className="td muted">{ago(l.last_message_at)}</td>
                   </tr>
                 ))}

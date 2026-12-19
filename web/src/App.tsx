@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { newBuildAvailable } from './lib/api';
 import { useAuth } from './lib/auth';
 import { AppShell } from './components/AppShell';
-import { NoAccess, Spinner } from './components/ui';
+import { NoAccess, Overlays, Spinner } from './components/ui';
 import { MarketingLayout } from './pages/marketing/Layout';
 import { Home } from './pages/marketing/Home';
 import { AuthPage, TokenPage } from './pages/marketing/Auth';
@@ -61,6 +61,7 @@ function ReloadOnNewBuild() {
 export default function App() {
   return (<>
     <ReloadOnNewBuild />
+    <Overlays />
     <Routes>
       <Route element={<MarketingLayout />}>
         <Route path="/" element={<Home />} />
