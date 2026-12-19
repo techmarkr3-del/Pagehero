@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Menu, Moon, Sun, X } from 'lucide-react';
+import { Link, Outlet } from 'react-router-dom';
+import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
-import { Logo, useDismiss } from '../../components/ui';
+import { Logo } from '../../components/ui';
 import { SupportWidget } from '../../components/AppShell';
 import { useApi } from '../../lib/hooks';
 
@@ -11,42 +10,26 @@ const navLink = 'rounded-md px-3 py-2 text-ink-2 transition-colors hover:text-in
 export function MarketingLayout() {
   const support = useApi<any>('/api/public/support');
   const { dark, toggle } = useTheme();
-  const [menu, setMenu] = useState(false);
-  const loc = useLocation();
-  useEffect(() => { setMenu(false); }, [loc.pathname, loc.hash]);
-  const menuRef = useDismiss(menu, () => setMenu(false));
-  const links: [string, string][] = [['/#features', 'Features'], ['/#how', 'How it works'], ['/#pricing', 'Pricing'], ['/#faq', 'FAQ']];
   return (
     <div className="min-h-full bg-paper text-ink">
-      <header ref={menuRef} className="sticky top-0 z-30 border-b border-hair bg-paper/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-hair bg-paper/85 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-6">
           <Link to="/" className="text-ink"><Logo /></Link>
           <nav className="hidden items-center text-sm md:flex">
-            {links.map(([href, label]) => <a key={href} href={href} className={navLink}>{label}</a>)}
+            <a href="/#features" className={navLink}>Features</a>
+            <a href="/#how" className={navLink}>How it works</a>
+            <a href="/#pricing" className={navLink}>Pricing</a>
+            <a href="/#faq" className={navLink}>FAQ</a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <button onClick={toggle} title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="hidden h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-paper-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:flex">
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-paper-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
               {dark ? <Sun className="h-4 w-4" strokeWidth={1.75} /> : <Moon className="h-4 w-4" strokeWidth={1.75} />}
             </button>
-            <Link to="/auth" className={`${navLink} hidden text-sm sm:inline-flex`}>Sign in</Link>
-            <Link to="/auth?tab=signup" className="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-accent px-3 text-sm sm:px-4 font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper">Start free trial</Link>
-            <button onClick={() => setMenu(!menu)} aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-paper-raised hover:text-ink md:hidden">
-              {menu ? <X className="h-4 w-4" strokeWidth={1.75} /> : <Menu className="h-4 w-4" strokeWidth={1.75} />}
-            </button>
+            <Link to="/auth" className={`${navLink} text-sm`}>Sign in</Link>
+            <Link to="/auth?tab=signup" className="inline-flex h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper">Start free trial</Link>
           </div>
         </div>
-        {menu && (
-          <nav className="drop-in border-t border-hair px-6 pb-4 pt-2 md:hidden">
-            {[...links, ['/auth', 'Sign in'] as [string, string]].map(([href, label]) => (
-              <a key={href} href={href} onClick={() => setMenu(false)} className="flex h-11 items-center border-b border-hair text-ink-2 transition-colors hover:text-ink">{label}</a>
-            ))}
-            <button onClick={toggle} className="flex h-11 w-full items-center gap-2 text-ink-2 transition-colors hover:text-ink">
-              {dark ? <Sun className="h-4 w-4" strokeWidth={1.75} /> : <Moon className="h-4 w-4" strokeWidth={1.75} />}{dark ? 'Light mode' : 'Dark mode'}
-            </button>
-          </nav>
-        )}
       </header>
       <Outlet />
       <footer className="border-t border-hair">
