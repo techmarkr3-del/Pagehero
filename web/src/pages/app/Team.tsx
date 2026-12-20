@@ -622,6 +622,7 @@ const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
   orange: { soft: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', solid: 'bg-orange-500' },
 };
 const ICON_KEYS = Object.keys(ROLE_ICON);
+const COLOR_KEYS = Object.keys(ROLE_COLOR);
 
 function RoleAvatar({ icon, color, image, size = 32 }: { icon?: string; color?: string; image?: string | null; size?: number }) {
   const s = Math.round(size * 0.5);
@@ -770,7 +771,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
   const none = [...(templates.data?.builtin ?? []), ...(templates.data?.hidden ?? [])].find((t) => t.id === 'none') ?? templates.data?.builtin[0];
   const [name, setName] = useState(role?.name ?? '');
   const [icon, setIcon] = useState(role?.icon ?? 'headset');
-  const color = role?.color ?? 'stone';
+  const [color, setColor] = useState(role?.color ?? 'blue');
   const [image, setImage] = useState<string | null>(role?.image ?? null);
   const [source, setSource] = useState<string | null>(role?.image_source ?? null);
   const [crop, setCrop] = useState<string | null>(null);
@@ -813,14 +814,25 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
             {image && source && <Button variant="secondary" size="sm" onClick={() => setCrop(source)}><Crop className="h-4 w-4" />Crop</Button>}
             {image && <Button variant="ghost" size="sm" onClick={() => { setImage(null); setSource(null); }}><X className="h-4 w-4" />Remove picture</Button>}
             {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setImage(d); setSource(crop); setCrop(null); }} />}
-            <span className="muted text-xs">{image ? 'The picture is used instead of the icon.' : 'Or pick an icon below.'}</span>
+            <span className="muted text-xs">{image ? 'The picture is used instead of the icon.' : 'Or pick an icon and a color below.'}</span>
           </div>
           <div className={image ? 'opacity-50' : ''}>
             <p className="label">Icon</p>
             <div className="flex flex-wrap gap-2">
               {ICON_KEYS.map((k) => (
-                <button key={k} type="button" aria-label={`Icon ${k}`} aria-pressed={icon === k} onClick={() => { setIcon(k); setImage(null); }}
+                <button key={k} type="button" aria-label={`Icon ${k}`} aria-pressed={icon === k} onClick={() => { setIcon(k); setImage(null); setSource(null); }}
                   className={`grid h-10 w-10 place-items-center rounded-lg border transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px] ${icon === k ? 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-600 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 text-stone-500 hover:border-stone-300 dark:border-stone-700'}`}>{ROLE_ICON[k]}</button>
+              ))}
+            </div>
+          </div>
+          <div className={image ? 'opacity-50' : ''}>
+            <p className="label">Color</p>
+            <div className="flex flex-wrap gap-2.5">
+              {COLOR_KEYS.map((k) => (
+                <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => { setColor(k); setImage(null); setSource(null); }}
+                  className={`grid h-8 w-8 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
+                  {color === k && <Check className="h-4 w-4 text-white" strokeWidth={3} />}
+                </button>
               ))}
             </div>
           </div>
