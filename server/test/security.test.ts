@@ -79,6 +79,20 @@ describe('employee scope and permissions', () => {
     expect(t.hidden).toEqual([]);
   });
 
+  it('saves a role avatar and edits a role in place', async () => {
+    const A = await signup();
+    const none = (await A.c.get('/api/team/templates')).body.builtin.find((t: any) => t.id === 'none');
+    const r = await A.c.post('/api/team/templates').send({ name: 'Support', icon: 'headset', color: 'violet', permissions: ['view_inbox'], access: none.access });
+    expect(r.status).toBe(201);
+    expect([r.body.icon, r.body.color]).toEqual(['headset', 'violet']);
+    expect((await A.c.post('/api/team/templates').send({ name: 'Bad', icon: 'nope', permissions: [], access: none.access })).status).toBe(400);
+    const u = await A.c.put(`/api/team/templates/${r.body.id}`).send({ name: 'Night shift', icon: 'moon', color: 'blue', permissions: [], access: none.access });
+    expect(u.status).toBe(200);
+    const saved = (await A.c.get('/api/team/templates')).body.saved;
+    expect(saved.map((t: any) => [t.name, t.icon, t.color])).toEqual([['Night shift', 'moon', 'blue']]);
+    expect((await A.c.put('/api/team/templates/agent').send({ name: 'X', permissions: [], access: none.access })).status).toBe(400);
+  });
+
   it('restricts to assigned leads when that scope is configured', async () => {
     const A = await signup();
     await setSeats(A.tenantId, 5);

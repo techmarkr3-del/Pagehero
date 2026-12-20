@@ -75,13 +75,17 @@ export const limitsSchema = z.object({
 }).partial();
 export type Limits = z.infer<typeof limitsSchema>;
 
+/** Role avatars: the web app maps each key to an icon and a color. */
+export const ROLE_ICONS = ['chat', 'megaphone', 'ban', 'bookmark', 'headset', 'star', 'shield', 'user', 'users', 'zap', 'heart', 'moon', 'sun', 'briefcase', 'crown', 'rocket'] as const;
+export const ROLE_COLORS = ['stone', 'blue', 'emerald', 'amber', 'rose', 'violet', 'cyan', 'orange'] as const;
+
 /** Starting points every workspace has. Saved templates appear after these. */
 export const BUILTIN_TEMPLATES = [
-  { id: 'agent', name: 'Inbox agent', description: 'Reads and replies to conversations', builtin: true,
+  { id: 'agent', name: 'Inbox agent', description: 'Reads and replies to conversations', builtin: true, icon: 'chat', color: 'blue',
     permissions: cleanPermissions(PRESETS.agent), access: AGENT_ACCESS, limits: {} as Limits },
-  { id: 'campaigner', name: 'Campaigner', description: 'Inbox plus campaigns and labels', builtin: true,
+  { id: 'campaigner', name: 'Campaigner', description: 'Inbox plus campaigns and labels', builtin: true, icon: 'megaphone', color: 'amber',
     permissions: cleanPermissions(PRESETS.campaigner), access: AGENT_ACCESS, limits: {} as Limits },
-  { id: 'none', name: 'No access', description: 'Start empty and choose everything', builtin: true,
+  { id: 'none', name: 'No access', description: 'Start empty and choose everything', builtin: true, icon: 'ban', color: 'stone',
     permissions: [] as Permission[], access: LOCKED_ACCESS, limits: {} as Limits },
 ];
 
