@@ -115,10 +115,10 @@ const sameAccess = (a: Access, b: Access) => (Object.keys(b) as (keyof Access)[]
 const sameLimits = (a: Limits, b: Limits) => { const x = cleanLimits(a), y = cleanLimits(b); return LIMIT_KEYS.every((k) => x[k] === y[k]); };
 
 /** The template whose settings match exactly, if any. Pages are never part of a template. */
-/** The role picked last if the settings still match it, otherwise your own roles before the built-in ones,
+/** Roles hold permissions and limits only; privacy is set per person. The role picked last if the settings still match it, otherwise your own roles before the built-in ones,
  *  so a saved role with the same settings as a built-in one still shows as chosen. */
 function matchTemplate(s: Setup, t: { data?: { builtin: Template[]; saved: Template[] } | null }, picked?: string | null) {
-  const same = (x: Template) => sameSet(s.permissions, x.permissions) && sameAccess(s.access, x.access) && sameLimits(s.limits, x.limits ?? {});
+  const same = (x: Template) => sameSet(s.permissions, x.permissions) && sameLimits(s.limits, x.limits ?? {});
   const all = [...(t.data?.saved ?? []), ...(t.data?.builtin ?? [])];
   const p = picked ? all.find((x) => x.id === picked) : undefined;
   return p && same(p) ? p : all.find(same);
@@ -278,7 +278,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   };
   const apply = (t: Template) => {
     setPicked(t.id);
-    onChange({ ...value, permissions: [...t.permissions], access: { ...t.access }, limits: { ...(t.limits ?? {}) } });
+    onChange({ ...value, permissions: [...t.permissions], limits: { ...(t.limits ?? {}) } });
     setNote(null);
   };
   const remove = async (t: Template) => {
@@ -312,7 +312,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
       ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
       ['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'],
     ] as [Section, string, ReactNode, string?][]),
-    ['see', 'Privacy', <Eye />, privacy?.label ?? 'Custom'],
+    ...(mode === 'role' ? [] : [['see', 'Privacy', <Eye />, privacy?.label ?? 'Custom']] as [Section, string, ReactNode, string?][]),
     ['do', 'Permissions', <SlidersHorizontal />],
   ];
 
@@ -348,11 +348,11 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
               {tab === 'details' && (<>
                 <Head title={mode === 'role' ? 'Name and avatar' : 'Details'} hint={mode === 'role' ? 'A name and an avatar make the role easy to spot in the list.' : 'Who you’re inviting. They get a link by email to join.'} />
                 {details}
-                <div className="flex justify-end"><Button variant="secondary" onClick={() => setTab(mode === 'role' ? 'see' : 'role')}>{mode === 'role' ? 'Next: privacy' : 'Next: role'}</Button></div>
+                <div className="flex justify-end"><Button variant="secondary" onClick={() => setTab(mode === 'role' ? 'do' : 'role')}>{mode === 'role' ? 'Next: permissions' : 'Next: role'}</Button></div>
               </>)}
 
               {tab === 'role' && (<>
-                <Head title="Role" hint="A role fills in Pages, permissions and privacy for you. Pick one, then change anything you like." />
+                <Head title="Role" hint="A role sets what they can do. Pages and privacy stay as they are. Pick one, then change anything you like." />
                 <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
                   {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
                     <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} onDelete={() => remove(t)} />
@@ -452,10 +452,10 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   <ul className="mt-3 space-y-2.5 text-sm">
                     {mode !== 'role' && <Sum icon={<Building2 />} label="Pages" value={pageNames.length ? (pageNames.length > 1 ? `${pageNames.length} Pages` : pageNames[0]) : 'None yet'} warn={!pageNames.length} />}
                     {AREAS.map((a) => <Sum key={a.id} icon={a.icon} label={a.title} value={LEVEL_WORD[areaLevel(a, value)]} off={areaLevel(a, value) === 'off'} />)}
-                    <Sum icon={<Eye />} label="Privacy" value={privacy?.label ?? 'Custom'} />
+                    {mode !== 'role' && <Sum icon={<Eye />} label="Privacy" value={privacy?.label ?? 'Custom'} />}
                   </ul>
                 </div>
-                <div>
+                {mode !== 'role' && <div>
                   <p className="muted mb-2 text-xs">A customer looks like this to them</p>
                   <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
                     {preview ? (<>
@@ -468,7 +468,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                       </dl>
                     </>) : <Spinner />}
                   </div>
-                </div>
+                </div>}
               </div>
             </aside>
 
@@ -659,13 +659,13 @@ function RolePicker({ emp, templates, onClose, onNew, onEdit, onCustomize }: {
     if (current?.id === t.id) return onClose();
     setErr(null); setBusy(t.id);
     try {
-      await api.put(`/api/team/employees/${emp.id}`, { permissions: t.permissions, access: t.access, limits: cleanLimits(t.limits ?? {}) });
+      await api.put(`/api/team/employees/${emp.id}`, { permissions: t.permissions, limits: cleanLimits(t.limits ?? {}) });
       onClose(true);
     } catch (e: any) { setErr(e.message); setBusy(null); }
   };
   return (
     <Modal open onClose={() => onClose()} title={`Role for ${emp.name || emp.email}`}>
-      <p className="muted -mt-1 mb-3 text-sm">Pick a role and {first} gets its access right away. Their Pages stay the same.</p>
+      <p className="muted -mt-1 mb-3 text-sm">Pick a role and {first} gets its access right away. Their Pages and privacy stay the same.</p>
       {!templates.data ? <Spinner /> : (
         <ul className="-mx-2 space-y-0.5">
           {all.map((t) => {
@@ -758,7 +758,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
               ))}
             </div>
           </div>
-          <p className="muted text-sm">Next, set what this role can see and do in Privacy and Permissions.</p>
+          <p className="muted text-sm">Next, choose what this role can do in Permissions. Privacy is set for each person in Customize.</p>
         </div>
       )}
       footer={(
