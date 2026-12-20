@@ -45,7 +45,9 @@ export function Inbox() {
   return (
     <div className="-m-4 flex h-[calc(100vh-4rem)] lg:-m-8">
       
-      <aside className={`${current ? (listOpen ? 'hidden md:flex' : 'hidden') : 'flex'} w-full shrink-0 flex-col border-r md:max-w-xs border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900`}>
+      {/* Hiding the list slides it shut, so the open chat widens smoothly. */}
+      <div inert={!!current && !listOpen} className={`${current ? 'hidden md:flex' : 'flex'} w-full shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${current && !listOpen ? 'md:w-0' : 'md:w-80'}`}>
+      <aside className="flex w-full shrink-0 flex-col border-r border-stone-200 bg-white md:w-80 dark:border-stone-800 dark:bg-stone-900">
         <div className="space-y-2 border-b border-stone-200 p-3 dark:border-stone-800">
           <div className="flex items-center justify-between gap-2">
             <h1 className="flex items-center gap-2 text-base font-semibold"><MessagesSquare className="h-[18px] w-[18px] text-brand-600" />Chats</h1>
@@ -70,11 +72,12 @@ export function Inbox() {
                   <p className="muted truncate text-xs">{l.last_message_preview}</p>
                   <p className="muted mt-0.5 flex items-center gap-1 truncate text-[11px]"><Building2 className="h-3 w-3 shrink-0" />{l.page_name}</p>
                 </div>
-                {l.unread_count > 0 && <span title={`${l.unread_count} unread`} aria-label={`${l.unread_count} unread`} className="mt-1 grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold tabular-nums text-white">{l.unread_count > 99 ? '99+' : l.unread_count}</span>}
+                {l.unread_count > 0 && <span key={l.unread_count} title={`${l.unread_count} unread`} aria-label={`${l.unread_count} unread`} className="anim-badge mt-1 grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold tabular-nums text-white">{l.unread_count > 99 ? '99+' : l.unread_count}</span>}
               </button>
             ))}
         </div>
       </aside>
+      </div>
       {current ? <Thread key={current.id} lead={current} onChanged={list.reload} onBack={() => { sp.delete('lead'); setSp(sp); }} listOpen={listOpen} onToggleList={toggleList} /> : (
         <div className="hidden flex-1 items-center justify-center md:flex"><Empty icon={<MessagesSquare className="h-5 w-5" />} title="Pick a chat" /></div>
       )}
@@ -91,6 +94,8 @@ const dayLabel = (d: string) => {
   if (t.toDateString() === y.toDateString()) return 'Yesterday';
   return t.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: t.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 };
+/** True when the person asked their device for less motion. */
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const timeOf = (d: string) => new Date(d).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 function StatusIcon({ status }: { status: string }) {
@@ -147,8 +152,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   if (msgs.data && loadedCount.current === null) loadedCount.current = msgs.data.messages.length;
   useEffect(() => {
     const later = loadedCount.current !== null && (msgs.data?.messages.length ?? 0) > loadedCount.current;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    bottom.current?.scrollIntoView({ behavior: later && !calm ? 'smooth' : 'auto', block: 'end' });
+    bottom.current?.scrollIntoView({ behavior: later && !calm() ? 'smooth' : 'auto', block: 'end' });
   }, [msgs.data?.messages.length]);
   // Photos load after the list renders; keep the view at the newest message if it was there.
   const stickToBottom = () => {
@@ -163,6 +167,8 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   });
   const fileUrls = useRef<string[]>([]);
   useEffect(() => () => fileUrls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+  const panelOpened = useRef(details);
+  if (details) panelOpened.current = true;
   const toggleDetails = () => { localStorage.chatDetails = details ? '0' : '1'; setDetails(!details); };
 
   /** Add photos or PDFs to send. Each one goes out as its own Messenger message, as in the Messenger app. */
@@ -241,7 +247,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   };
 
   const jumpTo = (id: string) => {
-    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
     setFlash(id); setTimeout(() => setFlash(null), 1500);
   };
 
@@ -256,7 +262,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         onDragOver={(e) => { if (canReply && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
         onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
         onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFiles(e.dataTransfer.files); }}>
-        {dragging && <div className="pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-white/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop photos or PDFs to send</div>}
+        {dragging && <div className="anim-fade pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-white/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop photos or PDFs to send</div>}
         <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-3 py-3 sm:px-5 dark:border-stone-800 dark:bg-stone-900">
           <button onClick={onBack} aria-label="Back to chats" title="Back to chats" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
           <button onClick={onToggleList} aria-pressed={!listOpen} aria-label={listOpen ? 'Hide chat list' : 'Show chat list'} title={listOpen ? 'Hide chat list' : 'Show chat list'}
@@ -297,7 +303,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   <div className={`group relative flex items-end gap-2 ${out ? 'flex-row-reverse' : ''} ${loadedCount.current !== null && i >= loadedCount.current ? `anim-msg ${out ? 'origin-bottom-right' : 'origin-bottom-left'}` : ''}`}>
                     {!out && <div className="w-7 shrink-0">{!joinNext && <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={28} />}</div>}
                     <div className={`flex max-w-[75%] flex-col ${out ? 'items-end' : 'items-start'}`}>
-                      <div {...(canAct ? longPress(() => setReactFor(m.id)) : {})} className={`transition-shadow ${flash === m.id ? 'rounded-2xl ring-4 ring-brand-500/40' : ''}`} title={`${m.sent_by ? `${m.sent_by} · ` : ''}${new Date(m.created_at).toLocaleString()}`}>
+                      <div {...(canAct ? longPress(() => setReactFor(m.id)) : {})} className={`transition-shadow duration-300 ${flash === m.id ? 'rounded-2xl ring-4 ring-brand-500/40' : ''}`} title={`${m.sent_by ? `${m.sent_by} · ` : ''}${new Date(m.created_at).toLocaleString()}`}>
                         {emojiOnly ? <p className="px-1 text-5xl leading-tight">{m.body}</p> : m.attachments?.length > 0 && m.attachments.every((x: any) => x.type === 'image' || x.type === 'sticker') ? (
                           <div className={`overflow-hidden rounded-[20px] ${corner}`}><Attachments items={m.attachments} onLoad={stickToBottom} /></div>
                         ) : (
@@ -322,7 +328,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                         {m.body && !m.attachments?.length && <button onClick={() => navigator.clipboard?.writeText(m.body)} title="Copy text" aria-label="Copy text" className="hidden h-8 w-8 place-items-center rounded-full text-stone-500 hover:bg-stone-200 sm:grid dark:hover:bg-stone-800"><Copy className="h-4 w-4" /></button>}
                       </div>
                     )}
-                    {reactFor === m.id && <div ref={reactRef} className={`absolute top-0 ${out ? 'right-0' : 'left-9'}`}><ReactionBar current={m.page_reaction} align={out ? 'right' : 'left'} onPick={(e) => react(m, e)} onMore={() => { setReactFor(null); setPickerFor(m.id); }} /></div>}
+                    {reactFor === m.id && <div ref={reactRef} className={`anim-pop-up absolute top-0 ${out ? 'right-0 origin-bottom-right' : 'left-9 origin-bottom-left'}`}><ReactionBar current={m.page_reaction} align={out ? 'right' : 'left'} onPick={(e) => react(m, e)} onMore={() => { setReactFor(null); setPickerFor(m.id); }} /></div>}
                   </div>
                 </div>
               );
@@ -334,7 +340,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
           <div className="border-t border-stone-200 bg-white px-3 pb-3 pt-2 sm:px-8 dark:border-stone-800 dark:bg-stone-900">
             <div className="relative mx-auto max-w-3xl">
               {needsAgent && (
-                <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                <div className="anim-drop mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
                   <Clock className="h-4 w-4 shrink-0" /><span className="flex-1">Over 24h. Send as a human agent? Only for replies you typed.</span>
                   <Button size="sm" onClick={() => send(true)} loading={sending}>Send</Button><Button size="sm" variant="ghost" onClick={() => setNeedsAgent(false)}>Cancel</Button>
                 </div>
@@ -344,7 +350,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
               {files.length > 0 && (
                 <div className="mb-2 flex gap-2 overflow-x-auto pb-1 pr-1 pt-2" aria-label="Files to send">
                   {files.map((f) => (
-                    <div key={f.id} className="relative shrink-0" title={f.file.name}>
+                    <div key={f.id} className="anim-badge relative shrink-0" title={f.file.name}>
                       {f.url ? <img src={f.url} alt="Photo to send" className="h-14 w-14 rounded-xl object-cover" />
                         : <span className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-stone-100 text-[10px] font-semibold text-stone-500 dark:bg-stone-800"><FileText className="mb-0.5 h-5 w-5" />PDF</span>}
                       <button onClick={() => removeFile(f.id)} title="Remove" aria-label="Remove file" className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-stone-900 text-white shadow ring-2 ring-white hover:bg-stone-700 dark:bg-stone-200 dark:text-stone-900 dark:ring-stone-900"><X className="h-3 w-3" /></button>
@@ -358,7 +364,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   {(canned.data ?? []).map((c) => <button key={c.id} onClick={() => { setText(c.body); box.current?.focus(); }} title={c.body} className="shrink-0 rounded-full border border-stone-200 px-3 py-1 text-xs hover:border-brand-600 hover:text-brand-700 dark:border-stone-700 dark:hover:text-brand-200">{c.title}</button>)}
                 </div>
               )}
-              {emojiOpen && <div ref={emojiRef} className="absolute bottom-full right-0 z-30 mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></div>}
+              {emojiOpen && <div ref={emojiRef} className="anim-pop-up absolute bottom-full right-0 z-30 origin-bottom-right mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></div>}
               <div className="flex items-end gap-0.5 rounded-2xl border border-stone-300 bg-white p-1.5 transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900">
                 <button onClick={() => fileInput.current?.click()} title="Add photos or PDFs" aria-label="Add photos or PDFs" className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><ImagePlus className="h-[18px] w-[18px]" /></button>
                 <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" className="hidden" multiple onChange={(e) => { pickFiles(e.target.files); e.target.value = ''; }} />
@@ -370,14 +376,19 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
                 <button onPointerDown={(e) => emojiOpen && e.stopPropagation()} onClick={() => setEmojiOpen((o) => !o)} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><Smile className="h-[18px] w-[18px]" /></button>
                 {text.trim() || files.length
-                  ? <button onClick={() => send()} disabled={sending} title="Send" aria-label="Send" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
-                  : <button onClick={() => send(false, '👍')} disabled={sending} title="Send a like" aria-label="Send a like" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-brand-600 transition-colors hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-stone-800"><ThumbsUp className="h-5 w-5 fill-current" /></button>}
+                  ? <button key="send" onClick={() => send()} disabled={sending} title="Send" aria-label="Send" className="anim-badge grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
+                  : <button key="like" onClick={() => send(false, '👍')} disabled={sending} title="Send a like" aria-label="Send a like" className="anim-badge grid h-10 w-10 shrink-0 place-items-center rounded-xl text-brand-600 transition-colors hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-stone-800"><ThumbsUp className="h-5 w-5 fill-current" /></button>}
               </div>
             </div>
           </div>
         )}
       </section>
-      {details && <LeadPanel lead={lead} isAdmin={isAdmin} onChanged={onChanged} />}
+      {/* The details panel slides open and shut; once opened it stays mounted so closing can animate. */}
+      {(details || panelOpened.current) && (
+        <div inert={!details} className={`hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out xl:block ${details ? 'w-72' : 'w-0'}`}>
+          <LeadPanel lead={lead} isAdmin={isAdmin} onChanged={onChanged} />
+        </div>
+      )}
       <SendTemplateModal open={tplOpen} onClose={() => setTplOpen(false)} lead={lead} />
       <Modal open={!!pickerMsg} onClose={() => setPickerFor(null)} title="Pick a reaction">
         {pickerMsg && <div className="flex justify-center"><EmojiPicker onPick={(e) => react(pickerMsg, e)} width="100%" height={420} /></div>}
@@ -444,7 +455,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
     try { await api.put(`/api/leads/${lead.id}/assignees`, { user_ids: next }); onChanged(); } catch (x: any) { setAssignErr(x.message); }
   };
   return (
-    <aside className="anim-fade hidden w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-white p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
+    <aside className="h-full w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-white p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
       <div className="text-center">
         <div className="flex justify-center"><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={64} /></div>
         <p className="mt-3 font-semibold">{lead.name || 'Messenger user'}</p>

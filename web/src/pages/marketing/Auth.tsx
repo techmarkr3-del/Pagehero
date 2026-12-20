@@ -48,7 +48,7 @@ export function AuthPage() {
             <input className="input" type="password" value={form.password} onChange={set('password')} required minLength={tab === 'signup' ? 8 : 1} autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} />
           </Field>}
           <ErrorNote error={err} />
-          {msg && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">{msg}</p>}
+          {msg && <p className="anim-drop rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">{msg}</p>}
           <Button className="w-full" loading={busy}>{tab === 'signin' ? 'Sign in' : tab === 'signup' ? 'Start my 7-day trial' : 'Send reset link'}</Button>
         </form>
         <div className="muted mt-5 text-center text-sm">

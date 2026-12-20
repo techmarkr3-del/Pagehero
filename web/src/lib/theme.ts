@@ -19,7 +19,11 @@ export function useTheme() {
   }, []);
   const toggle = () => {
     const d = !isDark();
-    document.documentElement.classList.toggle('dark', d);
+    const root = document.documentElement;
+    // Turn transitions off for the flip, so every color changes in the same frame.
+    root.classList.add('theme-switching');
+    root.classList.toggle('dark', d);
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
     localStorage.theme = d ? 'dark' : 'light';
     setDark(d);
     window.dispatchEvent(new Event('pagehero:theme'));

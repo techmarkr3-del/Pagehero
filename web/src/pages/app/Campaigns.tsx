@@ -113,6 +113,7 @@ export function CampaignWizard() {
         ))}
       </ol>
       <Card>
+        <div key={step} className="anim-page">
         {step === 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
             {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
@@ -173,6 +174,7 @@ export function CampaignWizard() {
             <ErrorNote error={err} />
           </div>
         )}
+        </div>
         <div className="mt-6 flex justify-between border-t border-stone-200 pt-4 dark:border-stone-800">
           <Button variant="ghost" onClick={() => (step ? setStep(step - 1) : nav('/campaigns'))}>{step ? 'Back' : 'Cancel'}</Button>
           {step < 3 ? <Button disabled={!canNext} onClick={() => setStep(step + 1)}>Next</Button> : (

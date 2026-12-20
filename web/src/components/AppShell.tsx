@@ -1,11 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search,
   Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
-import { Avatar, Logo } from './ui';
+import { Avatar, Logo, useDismiss, usePresence } from './ui';
 import { ago, fmt } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
@@ -28,6 +28,12 @@ export function AppShell() {
   useRealtime('notification', () => { notes.reload(); refresh(); });
   useRealtime('message', () => unreadChats.reload());
   const loc = useLocation();
+  const bellRef = useDismiss(bell, () => setBell(false));
+  const bellPanel = usePresence(bell);
+  const drawer = usePresence(mobile);
+  // A new screen starts at the top, not where the last one was scrolled to.
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [loc.pathname]);
   // Opening a chat marks it read, so the count follows the Inbox around.
   useEffect(() => { if (loc.pathname.startsWith('/inbox')) { const t = setTimeout(() => unreadChats.reload(), 600); return () => clearTimeout(t); } }, [loc.search, loc.pathname]);
   useRealtime('campaign', () => refresh());
@@ -73,7 +79,7 @@ export function AppShell() {
             className={({ isActive }) => `flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${isActive ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-brand-50 text-brand-800 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-200 dark:hover:bg-brand-500/20'}`}>
             {() => (<>
               <MessagesSquare className="h-[18px] w-[18px] shrink-0" />Chats
-              {chats > 0 && <span className={`ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums bg-rose-600 text-white`} title={`${chats} unread chats`}>{chats > 99 ? '99+' : chats}</span>}
+              {chats > 0 && <span key={chats} className={`anim-badge ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums bg-rose-600 text-white`} title={`${chats} unread chats`}>{chats > 99 ? '99+' : chats}</span>}
             </>)}
           </NavLink>
         )}
@@ -102,8 +108,9 @@ export function AppShell() {
 
   return (
     <div className="flex h-full">
-      <div className={navOpen ? 'hidden lg:block' : 'hidden'}>{sidebar}</div>
-      {mobile && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div className="anim-drawer" onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className="anim-fade flex-1 bg-stone-950/40" /></div>}
+      {/* Hiding the menu slides it shut instead of making the page jump. */}
+      <div inert={!navOpen} className={`hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out lg:block ${navOpen ? 'w-64' : 'w-0'}`}>{sidebar}</div>
+      {drawer.shown && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div className={drawer.closing ? 'anim-drawer-out' : 'anim-drawer'} onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className={`flex-1 bg-stone-950/40 ${drawer.closing ? 'anim-fade-out' : 'anim-fade'}`} /></div>}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
           <button className="lg:hidden" aria-label="Open menu" title="Open menu" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
@@ -120,12 +127,12 @@ export function AppShell() {
             </Link>
             {loc.pathname.startsWith('/inbox') && <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support" className="rounded-lg p-2 text-emerald-600 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"><Headset className="h-4 w-4" /></a>}
             <button onClick={toggleTheme} className="rounded-lg p-2 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800" title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
-            <div className="relative">
+            <div className="relative" ref={bellRef}>
               <button onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} className="relative rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800" title="Notifications">
                 <Bell className="h-4 w-4" />{unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />}
               </button>
-              {bell && (
-                <div className="card anim-pop absolute right-0 z-30 mt-2 w-80 origin-top-right overflow-hidden">
+              {bellPanel.shown && (
+                <div className={`card absolute right-0 z-30 mt-2 w-80 origin-top-right overflow-hidden ${bellPanel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
                   <p className="flex h-11 items-center border-b border-stone-200 px-4 text-sm font-medium dark:border-stone-800">Notifications</p>
                   <div className="max-h-96 overflow-y-auto">
                     {(notes.data ?? []).length === 0 && <p className="muted flex items-center gap-2 p-4 text-sm"><Bell className="h-4 w-4" />All caught up</p>}
@@ -142,7 +149,7 @@ export function AppShell() {
         </header>
         {me.tenant.status !== 'active' && <div className="bg-rose-600 px-6 py-2 text-sm text-white">Workspace suspended. Contact support.</div>}
         {!me.user.email_verified && <VerifyBanner />}
-        <main className="flex-1 overflow-y-auto p-4 lg:p-8"><div key={loc.pathname} className="anim-page"><Outlet /></div></main>
+        <main ref={mainRef} className="flex-1 overflow-y-auto p-4 lg:p-8"><div key={loc.pathname} className="anim-page"><Outlet /></div></main>
       </div>
       <SupportWidget number={me.supportWhatsapp} email={me.supportEmail} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} />

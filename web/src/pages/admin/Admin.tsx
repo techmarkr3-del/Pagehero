@@ -197,7 +197,7 @@ export function AdminAccount() {
             : <Button onClick={() => run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'active' }), 'Reactivated. Campaigns paused by the suspension stay paused until the customer resumes them.')}>Reactivate</Button>}
           <Button variant="secondary" onClick={async () => { if (confirm('Delete this account? Data is retained per retention policy but the workspace is closed.')) { try { await api.del(`/api/admin/accounts/${id}`); nav('/admin/accounts'); } catch (e: any) { setMsg(e.message); } } }}>Delete</Button>
         </>} />
-      {msg && <p className="mb-4 rounded-lg bg-stone-100 px-4 py-2 text-sm dark:bg-stone-800">{msg}</p>}
+      {msg && <p className="anim-drop mb-4 rounded-lg bg-stone-100 px-4 py-2 text-sm dark:bg-stone-800">{msg}</p>}
       <div className="grid gap-4 sm:grid-cols-4">
         <Stat label="Plan" value={data.plan?.name} /><Stat label="Messages used" value={fmt(data.messages_used)} hint={`of ${fmt(data.message_quota + data.bonus_message_quota)} (${fmt(data.bonus_message_quota)} bonus)`} />
         <Stat label="Users" value={data.users.length} hint={`seat limit ${data.employee_limit}`} /><Stat label="Pages" value={data.pages.length} />

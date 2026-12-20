@@ -72,7 +72,7 @@ function SimulateModal({ page, onClose }: { page: any; onClose: () => void }) {
         <Field label="Customer name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Message"><textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} /></Field>
         <ErrorNote error={err} />
-        {ok && <p className="text-sm text-emerald-600">Delivered. Check the Inbox.</p>}
+        {ok && <p className="anim-drop text-sm text-emerald-600">Delivered. Check the Inbox.</p>}
         <div className="flex justify-end"><Button onClick={send}>Send</Button></div>
       </div>
     </Modal>
