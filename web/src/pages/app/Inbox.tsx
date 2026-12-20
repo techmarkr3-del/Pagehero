@@ -137,7 +137,14 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
   const emojiRef = useDismiss(emojiOpen, () => setEmojiOpen(false));
   const reactRef = useDismiss(!!reactFor, () => setReactFor(null));
 
-  useEffect(() => { bottom.current?.scrollIntoView(); }, [msgs.data?.messages.length]);
+  // Messages already there when the chat opens appear at once; ones that arrive later rise in and scroll smoothly.
+  const loadedCount = useRef<number | null>(null);
+  if (msgs.data && loadedCount.current === null) loadedCount.current = msgs.data.messages.length;
+  useEffect(() => {
+    const later = loadedCount.current !== null && (msgs.data?.messages.length ?? 0) > loadedCount.current;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    bottom.current?.scrollIntoView({ behavior: later && !calm ? 'smooth' : 'auto', block: 'end' });
+  }, [msgs.data?.messages.length]);
   // Photos load after the list renders; keep the view at the newest message if it was there.
   const stickToBottom = () => {
     const el = bottom.current?.closest('.overflow-y-auto') as HTMLElement | null;
@@ -224,7 +231,7 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
 
   return (
     <>
-      <section className="relative flex min-w-0 flex-1 flex-col bg-stone-50 dark:bg-stone-950"
+      <section className="anim-fade relative flex min-w-0 flex-1 flex-col bg-stone-50 dark:bg-stone-950"
         onDragOver={(e) => { if (canReply && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
         onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
         onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files[0]); }}>
@@ -264,7 +271,7 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
                       </button>
                     </div>
                   )}
-                  <div className={`group relative flex items-end gap-2 ${out ? 'flex-row-reverse' : ''}`}>
+                  <div className={`group relative flex items-end gap-2 ${out ? 'flex-row-reverse' : ''} ${loadedCount.current !== null && i >= loadedCount.current ? `anim-msg ${out ? 'origin-bottom-right' : 'origin-bottom-left'}` : ''}`}>
                     {!out && <div className="w-7 shrink-0">{!joinNext && <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={28} />}</div>}
                     <div className={`flex max-w-[75%] flex-col ${out ? 'items-end' : 'items-start'}`}>
                       <div {...(canAct ? longPress(() => setReactFor(m.id)) : {})} className={`transition-shadow ${flash === m.id ? 'rounded-2xl ring-4 ring-brand-500/40' : ''}`} title={`${m.sent_by ? `${m.sent_by} · ` : ''}${new Date(m.created_at).toLocaleString()}`}>
@@ -409,7 +416,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
     try { await api.put(`/api/leads/${lead.id}/assignees`, { user_ids: next }); onChanged(); } catch (x: any) { setAssignErr(x.message); }
   };
   return (
-    <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-white p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
+    <aside className="anim-fade hidden w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-white p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
       <div className="text-center">
         <div className="flex justify-center"><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={64} /></div>
         <p className="mt-3 font-semibold">{lead.name || 'Messenger user'}</p>

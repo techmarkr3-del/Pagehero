@@ -35,8 +35,8 @@ export function Dashboard() {
         <Card title="Messages over time" className="lg:col-span-2">
           {data.series.length === 0 ? <p className="muted flex h-64 items-center justify-center text-sm">No messages sent in this period yet.</p> : (
             <div className="flex h-64 items-end gap-1.5 border-b border-stone-200 bg-[linear-gradient(to_top,rgb(120_113_108/0.12)_1px,transparent_1px)] bg-[length:100%_25%] dark:border-stone-800">
-              {data.series.map((s: any) => (
-                <div key={s.bucket} className="group relative flex flex-1 flex-col justify-end" title={`${new Date(s.bucket).toLocaleString()}: ${s.sent} sent, ${s.failed} failed`}>
+              {data.series.map((s: any, i: number) => (
+                <div key={s.bucket} className="anim-grow group relative flex flex-1 flex-col justify-end" style={{ animationDelay: `${Math.min(i, 30) * 12}ms` }} title={`${new Date(s.bucket).toLocaleString()}: ${s.sent} sent, ${s.failed} failed`}>
                   <div className="rounded-t-[2px] bg-rose-300 dark:bg-rose-400/60" style={{ height: `${(s.failed / max) * 100}%` }} />
                   <div className="rounded-t-[2px] bg-brand-600" style={{ height: `${(s.sent / max) * 100}%` }} />
                 </div>

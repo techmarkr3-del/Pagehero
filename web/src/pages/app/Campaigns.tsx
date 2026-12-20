@@ -28,7 +28,7 @@ export function CampaignList() {
                   <tr key={c.id}>
                     <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted font-mono text-xs">{c.template_name}</p></td>
                     <td className="td"><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</td>
-                    <td className="td w-56"><div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className="h-full bg-brand-600" style={{ width: `${pct}%` }} /></div><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
+                    <td className="td w-56"><div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className="h-full bg-brand-600 transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} /></div><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
                     <td className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
                     <td className="td muted text-xs">{ago(c.created_at)}<br />{c.created_by_name}</td>
                     <td className="td text-right">

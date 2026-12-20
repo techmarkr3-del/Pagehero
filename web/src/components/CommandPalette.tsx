@@ -23,8 +23,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     ['New campaign', '/campaigns/new', can('create_campaigns')], ['Library', '/library', true], ['Leads', '/leads', can('view_leads')], ['Billing', '/billing', isAdmin]] as [string, string, boolean][])
     .filter(([, , ok]) => ok);
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-stone-950/50 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={onClose}>
-      <div className="card w-full max-w-xl overflow-hidden" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="anim-fade fixed inset-0 z-50 flex items-start justify-center bg-stone-950/50 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={onClose}>
+      <div className="card anim-pop w-full max-w-xl overflow-hidden" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-3 border-b border-stone-200 px-4 dark:border-stone-800">
           <Search className="h-4 w-4 text-stone-400" />
           <input autoFocus value={term} onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onClose()}
