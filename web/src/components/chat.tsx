@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Pause, Play, Plus, X } from 'lucide-react';
 import type { EmojiClickData } from 'emoji-picker-react';
 import { Spinner } from './ui';
 export { useDismiss } from './ui';
@@ -76,17 +76,46 @@ export const MAX_VOICE_SECONDS = 5 * 60;
  * Records a voice message with the microphone. Browsers record WebM or MP4 audio, which Messenger may not accept,
  * so the clip is turned into a small mono WAV (16 kHz) before it is sent: about 1.9 MB a minute.
  */
+export type VoiceState = 'idle' | 'recording' | 'paused';
+
+type Rec = {
+  mr: MediaRecorder; stream: MediaStream; ac: AudioContext; analyser: AnalyserNode; buf: Uint8Array<ArrayBuffer>;
+  chunks: Blob[]; levels: number[]; elapsed: number; segStart: number; timer?: ReturnType<typeof setInterval>;
+  send: boolean; previewUrl: string | null; token: number; onData?: () => void;
+};
+
+/**
+ * Records a voice message. While recording it samples the microphone level ten times a second for a live
+ * waveform. Pausing makes a preview the person can play and scrub; they can then resume, delete or send.
+ * The message is sent as a 16 kHz mono WAV, which Messenger accepts as an audio attachment.
+ */
 export function useVoiceRecorder(onDone: (file: File) => void, onError: (message: string) => void) {
-  const [recording, setRecording] = useState(false);
+  const [state, setState] = useState<VoiceState>('idle');
   const [seconds, setSeconds] = useState(0);
-  const rec = useRef<{ mr: MediaRecorder; stream: MediaStream; chunks: Blob[]; send: boolean; timer: ReturnType<typeof setInterval>; started: number } | null>(null);
+  const [levels, setLevels] = useState<number[]>([]);
+  const [preview, setPreview] = useState<string | null>(null);
+  const rec = useRef<Rec | null>(null);
   const done = useRef(onDone); done.current = onDone;
   const fail = useRef(onError); fail.current = onError;
+
+  const clearPreview = (r: Rec) => { if (r.previewUrl) URL.revokeObjectURL(r.previewUrl); r.previewUrl = null; setPreview(null); };
+
+  const tick = (r: Rec) => {
+    r.analyser.getByteTimeDomainData(r.buf);
+    let sum = 0;
+    for (const v of r.buf) { const x = (v - 128) / 128; sum += x * x; }
+    // A square root keeps quiet speech visible without loud speech hitting the ceiling.
+    r.levels.push(Math.min(1, Math.sqrt(Math.sqrt(sum / r.buf.length)) * 1.6));
+    setLevels(r.levels.slice());
+    const s = Math.floor((r.elapsed + Date.now() - r.segStart) / 1000);
+    setSeconds(s);
+    if (s >= MAX_VOICE_SECONDS) finish(true);
+  };
 
   const finish = (send: boolean) => {
     const r = rec.current;
     if (!r) return;
-    r.send = send;
+    r.send = send; r.token++;
     clearInterval(r.timer);
     if (r.mr.state !== 'inactive') r.mr.stop();
   };
@@ -97,29 +126,129 @@ export function useVoiceRecorder(onDone: (file: File) => void, onError: (message
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch { fail.current('Allow the microphone in your browser to record a voice message.'); return; }
+    const AC: typeof AudioContext = (window as any).AudioContext ?? (window as any).webkitAudioContext;
+    const ac = new AC();
+    const analyser = ac.createAnalyser(); analyser.fftSize = 512;
+    ac.createMediaStreamSource(stream).connect(analyser);
     const mr = new MediaRecorder(stream);
-    const r = { mr, stream, chunks: [] as Blob[], send: false, started: Date.now(), timer: setInterval(() => {
-      const s = Math.floor((Date.now() - r.started) / 1000);
-      setSeconds(s);
-      if (s >= MAX_VOICE_SECONDS) finish(true);
-    }, 250) };
+    const r: Rec = { mr, stream, ac, analyser, buf: new Uint8Array(analyser.fftSize), chunks: [], levels: [], elapsed: 0, segStart: Date.now(), send: false, previewUrl: null, token: 0 };
     rec.current = r;
-    mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data); };
+    mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data); r.onData?.(); r.onData = undefined; };
     mr.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
-      rec.current = null; setRecording(false); setSeconds(0);
+      ac.close().catch(() => {});
+      clearPreview(r);
+      rec.current = null; setState('idle'); setSeconds(0); setLevels([]);
       if (!r.send || !r.chunks.length) return;
-      try {
-        const wav = await toWav(new Blob(r.chunks, { type: mr.mimeType }));
-        done.current(new File([wav], `voice-message-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.wav`, { type: 'audio/wav' }));
-      } catch { fail.current('The voice message could not be prepared. Try again.'); }
+      try { done.current(new File([await toWav(new Blob(r.chunks, { type: mr.mimeType }))], `voice-message-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.wav`, { type: 'audio/wav' })); }
+      catch { fail.current('The voice message could not be prepared. Try again.'); }
     };
     mr.start(250);
-    setSeconds(0); setRecording(true);
+    r.timer = setInterval(() => tick(r), 100);
+    setSeconds(0); setLevels([]); setState('recording');
   };
 
-  useEffect(() => () => { const r = rec.current; if (r) { r.send = false; clearInterval(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); r.stream.getTracks().forEach((t) => t.stop()); } }, []);
-  return { recording, seconds, start, cancel: () => finish(false), stopAndSend: () => finish(true) };
+  /** Pause and build a playable preview of everything recorded so far. */
+  const pause = async () => {
+    const r = rec.current;
+    if (!r || r.mr.state !== 'recording') return;
+    clearInterval(r.timer);
+    r.elapsed += Date.now() - r.segStart;
+    r.mr.pause();
+    setState('paused');
+    const token = ++r.token;
+    await new Promise<void>((res) => { r.onData = res; r.mr.requestData(); });
+    try {
+      const wav = await toWav(new Blob(r.chunks, { type: r.mr.mimeType }));
+      if (token !== r.token || rec.current !== r) return;
+      r.previewUrl = URL.createObjectURL(wav); setPreview(r.previewUrl);
+    } catch { /* The preview is a nicety: resume and send still work. */ }
+  };
+
+  const resume = () => {
+    const r = rec.current;
+    if (!r || r.mr.state !== 'paused') return;
+    r.token++; clearPreview(r);
+    r.segStart = Date.now();
+    r.mr.resume();
+    r.timer = setInterval(() => tick(r), 100);
+    setState('recording');
+  };
+
+  useEffect(() => () => {
+    const r = rec.current;
+    if (!r) return;
+    r.send = false; clearInterval(r.timer);
+    if (r.mr.state !== 'inactive') r.mr.stop();
+    r.stream.getTracks().forEach((t) => t.stop());
+    if (r.previewUrl) URL.revokeObjectURL(r.previewUrl);
+  }, []);
+
+  return { state, recording: state !== 'idle', seconds, levels, preview, start, pause, resume, cancel: () => finish(false), stopAndSend: () => finish(true) };
+}
+
+/** Squeeze the recorded levels into a fixed number of bars, keeping each slice's peak. */
+function bars(levels: number[], n: number) {
+  if (!levels.length) return Array(n).fill(0);
+  return Array.from({ length: n }, (_, i) => {
+    const a = Math.floor((i * levels.length) / n), b = Math.max(a + 1, Math.floor(((i + 1) * levels.length) / n));
+    return Math.max(...levels.slice(a, b));
+  });
+}
+
+const barHeight = (l: number) => `${Math.round(3 + l * 19)}px`;
+
+/** The live waveform while recording: the newest levels scroll in from the right over a dotted line. */
+export function LiveWaveform({ levels }: { levels: number[] }) {
+  const N = 44;
+  const shown = levels.slice(-N);
+  const padded = [...Array(Math.max(0, N - shown.length)).fill(-1), ...shown];
+  return (
+    <div className="flex h-6 min-w-0 flex-1 items-center justify-end gap-[2px] overflow-hidden" aria-hidden>
+      {padded.map((l, i) => l < 0
+        ? <span key={i} className="h-[2px] w-[2px] shrink-0 rounded-full bg-stone-300 dark:bg-stone-600" />
+        : <span key={i} className="w-[2px] shrink-0 rounded-full bg-stone-500 transition-[height] duration-100 dark:bg-stone-400" style={{ height: barHeight(l) }} />)}
+    </div>
+  );
+}
+
+/** Play back a paused recording, with a waveform you can click or drag to seek. */
+export function VoicePreview({ url, levels, seconds }: { url: string | null; levels: number[]; seconds: number }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [pos, setPos] = useState(0);
+  const N = 40;
+  const peaks = bars(levels, N);
+  const duration = () => { const d = audio.current?.duration; return d && Number.isFinite(d) ? d : seconds; };
+  const frac = Math.min(1, duration() ? pos / duration() : 0);
+  const seek = (clientX: number) => {
+    const el = track.current, a = audio.current;
+    if (!el || !a) return;
+    const box = el.getBoundingClientRect();
+    a.currentTime = Math.max(0, Math.min(1, (clientX - box.left) / box.width)) * duration();
+    setPos(a.currentTime);
+  };
+  const toggle = () => { const a = audio.current; if (!a) return; if (a.paused) a.play().catch(() => {}); else a.pause(); };
+  return (
+    <>
+      {url && <audio ref={audio} src={url} preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+        onEnded={() => { setPlaying(false); setPos(0); if (audio.current) audio.current.currentTime = 0; }} onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)} />}
+      <button onClick={toggle} disabled={!url} title={playing ? 'Pause preview' : 'Play preview'} aria-label={playing ? 'Pause preview' : 'Play preview'}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-stone-300 text-stone-700 transition-colors hover:border-brand-500 hover:text-brand-600 disabled:opacity-40 dark:border-stone-600 dark:text-stone-200">
+        {playing ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}
+      </button>
+      <div ref={track} role="slider" tabIndex={0} aria-label="Seek in the recording" aria-valuemin={0} aria-valuemax={Math.round(duration())} aria-valuenow={Math.round(pos)}
+        onPointerDown={(e) => { if (!url) return; e.currentTarget.setPointerCapture(e.pointerId); seek(e.clientX); }}
+        onPointerMove={(e) => { if (e.buttons && url) seek(e.clientX); }}
+        onKeyDown={(e) => { const a = audio.current; if (!a) return; if (e.key === 'ArrowRight') a.currentTime = Math.min(duration(), a.currentTime + 2); if (e.key === 'ArrowLeft') a.currentTime = Math.max(0, a.currentTime - 2); setPos(a.currentTime); }}
+        className="relative flex h-7 min-w-0 flex-1 cursor-pointer touch-none items-center justify-between outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 rounded">
+        {peaks.map((l, i) => <span key={i} className={`w-[2px] shrink-0 rounded-full ${i / N < frac ? 'bg-brand-600 dark:bg-brand-400' : 'bg-stone-300 dark:bg-stone-600'}`} style={{ height: barHeight(l) }} />)}
+        <span className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-600 shadow dark:bg-brand-400" style={{ left: `${frac * 100}%` }} />
+      </div>
+      <span className="w-9 shrink-0 text-right text-sm tabular-nums text-stone-600 dark:text-stone-300">{clock(playing || pos ? Math.floor(pos) : seconds)}</span>
+    </>
+  );
 }
 
 /** Decode any recorded audio, mix it to mono at 16 kHz and write a 16-bit PCM WAV file. */
