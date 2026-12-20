@@ -117,7 +117,9 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
 export function Avatar({ name, src, size = 36, blur }: { name: string; src?: string | null; size?: number; blur?: boolean }) {
   const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
   const dark = document.documentElement.classList.contains('dark');
-  if (src) return <img src={src} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
+  // Facebook profile photo links expire; fall back to initials instead of a broken image.
+  const [failed, setFailed] = useState<string | null>(null);
+  if (src && failed !== src) return <img src={src} alt="" onError={() => setFailed(src)} referrerPolicy="no-referrer" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
   return (
     <div className={`flex shrink-0 items-center justify-center rounded-full text-xs font-medium ${blur ? 'blur-[2px]' : ''}`}
       style={{ width: size, height: size, background: blur ? '#a8a29e' : `hsl(${hue} ${dark ? '14% 24%' : '24% 90%'})`, color: `hsl(${hue} ${dark ? '24% 78%' : '30% 30%'})` }}>

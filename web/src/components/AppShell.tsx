@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search,
-  Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History } from 'lucide-react';
+  Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
@@ -17,6 +17,10 @@ export function AppShell() {
   const nav = useNavigate();
   const { dark, toggle: toggleTheme } = useTheme();
   const [palette, setPalette] = useState(false);
+  // On wide screens the menu can be hidden for more room; the choice is remembered.
+  const [navOpen, setNavOpen] = useState(localStorage.navOpen !== '0');
+  const toggleNav = () => { localStorage.navOpen = navOpen ? '0' : '1'; setNavOpen(!navOpen); };
+
   const [bell, setBell] = useState(false);
   const [mobile, setMobile] = useState(false);
   const notes = useApi<any[]>('/api/notifications');
@@ -67,9 +71,9 @@ export function AppShell() {
         {can('view_inbox') && (
           <NavLink to="/inbox" onClick={() => setMobile(false)}
             className={({ isActive }) => `flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${isActive ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-brand-50 text-brand-800 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-200 dark:hover:bg-brand-500/20'}`}>
-            {({ isActive }) => (<>
+            {() => (<>
               <MessagesSquare className="h-[18px] w-[18px] shrink-0" />Chats
-              {chats > 0 && <span className={`ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-mono text-[11px] tabular-nums ${isActive ? 'bg-white/25' : 'bg-brand-600 text-white dark:text-stone-950'}`}>{chats > 99 ? '99+' : chats}</span>}
+              {chats > 0 && <span className={`ml-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums bg-rose-600 text-white`} title={`${chats} unread chats`}>{chats > 99 ? '99+' : chats}</span>}
             </>)}
           </NavLink>
         )}
@@ -98,11 +102,13 @@ export function AppShell() {
 
   return (
     <div className="flex h-full">
-      <div className="hidden lg:block">{sidebar}</div>
+      <div className={navOpen ? 'hidden lg:block' : 'hidden'}>{sidebar}</div>
       {mobile && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div className="anim-drawer" onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className="anim-fade flex-1 bg-stone-950/40" /></div>}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
           <button className="lg:hidden" aria-label="Open menu" title="Open menu" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
+          <button className="hidden rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 lg:block dark:hover:bg-stone-800" aria-pressed={navOpen} aria-label={navOpen ? 'Hide menu' : 'Show menu'} title={navOpen ? 'Hide menu' : 'Show menu'} onClick={toggleNav}>
+            {navOpen ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}</button>
           <button onClick={() => setPalette(true)} className="flex h-9 w-full max-w-sm items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500 transition-colors hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800">
             <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-white px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>
