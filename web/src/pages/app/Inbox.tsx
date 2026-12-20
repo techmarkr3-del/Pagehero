@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Image as ImageIcon, ImagePlus, Mail, MessageSquareText, Paperclip, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Empty, ErrorNote, Modal, Spinner, Tabs, usePageTitle } from '../../components/ui';
 import { ago, renderTemplate } from '../../lib/format';
-import { EmojiPicker, isEmojiOnly, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
+import { clock, EmojiPicker, isEmojiOnly, MAX_VOICE_SECONDS, useVoiceRecorder, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
 
 export function Inbox() {
   const [sp, setSp] = useSearchParams();
@@ -87,7 +87,11 @@ export function Inbox() {
 
 const ACCEPT_PHOTOS = 'image/jpeg,image/png,image/webp,image/gif';
 const ACCEPT_DOCS = 'application/pdf';
-const ACCEPT_ALL = `${ACCEPT_PHOTOS},${ACCEPT_DOCS}`;
+const ACCEPT_VIDEOS = 'video/mp4,video/quicktime';
+const ACCEPT_ALL = `${ACCEPT_PHOTOS},${ACCEPT_VIDEOS},${ACCEPT_DOCS}`;
+/** Messenger takes attachments up to 25 MB. Photos and PDFs keep the smaller 5 MB cap. */
+const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 /** One row of the composer's attach menu: a small colored icon tile, a label and a hint. */
 function MenuItem({ icon, tone, label, hint, onClick }: { icon: React.ReactNode; tone: string; label: string; hint?: string; onClick: () => void }) {
@@ -202,21 +206,22 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   if (details) panelOpened.current = true;
   const toggleDetails = () => { localStorage.chatDetails = details ? '0' : '1'; setDetails(!details); };
 
-  /** Add photos or PDFs to send. Each one goes out as its own Messenger message, as in the Messenger app. */
+  /** Add photos, videos, voice messages or PDFs to send. Each one goes out as its own Messenger message, as in the Messenger app. */
   const pickFiles = (list: FileList | File[] | null | undefined) => {
     const picked = [...(list ?? [])];
     if (!picked.length) return;
     const ok: File[] = [];
     for (const f of picked) {
-      if (!/^image\/(png|jpeg|webp|gif)$|^application\/pdf$/.test(f.type)) { setErr('Send photos (JPEG, PNG, WebP, GIF) or PDFs.'); continue; }
-      if (f.size > 5 * 1024 * 1024) { setErr('Each file can be up to 5 MB.'); continue; }
+      const big = /^(video|audio)\//.test(f.type);
+      if (!/^image\/(png|jpeg|webp|gif)$|^video\/(mp4|quicktime)$|^audio\/wav$|^application\/pdf$/.test(f.type)) { setErr('Send photos (JPEG, PNG, WebP, GIF), videos (MP4, MOV) or PDFs.'); continue; }
+      if (f.size > (big ? MAX_VIDEO_BYTES : MAX_FILE_BYTES)) { setErr(big ? 'Videos can be up to 25 MB.' : 'Photos and PDFs can be up to 5 MB.'); continue; }
       ok.push(f);
     }
     if (ok.length === picked.length) setErr(null);
     const room = Math.max(0, MAX_FILES - files.length);
     if (ok.length > room) setErr(`Up to ${MAX_FILES} files at a time.`);
     const added = ok.slice(0, room).map((f, i) => {
-      const url = f.type.startsWith('image/') ? URL.createObjectURL(f) : null;
+      const url = /^(image|video)\//.test(f.type) ? URL.createObjectURL(f) : null;
       if (url) fileUrls.current.push(url);
       return { id: Date.now() + i + Math.random(), file: f, url };
     });
@@ -224,6 +229,22 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
     box.current?.focus();
   };
   const removeFile = (id: number) => setFiles((cur) => cur.filter((f) => f.id !== id));
+
+  // A finished voice message goes out at once. If the chat is past 24 hours it waits in the tray, so the
+  // "send as a human agent" step can include it.
+  const voice = useVoiceRecorder(async (file) => {
+    setErr(null); setSending(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      if (replyTo) fd.append('reply_to', replyTo.id);
+      addMessage(await api.post(`/api/leads/${lead.id}/attachment`, fd));
+      setReplyTo(null);
+    } catch (e: any) {
+      setFiles((cur) => [...cur, { id: Date.now() + Math.random(), file, url: null }]);
+      if (e.details?.needs_human_agent) setNeedsAgent(true); else setErr(e.message);
+    } finally { setSending(false); }
+  }, setErr);
 
   // Shows "typing…" to the customer, at most once every 5 seconds.
   const typing = () => {
@@ -293,7 +314,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         onDragOver={(e) => { if (canReply && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
         onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
         onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFiles(e.dataTransfer.files); }}>
-        {dragging && <div className="anim-fade pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-white/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop photos or PDFs to send</div>}
+        {dragging && <div className="anim-fade pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-white/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop photos, videos or PDFs to send</div>}
         <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-3 py-3 sm:px-5 dark:border-stone-800 dark:bg-stone-900">
           <button onClick={onBack} aria-label="Back to chats" title="Back to chats" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
           <button onClick={onToggleList} aria-pressed={!listOpen} aria-label={listOpen ? 'Hide chat list' : 'Show chat list'} title={listOpen ? 'Hide chat list' : 'Show chat list'}
@@ -303,7 +324,9 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
           <span className="flex-1" />
           {msgs.data && (msgs.data.window_open
             ? <span title="You can reply freely for 24 hours after their last message" className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 sm:inline-flex dark:bg-emerald-500/10 dark:text-emerald-400"><Clock className="h-3.5 w-3.5" />Open</span>
-            : <span title="Over 24 hours since their last message" className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 sm:inline-flex dark:bg-amber-500/10 dark:text-amber-400"><Clock className="h-3.5 w-3.5" />Closed</span>)}
+            : can('send_individual')
+              ? <button onClick={() => setTplOpen(true)} title="Over 24 hours since their last message. Send an approved template" className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 sm:inline-flex dark:bg-amber-500/10 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/20"><Clock className="h-3.5 w-3.5" />Closed<span className="opacity-60">·</span><Zap className="h-3.5 w-3.5" />Template</button>
+              : <span title="Over 24 hours since their last message" className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 sm:inline-flex dark:bg-amber-500/10 dark:text-amber-400"><Clock className="h-3.5 w-3.5" />Closed</span>)}
           <button onClick={toggleDetails} title={details ? 'Hide details' : 'Show details'} aria-label={details ? 'Hide details' : 'Show details'} aria-pressed={details}
             className={`hidden rounded-lg p-2 transition-colors xl:block ${details ? 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'}`}><PanelRight className="h-4 w-4" /></button>
         </header>
@@ -335,7 +358,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                     {!out && <div className="w-7 shrink-0">{!joinNext && <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={28} />}</div>}
                     <div className={`flex max-w-[75%] flex-col ${out ? 'items-end' : 'items-start'}`}>
                       <div {...(canAct ? longPress(() => setReactFor(m.id)) : {})} className={`transition-shadow duration-300 ${flash === m.id ? 'rounded-2xl ring-4 ring-brand-500/40' : ''}`} title={`${m.sent_by ? `${m.sent_by} · ` : ''}${new Date(m.created_at).toLocaleString()}`}>
-                        {emojiOnly ? <p className="px-1 text-5xl leading-tight">{m.body}</p> : m.attachments?.length > 0 && m.attachments.every((x: any) => x.type === 'image' || x.type === 'sticker') ? (
+                        {emojiOnly ? <p className="px-1 text-5xl leading-tight">{m.body}</p> : m.attachments?.length > 0 && m.attachments.every((x: any) => x.type === 'image' || x.type === 'sticker' || x.type === 'video') ? (
                           <div className={`overflow-hidden rounded-[20px] ${corner}`}><Attachments items={m.attachments} onLoad={stickToBottom} /></div>
                         ) : (
                           <div className={`rounded-[20px] px-3.5 py-2 text-[15px] leading-relaxed ${corner} ${out ? (m.kind === 'template' ? 'border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'bg-brand-600 text-white dark:text-stone-950') : 'bg-white shadow-sm dark:bg-stone-800'}`}>
@@ -373,7 +396,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
               {needsAgent && (
                 <div className="anim-drop mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
                   <Clock className="h-4 w-4 shrink-0" /><span className="flex-1">Over 24h. Send as a human agent? Only for replies you typed.</span>
-                  <Button size="sm" onClick={() => send(true)} loading={sending}>Send</Button><Button size="sm" variant="ghost" onClick={() => setNeedsAgent(false)}>Cancel</Button>
+                  <Button size="sm" onClick={() => send(true)} loading={sending}>Send</Button>{can('send_individual') && <Button size="sm" variant="secondary" onClick={() => { setNeedsAgent(false); setTplOpen(true); }}><Zap className="h-3.5 w-3.5" />Template</Button>}<Button size="sm" variant="ghost" onClick={() => setNeedsAgent(false)}>Cancel</Button>
                 </div>
               )}
               <ErrorNote error={err} />
@@ -382,7 +405,9 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                 <div className="mb-2 flex gap-2 overflow-x-auto pb-1 pr-1 pt-2" aria-label="Files to send">
                   {files.map((f) => (
                     <div key={f.id} className="anim-badge relative shrink-0" title={f.file.name}>
-                      {f.url ? <img src={f.url} alt="Photo to send" className="h-14 w-14 rounded-xl object-cover" />
+                      {f.url && f.file.type.startsWith('video/') ? <span className="relative block h-14 w-14 overflow-hidden rounded-xl bg-stone-900"><video src={f.url} muted preload="metadata" className="h-full w-full object-cover" /><Play className="absolute inset-0 m-auto h-5 w-5 fill-white text-white drop-shadow" /></span>
+                        : f.file.type.startsWith('audio/') ? <span className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-brand-50 text-[10px] font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200"><Mic className="mb-0.5 h-5 w-5" />Voice</span>
+                        : f.url ? <img src={f.url} alt="Photo to send" className="h-14 w-14 rounded-xl object-cover" />
                         : <span className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-stone-100 text-[10px] font-semibold text-stone-500 dark:bg-stone-800"><FileText className="mb-0.5 h-5 w-5" />PDF</span>}
                       <button onClick={() => removeFile(f.id)} title="Remove" aria-label="Remove file" className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-stone-900 text-white shadow ring-2 ring-white hover:bg-stone-700 dark:bg-stone-200 dark:text-stone-900 dark:ring-stone-900"><X className="h-3 w-3" /></button>
                     </div>
@@ -393,10 +418,10 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
               {attachOpen && (
                 <div ref={attachRef} role="menu" aria-label="Attach" className="anim-pop-up absolute bottom-full left-0 z-30 mb-2 w-56 origin-bottom-left rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xl dark:border-stone-700 dark:bg-stone-900">
                   <MenuItem icon={<ImageIcon />} tone="bg-sky-500" label="Photos" hint="JPEG, PNG, WebP, GIF" onClick={() => choose(ACCEPT_PHOTOS)} />
+                  <MenuItem icon={<Film />} tone="bg-rose-500" label="Video" hint="MP4 or MOV, up to 25 MB" onClick={() => choose(ACCEPT_VIDEOS)} />
                   <MenuItem icon={<FileText />} tone="bg-violet-500" label="Document" hint="PDF" onClick={() => choose(ACCEPT_DOCS)} />
                   <div className="my-1 h-px bg-stone-100 dark:bg-stone-800" />
                   <MenuItem icon={<MessageSquareText />} tone="bg-brand-600" label="Saved replies" hint="or type / in the box" onClick={() => { setAttachOpen(false); setSavedOpen(true); }} />
-                  {can('send_individual') && <MenuItem icon={<Zap />} tone="bg-amber-500" label="Template" hint="Works after 24 hours" onClick={() => { setAttachOpen(false); setTplOpen(true); }} />}
                 </div>
               )}
               {(savedOpen || slash !== null) && (
@@ -416,6 +441,15 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
               )}
               {emojiOpen && <div ref={emojiRef} className="anim-pop-up absolute bottom-full left-0 z-30 origin-bottom-left mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></div>}
               <div className="flex items-end gap-0.5 rounded-[22px] border border-stone-200 bg-stone-50 p-1 transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900">
+                {voice.recording ? (<>
+                  <button onClick={voice.cancel} title="Delete recording" aria-label="Delete recording" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"><Trash2 className="h-[18px] w-[18px]" /></button>
+                  <div className="flex min-h-9 flex-1 items-center gap-2.5 px-2" role="status" aria-live="polite">
+                    <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-rose-500 motion-reduce:animate-none" />
+                    <span className="text-sm font-medium tabular-nums">{clock(voice.seconds)}</span>
+                    <span className="muted truncate text-xs">Recording a voice message · up to {MAX_VOICE_SECONDS / 60} min</span>
+                  </div>
+                  <button onClick={voice.stopAndSend} title="Send voice message" aria-label="Send voice message" className="anim-badge grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
+                </>) : (<>
                 <button onPointerDown={(e) => attachOpen && e.stopPropagation()} onClick={() => setAttachOpen((o) => !o)} title="Attach" aria-label="Attach" aria-haspopup="menu" aria-expanded={attachOpen}
                   className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-stone-200/70 dark:hover:bg-stone-800 ${attachOpen ? 'bg-stone-200/70 text-brand-600 dark:bg-stone-800' : 'text-stone-500 hover:text-brand-600'}`}><Paperclip className="h-[18px] w-[18px]" /></button>
                 <input ref={fileInput} type="file" accept={ACCEPT_ALL} className="hidden" multiple onChange={(e) => { pickFiles(e.target.files); e.target.value = ''; e.target.accept = ACCEPT_ALL; }} />
@@ -424,9 +458,11 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   onChange={(e) => { setText(e.target.value); if (e.target.value && !e.target.value.startsWith('/')) typing(); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
                   onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); pickFiles(e.clipboardData.files); } }}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (slash !== null && savedMatches[0]) pickSaved(savedMatches[0]); else send(); } if (e.key === 'Escape' && slash !== null) setText(''); if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
+                {!text.trim() && !files.length && <button onClick={voice.start} disabled={sending} title="Record a voice message" aria-label="Record a voice message" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200/70 hover:text-brand-600 disabled:opacity-40 dark:hover:bg-stone-800"><Mic className="h-[18px] w-[18px]" /></button>}
                 {text.trim() || files.length
                   ? <button key="send" onClick={() => send()} disabled={sending} title="Send" aria-label="Send" className="anim-badge grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
                   : <button key="like" onClick={() => send(false, '👍')} disabled={sending} title="Send a like" aria-label="Send a like" className="anim-badge grid h-9 w-9 shrink-0 place-items-center rounded-full text-brand-600 transition-colors hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-stone-800"><ThumbsUp className="h-5 w-5 fill-current" /></button>}
+                </>)}
               </div>
             </div>
           </div>
@@ -595,7 +631,11 @@ function Attachments({ items, onLoad }: { items: { type: string; url: string; na
       {items.map((a, i) => (a.type === 'image' || a.type === 'sticker') && !broken[i]
         ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={a.type === 'sticker' ? 'Sticker' : 'Photo from customer'} loading="lazy" referrerPolicy="no-referrer"
             onLoad={onLoad} onError={() => setBroken((b) => ({ ...b, [i]: true }))} className={`${a.type === 'sticker' ? 'max-h-24' : 'max-h-64'} max-w-full rounded-lg`} /></a>
-        : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="block font-medium text-brand-600 underline">{broken[i] ? `${a.type === 'sticker' ? 'Sticker' : 'Photo'} no longer available on Facebook` : a.name ? a.name : `Open ${names[a.type] ?? 'attachment'}`}</a>)}
+        : a.type === 'video' && !broken[i]
+          ? <video key={i} src={a.url} controls preload="metadata" playsInline onLoadedMetadata={onLoad} onError={() => setBroken((b) => ({ ...b, [i]: true }))} className="max-h-72 max-w-full rounded-lg bg-stone-900" />
+        : a.type === 'audio' && !broken[i]
+          ? <audio key={i} src={a.url} controls preload="metadata" onError={() => setBroken((b) => ({ ...b, [i]: true }))} className="h-10 w-64 max-w-full" />
+        : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="block font-medium text-brand-600 underline">{broken[i] ? `${a.type === 'sticker' ? 'Sticker' : a.type === 'video' ? 'Video' : a.type === 'audio' ? 'Voice message' : 'Photo'} no longer available` : a.name ? a.name : `Open ${names[a.type] ?? 'attachment'}`}</a>)}
     </div>
   );
 }

@@ -38,6 +38,8 @@ export const config = {
     driver: (process.env.STORAGE_DRIVER ?? 'local') as 'local' | 's3',
     localDir: process.env.STORAGE_DIR ?? './storage',
     maxReceiptBytes: 5 * 1024 * 1024,
+    /** Messenger accepts attachments up to 25 MB; photos and PDFs stay at 5 MB. */
+    maxChatVideoBytes: 25 * 1024 * 1024,
   },
   smtp: {
     host: process.env.SMTP_HOST ?? '',

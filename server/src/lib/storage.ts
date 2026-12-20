@@ -49,5 +49,12 @@ export function sniffMime(buf: Buffer): string | null {
   if (buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
   if (buf.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
   if (['GIF87a', 'GIF89a'].includes(buf.subarray(0, 6).toString())) return 'image/gif';
+  if (buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WAVE') return 'audio/wav';
+  // ISO media: "ftyp" at byte 4, then the brand. QuickTime files say "qt  "; everything else in this family is played as MP4.
+  if (buf.subarray(4, 8).toString() === 'ftyp') {
+    const brand = buf.subarray(8, 12).toString();
+    if (brand === 'qt  ') return 'video/quicktime';
+    if (/^(isom|iso[2-9]|mp4[12]|avc1|M4V |mmp4|dash|3gp[4-6])$/.test(brand)) return 'video/mp4';
+  }
   return null;
 }

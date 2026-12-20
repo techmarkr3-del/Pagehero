@@ -131,3 +131,39 @@ describe('Meta error hints', () => {
     spy.mockRestore();
   });
 });
+
+describe('videos and voice messages', () => {
+  const MP4 = Buffer.concat([Buffer.from('0000001866747970', 'hex'), Buffer.from('isom'), Buffer.alloc(64)]);
+  const MOV = Buffer.concat([Buffer.from('0000001466747970', 'hex'), Buffer.from('qt  '), Buffer.alloc(64)]);
+  const wav = () => { const b = Buffer.alloc(44 + 32); b.write('RIFF', 0); b.writeUInt32LE(36 + 32, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.write('data', 36); return b; };
+
+  it('sends MP4 and MOV videos and WAV voice messages with the right Messenger type', async () => {
+    const { A, lead } = await chat();
+    const spy = vi.spyOn(meta, 'sendAttachment');
+    for (const [buf, name, type, mime, label] of [[MP4, 'clip.mp4', 'video', 'video/mp4', '[Video]'], [MOV, 'clip.mov', 'video', 'video/quicktime', '[Video]'], [wav(), 'voice.wav', 'audio', 'audio/wav', '[Voice message]']] as const) {
+      const r = await A.c.post(`/api/leads/${lead}/attachment`).attach('file', buf, name);
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(spy.mock.calls.at(-1)?.[3]).toMatchObject({ type, mime });
+      expect(r.body).toMatchObject({ body: label, attachments: [{ type }] });
+    }
+    spy.mockRestore();
+  });
+
+  it('lets videos be up to 25 MB but keeps photos at 5 MB', async () => {
+    const { A, lead } = await chat();
+    const bigPhoto = Buffer.concat([PNG, Buffer.alloc(6 * 1024 * 1024)]);
+    expect((await A.c.post(`/api/leads/${lead}/attachment`).attach('file', bigPhoto, 'big.png')).status).toBe(400);
+    const bigVideo = Buffer.concat([MP4, Buffer.alloc(6 * 1024 * 1024)]);
+    expect((await A.c.post(`/api/leads/${lead}/attachment`).attach('file', bigVideo, 'big.mp4')).status).toBe(200);
+    const tooBig = Buffer.concat([MP4, Buffer.alloc(26 * 1024 * 1024)]);
+    const r = await A.c.post(`/api/leads/${lead}/attachment`).attach('file', tooBig, 'huge.mp4');
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/25 MB/);
+  });
+
+  it('does not take a video as a payment receipt', async () => {
+    const A = await signup();
+    const r = await A.c.post('/api/billing/payments').field('plan_key', 'basic').field('method', 'bank_transfer').attach('receipt', MP4, 'r.mp4');
+    expect(r.status).toBe(400);
+  });
+});
