@@ -213,7 +213,7 @@ function More({ label, open, onToggle, children }: { label: string; open: boolea
       <button type="button" onClick={onToggle} aria-expanded={open} className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline dark:text-brand-200">
         <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />{label}
       </button>
-      {open && <div className="mt-3 rounded-xl bg-stone-50 p-4 dark:bg-stone-900/60">{children}</div>}
+      {open && <div className="anim-drop mt-3 rounded-xl bg-stone-50 p-4 dark:bg-stone-900/60">{children}</div>}
     </div>
   );
 }

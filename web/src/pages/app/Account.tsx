@@ -102,7 +102,7 @@ export function Billing() {
         </Card>
         <Card title="Messages this cycle" className="md:col-span-2">
           <p className="text-2xl font-semibold tabular-nums">{fmt(data.usage.used)} <span className="muted text-base font-normal">/ {fmt(data.usage.limit)}</span></p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className="h-full bg-brand-600" style={{ width: `${pct}%` }} /></div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className="h-full bg-brand-600 transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} /></div>
           <p className="muted mt-2 text-xs">Shared by your whole team. Resets on each payment.</p>
         </Card>
       </div>
