@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, Pause, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Empty, ErrorNote, Modal, Spinner, Tabs, usePageTitle } from '../../components/ui';
 import { ago, renderTemplate } from '../../lib/format';
-import { clock, EmojiPicker, isEmojiOnly, MAX_VOICE_SECONDS, useVoiceRecorder, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
+import { clock, EmojiPicker, isEmojiOnly, LiveWaveform, MAX_VOICE_SECONDS, useVoiceRecorder, VoicePreview, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
 
 export function Inbox() {
   const [sp, setSp] = useSearchParams();
@@ -451,11 +451,16 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
               <div className="flex items-end gap-0.5 rounded-[22px] border border-stone-200/70 bg-white p-1 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-800 dark:bg-stone-900">
                 {voice.recording ? (<>
                   <button onClick={voice.cancel} title="Delete recording" aria-label="Delete recording" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"><Trash2 className="h-[18px] w-[18px]" /></button>
-                  <div className="flex min-h-9 flex-1 items-center gap-2.5 px-2" role="status" aria-live="polite">
-                    <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-rose-500 motion-reduce:animate-none" />
-                    <span className="text-sm font-medium tabular-nums">{clock(voice.seconds)}</span>
-                    <span className="muted truncate text-xs">Recording a voice message · up to {MAX_VOICE_SECONDS / 60} min</span>
+                  <div className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 px-1" role="status" aria-live="polite" aria-label={voice.state === 'paused' ? 'Recording paused' : 'Recording a voice message'}>
+                    {voice.state === 'recording' ? (<>
+                      <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-rose-500 motion-reduce:animate-none" />
+                      <span className="w-9 shrink-0 text-sm font-medium tabular-nums">{clock(voice.seconds)}</span>
+                      <LiveWaveform levels={voice.levels} />
+                    </>) : <VoicePreview url={voice.preview} levels={voice.levels} seconds={voice.seconds} />}
                   </div>
+                  {voice.state === 'recording'
+                    ? <button onClick={voice.pause} title={`Pause to listen back (up to ${MAX_VOICE_SECONDS / 60} min)`} aria-label="Pause recording" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"><Pause className="h-[18px] w-[18px] fill-current" /></button>
+                    : <button onClick={voice.resume} title="Keep recording" aria-label="Resume recording" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10"><Mic className="h-[18px] w-[18px]" /></button>}
                   <button onClick={voice.stopAndSend} title="Send voice message" aria-label="Send voice message" className="anim-badge grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
                 </>) : (<>
                 <button onPointerDown={(e) => attachOpen && e.stopPropagation()} onClick={() => setAttachOpen((o) => !o)} title="Attach" aria-label="Attach" aria-haspopup="menu" aria-expanded={attachOpen}
