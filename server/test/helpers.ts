@@ -36,7 +36,10 @@ export async function connectPages(c: ReturnType<typeof client>) {
   return (await c.get('/api/pages')).body as any[];
 }
 
-export async function inbound(c: ReturnType<typeof client>, pageId: string, name: string, psid?: string) {
+/** A random PSID the simulator treats as reachable: it refuses any PSID ending in 13 (see meta/client.ts). */
+const reachablePsid = () => { let p; do p = String(Math.floor(1e15 + Math.random() * 9e15)); while (p.endsWith('13')); return p; };
+
+export async function inbound(c: ReturnType<typeof client>, pageId: string, name: string, psid: string = reachablePsid()) {
   const r = await c.post(`/api/pages/${pageId}/simulate-inbound`).send({ name, text: 'Hello there', psid });
   const lead = await one('SELECT id FROM leads WHERE psid=$1 AND page_id=$2', [r.body.psid, pageId]);
   return lead.id as string;
