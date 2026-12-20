@@ -550,7 +550,6 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
       )}
       footer={(
         <SaveBar note={err ? <span className="text-rose-700 dark:text-rose-300">{err}</span> : !f.email ? <span className="muted">Add their email to send the invite.</span> : !setup.page_ids.length ? <span className="muted">No Pages turned on yet.</span> : null}>
-          <Button variant="ghost" onClick={() => close()}>Cancel</Button>
           <Button onClick={send} disabled={!f.email} loading={sending}><Send className="h-4 w-4" />Send invite</Button>
         </SaveBar>
       )} />
@@ -576,7 +575,6 @@ function EditModal({ emp, pages, templates, onClose }: { emp: any; cat: any; pag
       footer={(
         <SaveBar note={err ? <span className="text-rose-700 dark:text-rose-300">{err}</span> : dirty ? <span className="font-medium">You have unsaved changes</span> : <span className="muted">No changes yet</span>}>
           {dirty && <Button variant="ghost" onClick={() => setSetup(start)}>Reset</Button>}
-          <Button variant="ghost" onClick={onClose}>{dirty ? 'Cancel' : 'Close'}</Button>
           <Button onClick={save} loading={saving} disabled={!dirty}>Save changes</Button>
         </SaveBar>
       )} />
