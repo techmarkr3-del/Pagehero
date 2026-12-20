@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, ChevronDown, Clock, Contact, Download, Eye, EyeOff, FileText, Gauge, Hash, Hourglass,
-  Image as ImageIcon, KeyRound, LayoutDashboard, Link2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, ShieldCheck, SlidersHorizontal,
-  StickyNote, Tags, Trash2, UserPlus, UserRound, Users, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Clock, Contact, Download, Eye, EyeOff, FileText, Hash, Hourglass,
+  LayoutDashboard, Link2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
+  Tags, Trash2, UserPlus, UserRound, Users, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge } from '../../components/ui';
@@ -32,7 +32,7 @@ export function Employees() {
         {!data.employees.length ? <Empty icon={<Users className="h-5 w-5" />} title="No employees yet" action={<Button onClick={() => setInvite(true)} disabled={full}><UserPlus className="h-4 w-4" />Add employee</Button>} /> : (
           <ul className="divide-y divide-stone-100 dark:divide-stone-800">
             {data.employees.map((e: any) => {
-              const role = (e.access && matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates.all)?.name) || 'Custom';
+              const role = (e.access && matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates)?.name) || 'Custom';
               return (
                 <li key={e.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -110,12 +110,17 @@ const sameAccess = (a: Access, b: Access) => (Object.keys(b) as (keyof Access)[]
 const sameLimits = (a: Limits, b: Limits) => { const x = cleanLimits(a), y = cleanLimits(b); return LIMIT_KEYS.every((k) => x[k] === y[k]); };
 
 /** The template whose settings match exactly, if any. Pages are never part of a template. */
-function matchTemplate(s: Setup, all: Template[]) {
-  return all.find((t) => sameSet(s.permissions, t.permissions) && sameAccess(s.access, t.access) && sameLimits(s.limits, t.limits ?? {}));
+/** The role picked last if the settings still match it, otherwise your own roles before the built-in ones,
+ *  so a saved role with the same settings as a built-in one still shows as chosen. */
+function matchTemplate(s: Setup, t: { data?: { builtin: Template[]; saved: Template[] } | null }, picked?: string | null) {
+  const same = (x: Template) => sameSet(s.permissions, x.permissions) && sameAccess(s.access, x.access) && sameLimits(s.limits, x.limits ?? {});
+  const all = [...(t.data?.saved ?? []), ...(t.data?.builtin ?? [])];
+  const p = picked ? all.find((x) => x.id === picked) : undefined;
+  return p && same(p) ? p : all.find(same);
 }
 
 function useTemplates() {
-  const t = useApi<{ builtin: Template[]; saved: Template[] }>('/api/team/templates');
+  const t = useApi<{ builtin: Template[]; saved: Template[]; hidden?: Template[] }>('/api/team/templates');
   const all = [...(t.data?.builtin ?? []), ...(t.data?.saved ?? [])];
   return { ...t, all };
 }
@@ -172,20 +177,6 @@ function Segmented<T extends string>({ value, onChange, options, label }: { valu
   );
 }
 
-/** One section of the editor: an icon, a short title, and its controls. */
-function Block({ icon, title, aside, children }: { icon: ReactNode; title: string; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <div className="flex items-center gap-2">
-        <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200 [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
-        <h3 className="text-sm font-semibold">{title}</h3>
-        <span className="flex-1" />{aside}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 /** A choice card: icon, label, one short line. */
 function Choice({ on, onClick, icon, label, hint }: { on: boolean; onClick: () => void; icon: ReactNode; label: string; hint?: string }) {
   return (
@@ -197,51 +188,84 @@ function Choice({ on, onClick, icon, label, hint }: { on: boolean; onClick: () =
   );
 }
 
-/** A small on/off pill with an icon. */
-function Pill({ on, onClick, icon, children }: { on: boolean; onClick: () => void; icon?: ReactNode; children: ReactNode }) {
+/** A settings row: a plain sentence on the left, the control on the right. */
+function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={on}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5 ${on ? 'border-brand-600 bg-brand-600 text-white dark:text-stone-950' : 'border-stone-200 text-stone-600 hover:border-stone-300 dark:border-stone-700 dark:text-stone-300'}`}>
-      {on ? <Check /> : icon}{children}
-    </button>
-  );
-}
-
-function More({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: ReactNode }) {
-  return (
-    <div>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline dark:text-brand-200">
-        <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />{label}
-      </button>
-      {open && <div className="anim-drop mt-3 rounded-xl bg-stone-50 p-4 dark:bg-stone-900/60">{children}</div>}
-    </div>
-  );
-}
-
-function Line({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 py-2">
-      <span className="flex items-center gap-2.5 text-sm font-medium [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-stone-400">{icon}{title}</span>
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5">
+      <span className="min-w-0 max-w-xl"><span className="block text-sm font-medium">{title}</span>{hint && <span className="muted mt-0.5 block text-xs leading-relaxed">{hint}</span>}</span>
       {children}
     </div>
   );
 }
 
-function AccessEditor({ value, onChange, pages, templates }: { value: Setup; onChange: (s: Setup) => void; pages: any[]; cat?: any; templates: ReturnType<typeof useTemplates> }) {
+/** An on/off switch. */
+function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-700'}`}>
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${on ? 'left-[22px]' : 'left-0.5'}`} />
+    </button>
+  );
+}
+
+/** A group of rows under a heading, divided by thin lines. */
+function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="border-b border-stone-200 pb-6 last:border-0 dark:border-stone-800">
+      <h3 className="text-base font-semibold">{title}</h3>
+      {hint && <p className="muted mt-0.5 text-sm">{hint}</p>}
+      <div className="mt-2 divide-y divide-stone-100 dark:divide-stone-800/70">{children}</div>
+    </section>
+  );
+}
+
+const AREA_HINT: Record<string, Record<string, string>> = {
+  inbox: { off: 'They can’t open chats.', read: 'They can read chats but can’t reply.', reply: 'They can read chats and reply to customers.', custom: 'A custom mix.' },
+  leads: { off: 'They can’t open the leads list.', view: 'They can see the leads list.', export: 'They can see and download the leads list.', custom: 'A custom mix.' },
+  campaigns: { off: 'They can’t open campaigns.', results: 'They can see campaign results only.', create: 'They can make campaigns. You approve each one before it sends.', send: 'They can make and send campaigns.', custom: 'A custom mix.' },
+};
+const LEVEL_WORD: Record<string, string> = { off: 'Off', read: 'Read', reply: 'Reply', view: 'View', export: 'Export', results: 'Results', create: 'Draft', send: 'Send', custom: 'Custom' };
+const EXTRA_HINT: Record<string, string> = {
+  view_dashboard: 'See the dashboard with totals and charts.', view_pages: 'See the list of your connected Pages.', assign_leads: 'Hand chats to other employees.',
+  manage_labels: 'Create, rename and delete labels.', manage_templates: 'Create and edit message templates.', export_campaign_results: 'Download campaign results as a file.',
+  connect_pages: 'Connect new Facebook Pages to your account.', view_employee_activity: 'See what other employees did.',
+};
+
+type Section = 'details' | 'role' | 'pages' | 'do' | 'see';
+
+/**
+ * The full-screen access settings, laid out like a settings app: sections on the left, one section at a time in
+ * the middle, and a summary with a live preview on the right. Used for both inviting and editing.
+ */
+function AccessScreen({ open, title, subtitle, value, onChange, pages, templates, who, details, footer, onClose }: {
+  open: boolean; title: string; subtitle?: string; value: Setup; onChange: (s: Setup) => void; pages: any[]; templates: ReturnType<typeof useTemplates>;
+  who?: string; details?: ReactNode; footer: ReactNode; onClose: () => void;
+}) {
+  const [tab, setTab] = useState<Section>(details ? 'details' : 'role');
+  const [picked, setPicked] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [preview, setPreview] = useState<any>(null);
-  const [moreDo, setMoreDo] = useState(LIMIT_KEYS.some((k) => value.limits[k] != null));
-  const [moreSee, setMoreSee] = useState(privacyOf(value.access) === 'custom');
-  const current = matchTemplate(value, templates.all);
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    if (!moreSee) return;
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
+    window.addEventListener('keydown', k);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = prev; };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
     api.post('/api/team/employees/preview', { permissions: value.permissions, access: value.access }).then((r: any) => setPreview(r.preview)).catch(() => {});
-  }, [moreSee, value.permissions, value.access]);
+  }, [open, value.permissions, value.access]);
+  if (!open) return null;
 
+  const current = matchTemplate(value, templates, picked);
   const perm = (k: string) => value.permissions.includes(k);
-  const setPerm = (k: string, on: boolean) => onChange({ ...value, permissions: on ? [...value.permissions, k] : value.permissions.filter((x) => x !== k) });
+  const setPerm = (k: string, on: boolean) => onChange({ ...value, permissions: on ? [...value.permissions.filter((x) => x !== k), k] : value.permissions.filter((x) => x !== k) });
   const setA = <K extends keyof Access>(k: K) => (v: Access[K]) => onChange({ ...value, access: { ...value.access, [k]: v } });
   const setLevel = (a: Area, id: string) => {
     const l = a.levels.find((x) => x.id === id)!;
@@ -249,126 +273,255 @@ function AccessEditor({ value, onChange, pages, templates }: { value: Setup; onC
       access: a.id === 'campaigns' ? { ...value.access, campaign_approval: false } : value.access });
   };
   const apply = (t: Template) => {
+    setPicked(t.id);
     onChange({ ...value, permissions: [...t.permissions], access: { ...t.access }, limits: { ...(t.limits ?? {}) } });
     setNote(null);
+  };
+  const remove = async (t: Template) => {
+    setErr(null);
+    try { await api.del(`/api/team/templates/${t.id}`); if (picked === t.id) setPicked(null); setNote(`Deleted “${t.name}”`); templates.reload(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const restore = async (t: Template) => {
+    setErr(null);
+    try { await api.post(`/api/team/templates/${t.id}/restore`, {}); setNote(`Brought back “${t.name}”`); templates.reload(); } catch (e: any) { setErr(e.message); }
   };
   const save = async () => {
     if (!naming?.trim()) return;
     setErr(null);
     try {
       const r: any = await api.post('/api/team/templates', { name: naming.trim(), permissions: value.permissions, access: value.access, limits: cleanLimits(value.limits) });
-      setNote(r.updated ? `Updated “${r.name}”` : `Saved “${r.name}”`);
-      setNaming(null); templates.reload();
+      setPicked(r.id); setNote(r.updated ? `Updated “${r.name}”` : `Saved “${r.name}”`); setNaming(null); templates.reload();
     } catch (e: any) { setErr(e.message); }
   };
   const campaignsOn = areaLevel(AREAS[2], value) !== 'off';
   const allPages = pages.length > 0 && value.page_ids.length === pages.length;
   const togglePage = (id: string) => onChange({ ...value, page_ids: value.page_ids.includes(id) ? value.page_ids.filter((x) => x !== id) : [...value.page_ids, id] });
+  const pageNames = pages.filter((p) => value.page_ids.includes(p.id)).map((p) => p.name);
+  const privacy = PRIVACY.find((p) => p.id === privacyOf(value.access));
+  const saved = templates.data?.saved ?? [];
+  const name = who || 'They';
+
+  const nav: [Section, string, ReactNode, string?][] = [
+    ...(details ? [['details', 'Details', <Mail />] as [Section, string, ReactNode]] : []),
+    ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
+    ['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'],
+    ['see', 'Privacy', <Eye />, privacy?.label ?? 'Custom'],
+    ['do', 'Permissions', <SlidersHorizontal />],
+  ];
 
   return (
-    <div className="space-y-7">
-      <Block icon={<BadgeCheck />} title="Role" aside={!current && <span className="muted text-xs">Custom</span>}>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {templates.all.map((t) => <Choice key={t.id} on={current?.id === t.id} onClick={() => apply(t)} icon={roleIcon(t)} label={t.name} hint={t.builtin ? ROLE_HINT[t.id] ?? t.description : 'Your role'} />)}
-        </div>
-      </Block>
-
-      <Block icon={<Building2 />} title="Pages" aside={pages.length > 1 && (
-        <button type="button" className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-200" onClick={() => onChange({ ...value, page_ids: allPages ? [] : pages.map((p) => p.id) })}>{allPages ? 'Clear' : 'All'}</button>)}>
-        {pages.length ? (
-          <div className="flex flex-wrap gap-2">{pages.map((p) => <Pill key={p.id} on={value.page_ids.includes(p.id)} onClick={() => togglePage(p.id)} icon={<Plus />}>{p.name}</Pill>)}</div>
-        ) : <p className="muted text-sm">Connect a Page first.</p>}
-        <Line icon={<MessagesSquare />} title="Chats they get">
-          <Segmented label="Chats they get" value={value.access.lead_scope} onChange={setA('lead_scope')}
-            options={[['assigned_pages', 'On their Pages'], ['assigned_leads', 'Assigned only'], ['all', 'All Pages']]} />
-        </Line>
-      </Block>
-
-      <Block icon={<KeyRound />} title="Can do">
-        <div className="divide-y divide-stone-100 dark:divide-stone-800">
-          {AREAS.map((a) => {
-            const lvl = areaLevel(a, value);
-            return (
-              <Line key={a.id} icon={a.icon} title={a.title}>
-                <span className="flex items-center gap-2">
-                  {lvl === 'custom' && <span className="muted text-xs">Custom</span>}
-                  <Segmented label={a.title} value={lvl} onChange={(v) => setLevel(a, v)} options={a.levels.map((l) => [l.id, l.label] as [string, string])} />
-                </span>
-              </Line>
-            );
-          })}
-        </div>
-        {areaLevel(AREAS[2], value) === 'create' && <p className="muted flex items-center gap-1.5 text-xs"><ShieldCheck className="h-3.5 w-3.5" />You approve their campaigns before they send.</p>}
-        <More label="More" open={moreDo} onToggle={() => setMoreDo(!moreDo)}>
-          <div className="flex flex-wrap gap-2">
-            {EXTRAS.map(([k, l, icon]) => <Pill key={k} on={perm(k)} onClick={() => setPerm(k, !perm(k))} icon={icon}>{l}</Pill>)}
+    <div className="anim-fade fixed inset-0 z-50 flex flex-col bg-white md:flex-row dark:bg-stone-950" role="dialog" aria-modal="true" aria-label={title}>
+      {/* Sections */}
+      <nav className="shrink-0 border-b border-stone-200 bg-stone-50 md:w-64 md:border-b-0 md:border-r lg:w-72 dark:border-stone-800 dark:bg-stone-900/60">
+        <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-4 md:block md:px-5 md:pt-10">
+          <div className="min-w-0">
+            <p className="muted truncate text-xs font-medium">{subtitle ?? 'Employee access'}</p>
+            <p className="truncate text-sm font-semibold">{title}</p>
           </div>
-          {campaignsOn && (<>
-            <p className="mb-2 mt-5 flex items-center gap-2 text-sm font-medium"><Gauge className="h-4 w-4 text-stone-400" />Limits <span className="muted font-normal">· empty = no limit</span></p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {([['max_campaigns_per_day', 'Campaigns / day'], ['max_messages_per_campaign', 'Per campaign'], ['max_messages_per_day', 'Messages / day'], ['max_scheduled_campaigns', 'Scheduled']] as const).map(([k, l]) => (
-                <Field key={k} label={l}><input className="input" type="number" min={0} placeholder="∞" value={value.limits[k] ?? ''}
-                  onChange={(e) => onChange({ ...value, limits: { ...value.limits, [k]: e.target.value === '' ? null : Number(e.target.value) } })} /></Field>
-              ))}
-            </div>
-          </>)}
-        </More>
-      </Block>
-
-      <Block icon={<Eye />} title="Can see">
-        <div className="grid gap-2 sm:grid-cols-3">
-          {PRIVACY.map((p) => <Choice key={p.id} on={privacyOf(value.access) === p.id} onClick={() => onChange({ ...value, access: { ...value.access, ...p.access } })} icon={p.icon} label={p.label} hint={p.hint} />)}
+          <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-stone-300 text-stone-500 hover:bg-stone-100 md:hidden dark:border-stone-700"><X className="h-4 w-4" /></button>
         </div>
-        <More label="Customize" open={moreSee} onToggle={() => setMoreSee(!moreSee)}>
-          <div className="grid gap-6 md:grid-cols-[1fr_220px]">
-            <div className="divide-y divide-stone-200/70 dark:divide-stone-800">
-              <Line icon={<UserRound />} title="Name"><Segmented label="Customer name" value={value.access.customer_name} onChange={setA('customer_name')} options={[['show', 'Full'], ['mask', 'Partial']]} /></Line>
-              <Line icon={<ImageIcon />} title="Photo"><Segmented label="Profile photo" value={value.access.customer_photo} onChange={setA('customer_photo')} options={[['show', 'Show'], ['blur', 'Blur'], ['hide', 'Hide']]} /></Line>
-              <Line icon={<Building2 />} title="Page name"><Segmented label="Page name" value={value.access.page_name} options={[['show', 'Show'], ['mask', 'Partial'], ['hide', 'Hide']]}
-                // A visible photo or link would give the Page away, so hiding the name switches them off too.
-                onChange={(v) => onChange({ ...value, access: { ...value.access, page_name: v, ...(v === 'hide' ? { show_page_photo: false, show_page_link: false } : {}) } })} /></Line>
-              <div className="flex flex-wrap gap-2 pt-3">
-                <Pill on={value.access.show_phone} onClick={() => setA('show_phone')(!value.access.show_phone)} icon={<Phone />}>Phone</Pill>
-                <Pill on={value.access.show_email} onClick={() => setA('show_email')(!value.access.show_email)} icon={<Mail />}>Email</Pill>
-                <Pill on={value.access.show_psid} onClick={() => setA('show_psid')(!value.access.show_psid)} icon={<Hash />}>Full PSID</Pill>
-                <Pill on={perm('view_notes')} onClick={() => setPerm('view_notes', !perm('view_notes'))} icon={<StickyNote />}>Notes</Pill>
-                <Pill on={perm('view_labels')} onClick={() => setPerm('view_labels', !perm('view_labels'))} icon={<Tags />}>Labels</Pill>
-                <Pill on={value.access.show_page_photo} onClick={() => setA('show_page_photo')(!value.access.show_page_photo)} icon={<ImageIcon />}>Page photo</Pill>
-                <Pill on={value.access.show_page_link} onClick={() => setA('show_page_link')(!value.access.show_page_link)} icon={<Link2 />}>Page link</Pill>
-              </div>
-            </div>
-            {/* Preview styled like their Inbox, so the owner sees the result, not a table of settings. */}
-            <div>
-              <p className="muted mb-2 text-xs">They see</p>
-              <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-700 dark:bg-stone-900">
-                {preview ? (<>
-                  <div className="flex items-center gap-3"><Avatar name={preview.photo_mode === 'hide' ? '?' : preview.name || '?'} src={preview.profile_pic_url} blur={preview.photo_mode === 'blur'} size={40} />
-                    <div className="min-w-0"><p className="truncate text-sm font-semibold">{preview.name}</p><p className="muted truncate text-xs">{preview.page_name}</p></div></div>
-                  <dl className="mt-3 space-y-1.5 border-t border-stone-100 pt-3 text-xs dark:border-stone-800">
-                    {([[<Phone />, preview.phone ?? '—'], [<Mail />, preview.email ?? '—'], [<Hash />, preview.psid]] as [ReactNode, string][]).map(([k, v], i) => (
-                      <div key={i} className="flex items-center gap-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-stone-400">{k}<dd className="truncate font-mono">{v}</dd></div>
+        <ul className="flex gap-1 overflow-x-auto px-3 pb-3 md:mt-3 md:block md:space-y-0.5 md:overflow-visible">
+          {nav.map(([id, label, icon, badge]) => (
+            <li key={id} className="shrink-0">
+              <button type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined}
+                className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors [&_svg]:h-4 [&_svg]:w-4 ${tab === id ? 'bg-stone-200/80 font-semibold text-stone-900 dark:bg-stone-800 dark:text-white' : 'text-stone-600 hover:bg-stone-200/50 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800/60 dark:hover:text-white'}`}>
+                {icon}<span className="flex-1 text-left">{label}</span>
+                {badge && <span className="muted hidden max-w-[7rem] truncate text-xs font-normal md:inline">{badge}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {/* One section at a time */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex max-w-5xl gap-8 px-4 py-6 md:px-10 md:py-10">
+            <main className="min-w-0 flex-1 space-y-6">
+              {tab === 'details' && (<>
+                <Head title="Details" hint="Who you’re inviting. They get a link by email to join." />
+                {details}
+                <div className="flex justify-end"><Button variant="secondary" onClick={() => setTab('role')}>Next: role</Button></div>
+              </>)}
+
+              {tab === 'role' && (<>
+                <Head title="Role" hint="A role fills in Pages, permissions and privacy for you. Pick one, then change anything you like." />
+                <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
+                  {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
+                    <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} onDelete={() => remove(t)} />
+                  ))}
+                </div>
+                {!!templates.data?.hidden?.length && (
+                  <p className="muted flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">Removed roles:
+                    {templates.data.hidden.map((t) => (
+                      <button key={t.id} type="button" onClick={() => restore(t)} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline dark:text-brand-200"><Plus className="h-3.5 w-3.5" />Bring back {t.name}</button>
                     ))}
-                  </dl>
-                </>) : <Spinner />}
+                  </p>
+                )}
+                {!current && <p className="muted text-sm">{name}’s settings don’t match a role right now. Save them as one to reuse them.</p>}
+                <div className="flex flex-wrap items-center gap-2">
+                  {naming === null
+                    ? <Button variant="secondary" onClick={() => { setNaming(current && !current.builtin ? current.name : ''); setNote(null); }}><Plus className="h-4 w-4" />Save these settings as a role</Button>
+                    : (<>
+                        <input className="input w-60" autoFocus aria-label="Role name" placeholder="Role name, e.g. Support" value={naming} maxLength={60}
+                          onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} />
+                        <Button onClick={save} disabled={!naming.trim()}>Save role</Button>
+                        <Button variant="ghost" onClick={() => setNaming(null)}>Cancel</Button>
+                      </>)}
+                  {note && <span className="flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400"><Check className="h-4 w-4" />{note}</span>}
+                </div>
+                <ErrorNote error={err} />
+              </>)}
+
+              {tab === 'pages' && (<>
+                <Head title="Pages" hint={`Which Facebook Pages ${who ?? 'they'} work on, and which chats they get.`} />
+                <Group title="Pages" hint={pages.length > 1 ? undefined : undefined}>
+                  {pages.length ? pages.map((p) => (
+                    <Row key={p.id} title={p.name}><Toggle label={p.name} on={value.page_ids.includes(p.id)} onChange={() => togglePage(p.id)} /></Row>
+                  )) : <p className="muted py-3 text-sm">Connect a Page first.</p>}
+                  {pages.length > 1 && (
+                    <Row title="All Pages" hint="Turn every Page on or off at once."><Toggle label="All Pages" on={allPages} onChange={() => onChange({ ...value, page_ids: allPages ? [] : pages.map((p) => p.id) })} /></Row>
+                  )}
+                </Group>
+                <Group title="Chats">
+                  <Row title="Which chats they get" hint={value.access.lead_scope === 'assigned_leads' ? 'Only chats you assign to them.' : value.access.lead_scope === 'all' ? 'Every chat on every Page, even Pages not turned on above.' : 'Every chat on the Pages turned on above.'}>
+                    <Segmented label="Which chats" value={value.access.lead_scope} onChange={setA('lead_scope')} options={[['assigned_pages', 'Their Pages'], ['assigned_leads', 'Assigned'], ['all', 'All']]} />
+                  </Row>
+                </Group>
+              </>)}
+
+              {tab === 'do' && (<>
+                <Head title="Permissions" hint="What they can do. Billing and team settings always stay with you." />
+                <Group title="Main areas" hint="Pick a level for each.">
+                  {AREAS.map((a) => {
+                    const lvl = areaLevel(a, value);
+                    return <Row key={a.id} title={a.title} hint={AREA_HINT[a.id][lvl]}><Segmented label={a.title} value={lvl} onChange={(v) => setLevel(a, v)} options={a.levels.map((l) => [l.id, l.label] as [string, string])} /></Row>;
+                  })}
+                </Group>
+                <Group title="Other permissions">
+                  {EXTRAS.map(([k, l]) => <Row key={k} title={l} hint={EXTRA_HINT[k]}><Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} /></Row>)}
+                </Group>
+                {campaignsOn && (
+                  <Group title="Sending limits" hint="Leave a box empty for no limit.">
+                    {([['max_campaigns_per_day', 'Campaigns per day'], ['max_messages_per_campaign', 'Messages per campaign'], ['max_messages_per_day', 'Messages per day'], ['max_scheduled_campaigns', 'Scheduled campaigns at once']] as const).map(([k, l]) => (
+                      <Row key={k} title={l}><input className="input w-28 text-right" type="number" min={0} placeholder="No limit" aria-label={l} value={value.limits[k] ?? ''}
+                        onChange={(e) => onChange({ ...value, limits: { ...value.limits, [k]: e.target.value === '' ? null : Number(e.target.value) } })} /></Row>
+                    ))}
+                  </Group>
+                )}
+              </>)}
+
+              {tab === 'see' && (<>
+                <Head title="Privacy" hint="What they can see about your customers and your Pages. Customers always get their real name." />
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {PRIVACY.map((p) => <Choice key={p.id} on={privacyOf(value.access) === p.id} onClick={() => onChange({ ...value, access: { ...value.access, ...p.access } })} icon={p.icon} label={p.label} hint={p.hint} />)}
+                </div>
+                <Group title="Customers">
+                  <Row title="Customer name" hint={value.access.customer_name === 'mask' ? 'Partly hidden, like “Muham*** ***”, everywhere, even inside messages.' : 'The full name.'}>
+                    <Segmented label="Customer name" value={value.access.customer_name} onChange={setA('customer_name')} options={[['show', 'Full'], ['mask', 'Partial']]} /></Row>
+                  <Row title="Profile photo"><Segmented label="Profile photo" value={value.access.customer_photo} onChange={setA('customer_photo')} options={[['show', 'Show'], ['blur', 'Blur'], ['hide', 'Hide']]} /></Row>
+                  <Row title="Phone number"><Toggle label="Phone number" on={value.access.show_phone} onChange={setA('show_phone')} /></Row>
+                  <Row title="Email address"><Toggle label="Email address" on={value.access.show_email} onChange={setA('show_email')} /></Row>
+                  <Row title="Full Facebook ID" hint="When off, they see only the last 4 digits."><Toggle label="Full Facebook ID" on={value.access.show_psid} onChange={setA('show_psid')} /></Row>
+                  <Row title="Notes"><Toggle label="Notes" on={perm('view_notes')} onChange={(v) => setPerm('view_notes', v)} /></Row>
+                  <Row title="Labels"><Toggle label="Labels" on={perm('view_labels')} onChange={(v) => setPerm('view_labels', v)} /></Row>
+                </Group>
+                <Group title="Your Pages">
+                  <Row title="Page name" hint={value.access.page_name === 'hide' ? 'Hidden, so they can’t tell which business the chat is for.' : value.access.page_name === 'mask' ? 'Partly hidden.' : 'The full name.'}>
+                    <Segmented label="Page name" value={value.access.page_name} options={[['show', 'Show'], ['mask', 'Partial'], ['hide', 'Hide']]}
+                      // A visible photo or link would give the Page away, so hiding the name switches them off too.
+                      onChange={(v) => onChange({ ...value, access: { ...value.access, page_name: v, ...(v === 'hide' ? { show_page_photo: false, show_page_link: false } : {}) } })} /></Row>
+                  <Row title="Page photo"><Toggle label="Page photo" on={value.access.show_page_photo} onChange={setA('show_page_photo')} /></Row>
+                  <Row title="Link to the Page"><Toggle label="Link to the Page" on={value.access.show_page_link} onChange={setA('show_page_link')} /></Row>
+                </Group>
+              </>)}
+            </main>
+
+            {/* Summary and preview stay in view on wide screens. */}
+            <aside className="hidden w-72 shrink-0 lg:block">
+              <div className="sticky top-0 space-y-4">
+                <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
+                  <p className="text-sm font-semibold">{who ? `${who} can` : 'They can'}</p>
+                  <ul className="mt-3 space-y-2.5 text-sm">
+                    <Sum icon={<Building2 />} label="Pages" value={pageNames.length ? (pageNames.length > 1 ? `${pageNames.length} Pages` : pageNames[0]) : 'None yet'} warn={!pageNames.length} />
+                    {AREAS.map((a) => <Sum key={a.id} icon={a.icon} label={a.title} value={LEVEL_WORD[areaLevel(a, value)]} off={areaLevel(a, value) === 'off'} />)}
+                    <Sum icon={<Eye />} label="Privacy" value={privacy?.label ?? 'Custom'} />
+                  </ul>
+                </div>
+                <div>
+                  <p className="muted mb-2 text-xs">A customer looks like this to them</p>
+                  <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
+                    {preview ? (<>
+                      <div className="flex items-center gap-3"><Avatar name={preview.photo_mode === 'hide' ? '?' : preview.name || '?'} src={preview.profile_pic_url} blur={preview.photo_mode === 'blur'} size={40} />
+                        <div className="min-w-0"><p className="truncate text-sm font-semibold">{preview.name}</p><p className="muted truncate text-xs">{preview.page_name}</p></div></div>
+                      <dl className="mt-3 space-y-1.5 border-t border-stone-100 pt-3 text-xs dark:border-stone-800">
+                        {([[<Phone />, preview.phone ?? 'Hidden'], [<Mail />, preview.email ?? 'Hidden'], [<Hash />, preview.psid]] as [ReactNode, string][]).map(([k, v], i) => (
+                          <div key={i} className="flex items-center gap-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-stone-400">{k}<dd className={`truncate ${v === 'Hidden' ? 'muted' : 'font-mono'}`}>{v}</dd></div>
+                        ))}
+                      </dl>
+                    </>) : <Spinner />}
+                  </div>
+                </div>
               </div>
+            </aside>
+
+            <div className="hidden shrink-0 flex-col items-center gap-1 md:flex">
+              <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full border-2 border-stone-300 text-stone-500 hover:border-stone-500 hover:text-stone-900 dark:border-stone-700 dark:hover:text-white"><X className="h-4 w-4" /></button>
+              <span className="muted text-[11px] font-semibold">ESC</span>
             </div>
           </div>
-        </More>
-      </Block>
-
-      <div className="flex flex-wrap items-center gap-2 border-t border-stone-200 pt-4 dark:border-stone-800">
-        {naming === null
-          ? <Button size="sm" variant="ghost" onClick={() => { setNaming(current && !current.builtin ? current.name : ''); setNote(null); }}><Bookmark className="h-4 w-4" />Save as role</Button>
-          : (<>
-              <input className="input h-8 w-52" autoFocus aria-label="Role name" placeholder="e.g. Support agent" value={naming} maxLength={60}
-                onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} />
-              <Button size="sm" onClick={save} disabled={!naming.trim()}>Save</Button>
-              <Button size="sm" variant="ghost" onClick={() => setNaming(null)}>Cancel</Button>
-            </>)}
-        {note && <span className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"><Check className="h-3.5 w-3.5" />{note}</span>}
-        <span className="muted ml-auto flex items-center gap-1.5 text-xs"><ShieldCheck className="h-3.5 w-3.5" />No billing or team access</span>
+        </div>
+        {footer}
       </div>
-      {err && <ErrorNote error={err} />}
+    </div>
+  );
+}
+
+function Head({ title, hint }: { title: string; hint: string }) {
+  return <header><h2 className="text-xl font-semibold tracking-tight">{title}</h2><p className="muted mt-1 text-sm">{hint}</p></header>;
+}
+
+/** A role in the Role section: pick it, or delete one of your own after an inline confirm. */
+function RoleRow({ t, on, onPick, onDelete }: { t: Template; on: boolean; onPick: () => void; onDelete?: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className={`flex items-center gap-3 px-4 py-3 transition-colors ${on ? 'bg-brand-50/60 dark:bg-brand-500/10' : ''}`}>
+      <button type="button" aria-pressed={on} onClick={onPick} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-brand-600 bg-brand-600 text-white dark:text-stone-950' : 'border-stone-300 dark:border-stone-600'}`}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400 [&_svg]:h-4 [&_svg]:w-4">{roleIcon(t)}</span>
+        <span className="min-w-0"><span className="block text-sm font-medium">{t.name}</span><span className="muted block truncate text-xs">{t.builtin ? ROLE_HINT[t.id] ?? t.description : 'Your role'}</span></span>
+      </button>
+      {onDelete && (asking ? (
+        <span className="anim-drop flex items-center gap-1.5">
+          <span className="muted hidden text-xs sm:inline">{t.builtin ? "Remove it? You can bring it back." : "Delete this role?"}</span>
+          <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Keep</Button>
+          <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onDelete(); } finally { setBusy(false); setAsking(false); } }}
+            className="h-8 rounded-lg bg-rose-600 px-3 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
+        </span>
+      ) : <IconBtn title={`Delete role ${t.name}`} danger onClick={() => setAsking(true)}><Trash2 /></IconBtn>)}
+    </div>
+  );
+}
+
+function Sum({ icon, label, value, off, warn }: { icon: ReactNode; label: string; value: string; off?: boolean; warn?: boolean }) {
+  return (
+    <li className="flex items-center justify-between gap-3">
+      <span className="flex items-center gap-2 text-stone-600 dark:text-stone-300 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-stone-400">{icon}{label}</span>
+      <span className={`truncate text-right font-medium ${warn ? 'text-amber-700 dark:text-amber-400' : off ? 'text-stone-400' : ''}`}>{value}</span>
+    </li>
+  );
+}
+
+/** The bar at the bottom of the access screen. */
+function SaveBar({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="border-t border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:px-10 dark:border-stone-800 dark:bg-stone-950/95">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-end gap-3">
+        {note && <span className="mr-auto text-sm">{note}</span>}
+        {children}
+      </div>
     </div>
   );
 }
@@ -376,15 +529,16 @@ function AccessEditor({ value, onChange, pages, templates }: { value: Setup; onC
 function setupFrom(t: Template | undefined): Setup {
   return { permissions: [...(t?.permissions ?? [])], access: { ...(t?.access as Access) }, limits: { ...(t?.limits ?? {}) }, page_ids: [] };
 }
+const sameSetup = (a: Setup, b: Setup) => sameSet(a.permissions, b.permissions) && sameAccess(a.access, b.access) && sameLimits(a.limits, b.limits) && sameSet(a.page_ids, b.page_ids);
 
-function InviteModal({ open, onClose, pages, cat, templates }: { open: boolean; onClose: (link?: InviteLink) => void; pages: any[]; cat: any; templates: ReturnType<typeof useTemplates> }) {
+function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClose: (link?: InviteLink) => void; pages: any[]; cat: any; templates: ReturnType<typeof useTemplates> }) {
   const [f, setF] = useState({ email: '', name: '' });
   const [setup, setSetup] = useState<Setup | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   // Start every invite from "Inbox agent"; one Page is preselected when there is only one.
   useEffect(() => {
-    if (open && !setup && templates.data) setSetup({ ...setupFrom(templates.data.builtin[0]), page_ids: pages.length === 1 ? [pages[0].id] : [] });
+    if (open && !setup && templates.data) setSetup({ ...setupFrom(templates.data.builtin[0] ?? templates.data.saved[0] ?? templates.data.hidden?.[0]), page_ids: pages.length === 1 ? [pages[0].id] : [] });
   }, [open, templates.data, setup, pages]);
   const close = (link?: InviteLink) => { setF({ email: '', name: '' }); setSetup(null); setErr(null); onClose(link); };
   const send = async () => {
@@ -395,30 +549,30 @@ function InviteModal({ open, onClose, pages, cat, templates }: { open: boolean; 
       close({ email: f.email, url: r.invite_url, emailSent: r.email_sent, existing: r.existing_account });
     } catch (e: any) { setErr(e.message); } finally { setSending(false); }
   };
+  if (!open || !setup) return null;
   return (
-    <Modal open={open} onClose={() => close()} title="Add employee" wide>
-      {!setup ? <Spinner /> : (
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Email"><input className="input" type="email" autoFocus value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-            <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-          </div>
-          <AccessEditor value={setup} onChange={setSetup} pages={pages} cat={cat} templates={templates} />
-          <ErrorNote error={err} />
-          <div className="flex items-center justify-end gap-3">
-            {!setup.page_ids.length && <span className="muted text-xs">No Pages yet</span>}
-            <Button onClick={send} disabled={!f.email} loading={sending}><Send className="h-4 w-4" />Send invite</Button>
-          </div>
+    <AccessScreen open title={f.name.trim() || 'New employee'} subtitle="Add employee" value={setup} onChange={setSetup} pages={pages} templates={templates}
+      who={f.name.trim().split(' ')[0] || undefined} onClose={() => close()}
+      details={(
+        <div className="grid max-w-xl gap-4">
+          <Field label="Email"><input className="input" type="email" autoFocus value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+          <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         </div>
       )}
-    </Modal>
+      footer={(
+        <SaveBar note={err ? <span className="text-rose-700 dark:text-rose-300">{err}</span> : !f.email ? <span className="muted">Add their email to send the invite.</span> : !setup.page_ids.length ? <span className="muted">No Pages turned on yet.</span> : null}>
+          <Button onClick={send} disabled={!f.email} loading={sending}><Send className="h-4 w-4" />Send invite</Button>
+        </SaveBar>
+      )} />
   );
 }
 
-function EditModal({ emp, cat, pages, templates, onClose }: { emp: any; cat: any; pages: any[]; templates: ReturnType<typeof useTemplates>; onClose: () => void }) {
-  const [setup, setSetup] = useState<Setup>({ permissions: emp.permissions, access: emp.access ?? templates.data?.builtin.find((t) => t.id === 'none')?.access, limits: emp.limits ?? {}, page_ids: emp.page_ids });
+function EditModal({ emp, pages, templates, onClose }: { emp: any; cat: any; pages: any[]; templates: ReturnType<typeof useTemplates>; onClose: () => void }) {
+  const [start] = useState<Setup>(() => ({ permissions: emp.permissions, access: emp.access ?? [...(templates.data?.builtin ?? []), ...(templates.data?.hidden ?? [])].find((t) => t.id === 'none')?.access, limits: emp.limits ?? {}, page_ids: emp.page_ids }));
+  const [setup, setSetup] = useState<Setup>(start);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const dirty = !sameSetup(setup, start);
   const save = async () => {
     setErr(null); setSaving(true);
     try {
@@ -427,35 +581,44 @@ function EditModal({ emp, cat, pages, templates, onClose }: { emp: any; cat: any
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   };
   return (
-    <Modal open onClose={onClose} title={emp.name || emp.email} wide>
-      <div className="space-y-4">
-        <AccessEditor value={setup} onChange={setSetup} pages={pages} cat={cat} templates={templates} />
-        <ErrorNote error={err} />
-        <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={save} loading={saving}>Save</Button></div>
-      </div>
-    </Modal>
+    <AccessScreen open title={emp.name || emp.email} subtitle="Employee access" value={setup} onChange={setSetup} pages={pages} templates={templates}
+      who={(emp.name || '').split(' ')[0] || undefined} onClose={onClose}
+      footer={(
+        <SaveBar note={err ? <span className="text-rose-700 dark:text-rose-300">{err}</span> : dirty ? <span className="font-medium">You have unsaved changes</span> : <span className="muted">No changes yet</span>}>
+          {dirty && <Button variant="ghost" onClick={() => setSetup(start)}>Reset</Button>}
+          <Button onClick={save} loading={saving} disabled={!dirty}>Save changes</Button>
+        </SaveBar>
+      )} />
   );
 }
 
 function SavedTemplates({ templates }: { templates: ReturnType<typeof useTemplates> }) {
   const saved = templates.data?.saved ?? [];
-  const [busy, setBusy] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   if (!saved.length) return null;
   const remove = async (t: Template) => {
-    if (!confirm(`Delete the role “${t.name}”? People keep their access.`)) return;
-    setBusy(t.id);
-    try { await api.del(`/api/team/templates/${t.id}`); templates.reload(); } catch (e: any) { alert(e.message); } finally { setBusy(null); }
+    setBusy(true); setErr(null);
+    try { await api.del(`/api/team/templates/${t.id}`); setAsking(null); templates.reload(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
     <Card className="mt-4" title={<span className="flex items-center gap-2"><Bookmark className="h-4 w-4 text-stone-400" />Your roles</span>} pad={false}>
       <ul className="divide-y divide-stone-100 dark:divide-stone-800">
         {saved.map((t) => (
-          <li key={t.id} className="flex items-center justify-between gap-3 px-5 py-2.5 text-sm">
+          <li key={t.id} className="flex min-h-[52px] items-center justify-between gap-3 px-5 py-2 text-sm">
             <span className="font-medium">{t.name}</span>
-            <IconBtn title="Delete role" danger onClick={() => { if (busy !== t.id) remove(t); }}><Trash2 /></IconBtn>
+            {asking === t.id ? (
+              <span className="anim-drop flex items-center gap-2">
+                <span className="muted text-xs">Delete this role? People keep their access.</span>
+                <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Keep</Button>
+                <button type="button" disabled={busy} onClick={() => remove(t)} className="h-8 rounded-lg bg-rose-600 px-3 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
+              </span>
+            ) : <IconBtn title={`Delete role ${t.name}`} danger onClick={() => setAsking(t.id)}><Trash2 /></IconBtn>}
           </li>
         ))}
       </ul>
+      {err && <div className="px-5 pb-3"><ErrorNote error={err} /></div>}
     </Card>
   );
 }

@@ -66,6 +66,19 @@ describe('employee scope and permissions', () => {
     expect((await emp.c.get('/api/leads')).status).toBe(200);
   });
 
+  it('lets the owner remove a built-in role and bring it back, per workspace', async () => {
+    const A = await signup(), B = await signup();
+    expect((await A.c.del('/api/team/templates/campaigner')).status).toBe(200);
+    let t = (await A.c.get('/api/team/templates')).body;
+    expect(t.builtin.map((x: any) => x.id)).not.toContain('campaigner');
+    expect(t.hidden.map((x: any) => x.id)).toEqual(['campaigner']);
+    expect((await B.c.get('/api/team/templates')).body.builtin.map((x: any) => x.id)).toContain('campaigner');
+    expect((await A.c.post('/api/team/templates/campaigner/restore')).status).toBe(200);
+    t = (await A.c.get('/api/team/templates')).body;
+    expect(t.builtin.map((x: any) => x.id)).toContain('campaigner');
+    expect(t.hidden).toEqual([]);
+  });
+
   it('restricts to assigned leads when that scope is configured', async () => {
     const A = await signup();
     await setSeats(A.tenantId, 5);

@@ -236,7 +236,23 @@ const templateBody = z.object({ name: z.string().trim().min(1).max(60), permissi
 
 team.get('/templates', async (req, res) => {
   const saved = await q('SELECT id, name, permissions, access, limits, updated_at FROM access_templates WHERE tenant_id=$1 ORDER BY lower(name)', [req.actor!.tenantId]);
-  res.json({ builtin: BUILTIN_TEMPLATES, saved: saved.map((t) => ({ ...t, builtin: false })) });
+  const t = await one<{ hidden_roles: string[] }>('SELECT hidden_roles FROM tenants WHERE id=$1', [req.actor!.tenantId]);
+  const hidden = t?.hidden_roles ?? [];
+  res.json({
+    builtin: BUILTIN_TEMPLATES.filter((b) => !hidden.includes(b.id)),
+    hidden: BUILTIN_TEMPLATES.filter((b) => hidden.includes(b.id)),
+    saved: saved.map((t) => ({ ...t, builtin: false })),
+  });
+});
+
+/** Built-in roles can't be changed, but a workspace can take them off its list and bring them back. */
+team.post('/templates/:id/restore', async (req, res) => {
+  const a = req.actor!;
+  const b = BUILTIN_TEMPLATES.find((t) => t.id === req.params.id);
+  if (!b) throw notFound('Template not found');
+  await one('UPDATE tenants SET hidden_roles = array_remove(hidden_roles, $2) WHERE id=$1 RETURNING id', [a.tenantId, b.id]);
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'access_template.restored', resourceType: 'access_template', resourceId: b.id, metadata: { name: b.name }, req });
+  res.json({ ok: true });
 });
 
 /** Saving under a name that already exists updates that template. */
@@ -255,6 +271,12 @@ team.post('/templates', async (req, res) => {
 
 team.delete('/templates/:id', async (req, res) => {
   const a = req.actor!;
+  const b = BUILTIN_TEMPLATES.find((t) => t.id === req.params.id);
+  if (b) {
+    await one('UPDATE tenants SET hidden_roles = array_append(array_remove(hidden_roles, $2), $2) WHERE id=$1 RETURNING id', [a.tenantId, b.id]);
+    await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'access_template.deleted', resourceType: 'access_template', resourceId: b.id, metadata: { name: b.name, builtin: true }, req });
+    return res.json({ ok: true });
+  }
   const row = await one('DELETE FROM access_templates WHERE id::text=$1 AND tenant_id=$2 RETURNING name', [req.params.id, a.tenantId]);
   if (!row) throw notFound('Template not found');
   await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'access_template.deleted', resourceType: 'access_template', resourceId: req.params.id, metadata: { name: row.name }, req });
