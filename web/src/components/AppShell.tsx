@@ -72,7 +72,7 @@ export function AppShell() {
 
   const sidebar = (
     <aside className="flex h-full w-64 flex-col border-r border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
-      <Link to="/app" className="flex h-16 items-center px-5"><Logo /></Link>
+      <Link to="/app" className="flex h-14 items-center px-5"><Logo /></Link>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
         {can('view_inbox') && (
           <NavLink to="/inbox" onClick={() => setMobile(false)}
@@ -112,16 +112,16 @@ export function AppShell() {
       <div inert={!navOpen} className={`hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out lg:block ${navOpen ? 'w-64' : 'w-0'}`}>{sidebar}</div>
       {drawer.shown && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div className={drawer.closing ? 'anim-drawer-out' : 'anim-drawer'} onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className={`flex-1 bg-stone-950/40 ${drawer.closing ? 'anim-fade-out' : 'anim-fade'}`} /></div>}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
           <button className="lg:hidden" aria-label="Open menu" title="Open menu" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
           <button className="hidden rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 lg:block dark:hover:bg-stone-800" aria-pressed={navOpen} aria-label={navOpen ? 'Hide menu' : 'Show menu'} title={navOpen ? 'Hide menu' : 'Show menu'} onClick={toggleNav}>
             {navOpen ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}</button>
-          <button onClick={() => setPalette(true)} className="flex h-9 w-full max-w-sm items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500 transition-colors hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800">
+          <button onClick={() => setPalette(true)} className="flex h-8 w-full max-w-sm items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500 transition-colors hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800">
             <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-white px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
             <Link to={isAdmin ? '/billing' : '#'} title="Messages used this cycle"
-              className="hidden h-9 items-center gap-3 rounded-lg px-3 text-xs transition-colors hover:bg-stone-100 sm:flex dark:hover:bg-stone-800">
+              className="hidden h-8 items-center gap-3 rounded-lg px-3 text-xs transition-colors hover:bg-stone-100 sm:flex dark:hover:bg-stone-800">
               <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
               <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
             </Link>
