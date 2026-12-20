@@ -114,6 +114,7 @@ describe('Meta error hints', () => {
   it('explains when Meta has cut the app off from the account that connected the Page', async () => {
     const { MetaApiError, metaErrorHint } = await import('../src/meta/client.js');
     expect(metaErrorHint(new MetaApiError('Cannot call API for app 2212271719677252 on behalf of user 122098699545590303', 200))).toMatch(/Reconnect the Page/);
+    expect(metaErrorHint(new MetaApiError('Cannot call API for app 1 on behalf of user 2', 200), 'HUMAN_AGENT')).toMatch(/Human Agent feature/);
     expect(metaErrorHint(new MetaApiError('(#551) This person isn\'t available right now.', 551))).toBe('(#551) This person isn\'t available right now.');
   });
 
