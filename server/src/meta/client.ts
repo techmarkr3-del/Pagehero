@@ -6,6 +6,15 @@ export interface SendResult { ok: true; message_id: string }
 export class MetaApiError extends Error {
   constructor(message: string, public code?: number, public subcode?: number, public fbtraceId?: string) { super(message); }
 }
+/**
+ * Meta's text for errors a person can act on, in plain words. "Cannot call API for app X on behalf of user Y" (code 200)
+ * means Meta has cut the app off from the Facebook account that connected the Page: no retry or message change helps.
+ */
+export function metaErrorHint(e: MetaApiError): string {
+  if (/cannot call api for app .* on behalf of user/i.test(e.message))
+    return 'Meta has cut Page Hero off from the Facebook account that connected this Page. Reconnect the Page on the Pages screen with an account that manages it. If it still fails, check the app’s alerts on developers.facebook.com.';
+  return e.message;
+}
 export interface LibraryTemplate { name: string; language: string; category: 'UTILITY'; topic: string; body: string; example: string[]; buttons?: { type: 'URL' | 'POSTBACK'; text: string }[] }
 
 /** The boundary to Meta's Graph API. Swap implementations via META_MODE. */
@@ -33,6 +42,9 @@ export interface MetaClient {
 
 /** Page webhook fields Page Hero needs. message_echoes keeps replies sent from Meta Business Suite in the Inbox. */
 export const PAGE_WEBHOOK_FIELDS = ['messages', 'messaging_postbacks', 'message_reads', 'message_deliveries', 'message_echoes', 'message_reactions', 'message_template_status_update'];
+
+/** Fields a Page may lack: the app's webhook settings need them ticked too, and older setups may not have them yet. */
+const OPTIONAL_WEBHOOK_FIELDS = ['message_reactions'];
 
 // ───────────────────────── Real Graph API ─────────────────────────
 class GraphMetaClient implements MetaClient {
@@ -88,7 +100,10 @@ class GraphMetaClient implements MetaClient {
     const r = await this.call(`/${fbPageId}/subscribed_apps`, { token });
     const mine = (r.data ?? []).find((a: any) => String(a.id) === config.meta.appId);
     const missing = PAGE_WEBHOOK_FIELDS.filter((f) => !(mine?.subscribed_fields ?? []).includes(f));
-    if (missing.length) throw new MetaApiError(`Page ${fbPageId} is missing webhook fields: ${missing.join(', ')}`);
+    // Reactions only add to the Inbox; a Page without them still works, so they don't fail the connection.
+    const required = missing.filter((f) => !OPTIONAL_WEBHOOK_FIELDS.includes(f));
+    if (required.length) throw new MetaApiError(`Page ${fbPageId} is missing webhook fields: ${required.join(', ')}`);
+    if (missing.length) console.warn(`[meta] page ${fbPageId} has no ${missing.join(', ')}: add it to the app's Page webhook fields to see customer reactions`);
     console.log(`[meta] page ${fbPageId} subscribed to ${PAGE_WEBHOOK_FIELDS.join(',')}`);
   }
 
