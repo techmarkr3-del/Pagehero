@@ -10,7 +10,11 @@ export class MetaApiError extends Error {
  * Meta's text for errors a person can act on, in plain words. "Cannot call API for app X on behalf of user Y" (code 200)
  * means Meta has cut the app off from the Facebook account that connected the Page: no retry or message change helps.
  */
-export function metaErrorHint(e: MetaApiError): string {
+export function metaErrorHint(e: MetaApiError, tag?: string): string {
+  // A HUMAN_AGENT reply needs Meta's Human Agent feature approved for the app (App Review). Without it Meta refuses
+  // the tagged send with a permission error, often this same "Cannot call API" text, while normal replies still work.
+  if (tag === 'HUMAN_AGENT' && (e.code === 200 || e.code === 10 || /cannot call api for app|permission|human_agent/i.test(e.message)))
+    return 'This chat is past the 24-hour window, and Meta hasn’t approved the Human Agent feature for this app yet, so late replies are refused. Reply within 24 hours of the customer’s last message, or send an approved Utility template.';
   if (/cannot call api for app .* on behalf of user/i.test(e.message))
     return 'Meta has cut Page Hero off from the Facebook account that connected this Page. Reconnect the Page on the Pages screen with an account that manages it. If it still fails, check the app’s alerts on developers.facebook.com.';
   return e.message;

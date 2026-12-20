@@ -197,12 +197,12 @@ async function recordReply(a: any, lead: Lead, m: { kind: string; body: string; 
   return presentMessage(await loadMessage(row.id), lead.name, visibilityFor(a).fullName);
 }
 
-async function logFailure(a: any, lead: Lead, e: unknown) {
+async function logFailure(a: any, lead: Lead, e: unknown, tag?: string) {
   // Keep Meta's code and trace id, so a failure can be looked up later.
-  const detail = e instanceof MetaApiError ? `${e.message}${e.code ? ` (code ${e.code}${e.subcode ? `/${e.subcode}` : ''})` : ''}${e.fbtraceId ? ` trace ${e.fbtraceId}` : ''}` : (e as Error).message;
+  const detail = e instanceof MetaApiError ? `${tag ? `[${tag}] ` : ''}${e.message}${e.code ? ` (code ${e.code}${e.subcode ? `/${e.subcode}` : ''})` : ''}${e.fbtraceId ? ` trace ${e.fbtraceId}` : ''}` : (e as Error).message;
   await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, sent_by_user_id, kind, status, error) VALUES ($1,$2,$3,$4,'reply','failed',$5)`,
     [a.tenantId, lead.page_id, lead.id, a.userId, detail]);
-  return badRequest(e instanceof MetaApiError ? `Meta rejected the message: ${metaErrorHint(e)}` : 'Message could not be sent');
+  return badRequest(e instanceof MetaApiError ? `Meta rejected the message: ${metaErrorHint(e, tag)}` : 'Message could not be sent');
 }
 
 /**
@@ -218,7 +218,7 @@ leads.post('/:id/reply', async (req, res) => {
   let result;
   try {
     result = await meta.sendText(lead.fb_page_id, token, lead.psid, b.text, tag, replyMid);
-  } catch (e) { throw await logFailure(a, lead, e); }
+  } catch (e) { throw await logFailure(a, lead, e, tag); }
   res.json(await recordReply(a, lead, { kind: 'text', body: b.text, mid: result.message_id, tag, replyMid }));
 });
 
@@ -241,7 +241,7 @@ leads.post('/:id/attachment', chatUpload.single('file'), async (req, res) => {
   let result;
   try {
     result = await meta.sendAttachment(lead.fb_page_id, token, lead.psid, { type, data: f.buffer, mime, name }, tag, replyMid);
-  } catch (e) { throw await logFailure(a, lead, e); }
+  } catch (e) { throw await logFailure(a, lead, e, tag); }
   const key = newObjectKey(`chat/${a.tenantId}`, ext);
   await storage.put(key, f.buffer, mime);
   const body = type === 'image' ? '[Photo]' : `[File] ${name}`;
