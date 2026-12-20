@@ -396,7 +396,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
           </div>
         </div>
         {canReply && (
-          <div className="border-t border-stone-200 bg-white px-3 py-2 sm:px-6 dark:border-stone-800 dark:bg-stone-900">
+          <div className="px-3 pb-3 pt-1 sm:px-8">
             <div className="relative mx-auto max-w-3xl">
               {needsAgent && (
                 <div className="anim-drop mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
@@ -445,7 +445,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                 </div>
               )}
               {emojiOpen && <div ref={emojiRef} className="anim-pop-up absolute bottom-full left-0 z-30 origin-bottom-left mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></div>}
-              <div className="flex items-end gap-0.5 rounded-[22px] border border-stone-200 bg-stone-50 p-1 transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900">
+              <div className="flex items-end gap-0.5 rounded-[22px] border border-stone-200/70 bg-white p-1 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-800 dark:bg-stone-900">
                 {voice.recording ? (<>
                   <button onClick={voice.cancel} title="Delete recording" aria-label="Delete recording" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"><Trash2 className="h-[18px] w-[18px]" /></button>
                   <div className="flex min-h-9 flex-1 items-center gap-2.5 px-2" role="status" aria-live="polite">
