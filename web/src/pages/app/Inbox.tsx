@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, ImagePlus, Mail, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, ImagePlus, Mail, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
@@ -21,6 +21,9 @@ export function Inbox() {
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
   // Without Pages access, the filter is built from the Pages of the conversations they can see.
   const pageOptions = pages.data ?? [...new Map((list.data?.items ?? []).map((l: any) => [l.page_id, { id: l.page_id, name: l.page_name }])).values()];
+  // The chat list can be hidden while a chat is open, for a wider conversation. Remembered per browser.
+  const [listOpen, setListOpen] = useState(localStorage.chatList !== '0');
+  const toggleList = () => { localStorage.chatList = listOpen ? '0' : '1'; setListOpen(!listOpen); };
   const [notifPerm, setNotifPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied');
 
   useRealtime('message', ({ lead, message }) => {
@@ -42,7 +45,7 @@ export function Inbox() {
   return (
     <div className="-m-4 flex h-[calc(100vh-4rem)] lg:-m-8">
       
-      <aside className={`${current ? 'hidden md:flex' : 'flex'} w-full shrink-0 flex-col border-r md:max-w-xs border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900`}>
+      <aside className={`${current ? (listOpen ? 'hidden md:flex' : 'hidden') : 'flex'} w-full shrink-0 flex-col border-r md:max-w-xs border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900`}>
         <div className="space-y-2 border-b border-stone-200 p-3 dark:border-stone-800">
           <div className="flex items-center justify-between gap-2">
             <h1 className="flex items-center gap-2 text-base font-semibold"><MessagesSquare className="h-[18px] w-[18px] text-brand-600" />Chats</h1>
@@ -67,18 +70,20 @@ export function Inbox() {
                   <p className="muted truncate text-xs">{l.last_message_preview}</p>
                   <p className="muted mt-0.5 flex items-center gap-1 truncate text-[11px]"><Building2 className="h-3 w-3 shrink-0" />{l.page_name}</p>
                 </div>
-                {l.unread_count > 0 && <span className="mt-1 grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-brand-600 px-1.5 font-mono text-[11px] text-white dark:text-stone-950">{l.unread_count}</span>}
+                {l.unread_count > 0 && <span title={`${l.unread_count} unread`} aria-label={`${l.unread_count} unread`} className="mt-1 grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold tabular-nums text-white">{l.unread_count > 99 ? '99+' : l.unread_count}</span>}
               </button>
             ))}
         </div>
       </aside>
-      {current ? <Thread key={current.id} lead={current} onChanged={list.reload} onBack={() => { sp.delete('lead'); setSp(sp); }} /> : (
+      {current ? <Thread key={current.id} lead={current} onChanged={list.reload} onBack={() => { sp.delete('lead'); setSp(sp); }} listOpen={listOpen} onToggleList={toggleList} /> : (
         <div className="hidden flex-1 items-center justify-center md:flex"><Empty icon={<MessagesSquare className="h-5 w-5" />} title="Pick a chat" /></div>
       )}
     </div>
   );
 }
 
+/** Photos or PDFs that can wait in the composer at once. */
+const MAX_FILES = 10;
 const dayOf = (d: string) => new Date(d).toDateString();
 const dayLabel = (d: string) => {
   const t = new Date(d), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
@@ -111,7 +116,7 @@ function longPress(fn: () => void) {
 /** One quoted line for a reply: the text, or what kind of attachment it was. */
 const quoteText = (m: { body?: string; kind?: string } | null | undefined) => (m?.body || (m?.kind === 'attachment' ? 'Attachment' : '')).slice(0, 140);
 
-function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void; onBack: () => void }) {
+function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any; onChanged: () => void; onBack: () => void; listOpen: boolean; onToggleList: () => void }) {
   const { can, isAdmin } = useAuth();
   const msgs = useApi<any>(`/api/leads/${lead.id}/messages`);
   const canned = useApi<any[]>('/api/canned-replies');
@@ -122,7 +127,7 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
   const [tplOpen, setTplOpen] = useState(false);
   const [details, setDetails] = useState(localStorage.chatDetails !== '0');
   const [replyTo, setReplyTo] = useState<any | null>(null);
-  const [file, setFile] = useState<{ file: File; url: string | null } | null>(null);
+  const [files, setFiles] = useState<{ id: number; file: File; url: string | null }[]>([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [reactFor, setReactFor] = useState<string | null>(null);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
@@ -156,17 +161,32 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
     if (l.id !== lead.id || !reaction) return;
     msgs.setData((d: any) => d && { ...d, messages: d.messages.map((m: any) => (m.id === reaction.id ? { ...m, ...reaction } : m)) });
   });
-  useEffect(() => () => { if (file?.url) URL.revokeObjectURL(file.url); }, [file]);
+  const fileUrls = useRef<string[]>([]);
+  useEffect(() => () => fileUrls.current.forEach((u) => URL.revokeObjectURL(u)), []);
   const toggleDetails = () => { localStorage.chatDetails = details ? '0' : '1'; setDetails(!details); };
 
-  const pickFile = (f: File | undefined | null) => {
-    if (!f) return;
-    if (f.size > 5 * 1024 * 1024) { setErr('Files can be up to 5 MB.'); return; }
-    if (!/^image\/(png|jpeg|webp|gif)$|^application\/pdf$/.test(f.type)) { setErr('Send a photo (JPEG, PNG, WebP, GIF) or a PDF.'); return; }
-    setErr(null);
-    setFile({ file: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null });
+  /** Add photos or PDFs to send. Each one goes out as its own Messenger message, as in the Messenger app. */
+  const pickFiles = (list: FileList | File[] | null | undefined) => {
+    const picked = [...(list ?? [])];
+    if (!picked.length) return;
+    const ok: File[] = [];
+    for (const f of picked) {
+      if (!/^image\/(png|jpeg|webp|gif)$|^application\/pdf$/.test(f.type)) { setErr('Send photos (JPEG, PNG, WebP, GIF) or PDFs.'); continue; }
+      if (f.size > 5 * 1024 * 1024) { setErr('Each file can be up to 5 MB.'); continue; }
+      ok.push(f);
+    }
+    if (ok.length === picked.length) setErr(null);
+    const room = Math.max(0, MAX_FILES - files.length);
+    if (ok.length > room) setErr(`Up to ${MAX_FILES} files at a time.`);
+    const added = ok.slice(0, room).map((f, i) => {
+      const url = f.type.startsWith('image/') ? URL.createObjectURL(f) : null;
+      if (url) fileUrls.current.push(url);
+      return { id: Date.now() + i + Math.random(), file: f, url };
+    });
+    setFiles((cur) => [...cur, ...added].slice(0, MAX_FILES));
     box.current?.focus();
   };
+  const removeFile = (id: number) => setFiles((cur) => cur.filter((f) => f.id !== id));
 
   // Shows "typing…" to the customer, at most once every 5 seconds.
   const typing = () => {
@@ -177,20 +197,21 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
 
   const send = async (humanAgent = false, override?: string) => {
     const body = (override ?? text).trim();
-    if ((!body && !file) || sending) return;
+    if ((!body && !files.length) || sending) return;
     if (body.length > 2000) { setErr('Max 2,000 characters.'); return; }
     setErr(null); setSending(true);
     try {
-      if (file) {
+      // One message per file, in order. A file that went out leaves the tray, so a retry never sends it twice.
+      for (const [n, f] of files.entries()) {
         const fd = new FormData();
-        fd.append('file', file.file);
-        if (replyTo) fd.append('reply_to', replyTo.id);
+        fd.append('file', f.file);
+        if (replyTo && n === 0) fd.append('reply_to', replyTo.id);
         if (humanAgent) fd.append('human_agent', 'true');
         addMessage(await api.post(`/api/leads/${lead.id}/attachment`, fd));
-        setFile(null);
+        setFiles((cur) => cur.filter((x) => x.id !== f.id));
       }
       if (body) {
-        addMessage(await api.post(`/api/leads/${lead.id}/reply`, { text: body, human_agent: humanAgent, ...(replyTo && !file ? { reply_to: replyTo.id } : {}) }));
+        addMessage(await api.post(`/api/leads/${lead.id}/reply`, { text: body, human_agent: humanAgent, ...(replyTo && !files.length ? { reply_to: replyTo.id } : {}) }));
         if (override === undefined) setText('');
       }
       setNeedsAgent(false); setReplyTo(null);
@@ -234,10 +255,12 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
       <section className="anim-fade relative flex min-w-0 flex-1 flex-col bg-stone-50 dark:bg-stone-950"
         onDragOver={(e) => { if (canReply && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
         onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
-        onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files[0]); }}>
-        {dragging && <div className="pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-white/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop a photo or PDF to send</div>}
+        onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFiles(e.dataTransfer.files); }}>
+        {dragging && <div className="pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-white/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop photos or PDFs to send</div>}
         <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-3 py-3 sm:px-5 dark:border-stone-800 dark:bg-stone-900">
           <button onClick={onBack} aria-label="Back to chats" title="Back to chats" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
+          <button onClick={onToggleList} aria-pressed={!listOpen} aria-label={listOpen ? 'Hide chat list' : 'Show chat list'} title={listOpen ? 'Hide chat list' : 'Show chat list'}
+            className={`hidden rounded-lg p-2 transition-colors md:block ${listOpen ? 'text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800' : 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-white'}`}>{listOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}</button>
           <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={40} />
           <div className="min-w-0"><p className="truncate font-semibold">{customer}</p><p className="muted flex items-center gap-1 truncate text-xs"><Building2 className="h-3 w-3 shrink-0" />{lead.page_name}</p></div>
           <span className="flex-1" />
@@ -318,11 +341,16 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
               )}
               <ErrorNote error={err} />
               {replyTo && <ReplyingTo who={replyTo.direction === 'out' ? 'yourself' : customer} body={quoteText(replyTo)} onCancel={() => setReplyTo(null)} />}
-              {file && (
-                <div className="mb-2 inline-flex max-w-full items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 p-1.5 pr-2 dark:border-stone-700 dark:bg-stone-800">
-                  {file.url ? <img src={file.url} alt="" className="h-14 w-14 rounded-lg object-cover" /> : <span className="grid h-14 w-14 place-items-center rounded-lg bg-stone-200 dark:bg-stone-700"><FileText className="h-5 w-5" /></span>}
-                  <span className="min-w-0 truncate text-sm">{file.file.name}</span>
-                  <button onClick={() => setFile(null)} title="Remove" aria-label="Remove file" className="rounded-full p-1 text-stone-500 hover:bg-stone-200 dark:hover:bg-stone-700"><X className="h-4 w-4" /></button>
+              {files.length > 0 && (
+                <div className="mb-2 flex gap-2 overflow-x-auto pb-1 pr-1 pt-2" aria-label="Files to send">
+                  {files.map((f) => (
+                    <div key={f.id} className="relative shrink-0" title={f.file.name}>
+                      {f.url ? <img src={f.url} alt="Photo to send" className="h-14 w-14 rounded-xl object-cover" />
+                        : <span className="flex h-14 w-14 flex-col items-center justify-center rounded-xl bg-stone-100 text-[10px] font-semibold text-stone-500 dark:bg-stone-800"><FileText className="mb-0.5 h-5 w-5" />PDF</span>}
+                      <button onClick={() => removeFile(f.id)} title="Remove" aria-label="Remove file" className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-stone-900 text-white shadow ring-2 ring-white hover:bg-stone-700 dark:bg-stone-200 dark:text-stone-900 dark:ring-stone-900"><X className="h-3 w-3" /></button>
+                    </div>
+                  ))}
+                  {files.length < MAX_FILES && <button onClick={() => fileInput.current?.click()} title="Add more" aria-label="Add more files" className="grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-dashed border-stone-300 text-stone-400 hover:border-brand-500 hover:text-brand-600 dark:border-stone-700"><ImagePlus className="h-5 w-5" /></button>}
                 </div>
               )}
               {(canned.data ?? []).length > 0 && (
@@ -332,16 +360,16 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
               )}
               {emojiOpen && <div ref={emojiRef} className="absolute bottom-full right-0 z-30 mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></div>}
               <div className="flex items-end gap-0.5 rounded-2xl border border-stone-300 bg-white p-1.5 transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900">
-                <button onClick={() => fileInput.current?.click()} title="Send a photo or PDF" aria-label="Send a photo or PDF" className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><ImagePlus className="h-[18px] w-[18px]" /></button>
-                <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
+                <button onClick={() => fileInput.current?.click()} title="Add photos or PDFs" aria-label="Add photos or PDFs" className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><ImagePlus className="h-[18px] w-[18px]" /></button>
+                <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" className="hidden" multiple onChange={(e) => { pickFiles(e.target.files); e.target.value = ''; }} />
                 <span className="hidden sm:contents"><CannedManager replies={canned.data ?? []} onSaved={canned.reload} /></span>
                 {can('send_individual') && <button onClick={() => setTplOpen(true)} title="Send template" aria-label="Send template" className="hidden h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 sm:grid dark:hover:bg-stone-800"><FileText className="h-[18px] w-[18px]" /></button>}
                 <textarea ref={box} className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none" rows={1} placeholder="Aa" aria-label="Message" maxLength={2000} value={text}
                   onChange={(e) => { setText(e.target.value); if (e.target.value) typing(); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
-                  onPaste={(e) => { const f = [...e.clipboardData.files][0]; if (f) { e.preventDefault(); pickFile(f); } }}
+                  onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); pickFiles(e.clipboardData.files); } }}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
                 <button onPointerDown={(e) => emojiOpen && e.stopPropagation()} onClick={() => setEmojiOpen((o) => !o)} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><Smile className="h-[18px] w-[18px]" /></button>
-                {text.trim() || file
+                {text.trim() || files.length
                   ? <button onClick={() => send()} disabled={sending} title="Send" aria-label="Send" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
                   : <button onClick={() => send(false, '👍')} disabled={sending} title="Send a like" aria-label="Send a like" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-brand-600 transition-colors hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-stone-800"><ThumbsUp className="h-5 w-5 fill-current" /></button>}
               </div>
