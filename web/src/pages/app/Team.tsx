@@ -302,8 +302,8 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
     ...(details ? [['details', 'Details', <Mail />] as [Section, string, ReactNode]] : []),
     ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
     ['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'],
-    ['do', 'Permissions', <SlidersHorizontal />],
     ['see', 'Privacy', <Eye />, privacy?.label ?? 'Custom'],
+    ['do', 'Permissions', <SlidersHorizontal />],
   ];
 
   return (
