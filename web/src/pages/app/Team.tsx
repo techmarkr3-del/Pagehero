@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Clock, Contact, Download, Eye, EyeOff, FileText, Hash, Hourglass,
   LayoutDashboard, Link2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
-  Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil } from 'lucide-react';
+  Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge } from '../../components/ui';
@@ -45,7 +45,7 @@ export function Employees() {
                     </div>
                   </div>
                   <div className="muted flex flex-wrap items-center gap-x-5 gap-y-1 text-xs [&_svg]:h-3.5 [&_svg]:w-3.5">
-                    <span className="flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-200">{role ? <RoleAvatar icon={role.icon} color={role.color} size={20} /> : <SlidersHorizontal />}{role?.name ?? 'Custom'}</span>
+                    <span className="flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-200">{role ? <RoleAvatar icon={role.icon} color={role.color} image={role.image} size={20} /> : <SlidersHorizontal />}{role?.name ?? 'Custom'}</span>
                     <span className="flex items-center gap-1.5" title={e.page_ids.map(pageName).join(', ')}><Building2 />{e.page_ids.length ? (e.page_ids.length === 1 ? pageName(e.page_ids[0]) : `${e.page_ids.length} Pages`) : 'No Pages'}</span>
                     <span className="flex items-center gap-1.5" title="Messages sent in 30 days"><Send />{fmt(e.messages_sent_30d)}</span>
                     <span className="flex items-center gap-1.5" title="Last login"><Clock />{e.last_login_at ? ago(e.last_login_at) : 'Never'}</span>
@@ -106,7 +106,7 @@ type Access = {
 };
 type Limits = Partial<Record<'max_campaigns_per_day' | 'max_messages_per_campaign' | 'max_messages_per_day' | 'max_scheduled_campaigns', number | null>>;
 type Setup = { permissions: string[]; access: Access; limits: Limits; page_ids: string[] };
-type Template = { id: string; name: string; description?: string; builtin: boolean; permissions: string[]; access: Access; limits: Limits; icon?: string; color?: string };
+type Template = { id: string; name: string; description?: string; builtin: boolean; permissions: string[]; access: Access; limits: Limits; icon?: string; color?: string; image?: string | null };
 
 const LIMIT_KEYS = ['max_campaigns_per_day', 'max_messages_per_campaign', 'max_messages_per_day', 'max_scheduled_campaigns'] as const;
 const cleanLimits = (l: Limits): Limits => Object.fromEntries(LIMIT_KEYS.map((k) => [k, l[k] === '' as any || l[k] == null ? null : Number(l[k])]));
@@ -496,7 +496,7 @@ function RoleRow({ t, on, onPick, onDelete }: { t: Template; on: boolean; onPick
     <div className={`flex items-center gap-3 px-4 py-3 transition-colors ${on ? 'bg-brand-50/60 dark:bg-brand-500/10' : ''}`}>
       <button type="button" aria-pressed={on} onClick={onPick} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-brand-600 bg-brand-600 text-white dark:text-stone-950' : 'border-stone-300 dark:border-stone-600'}`}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
-        <RoleAvatar icon={t.icon} color={t.color} />
+        <RoleAvatar icon={t.icon} color={t.color} image={t.image} />
         <span className="min-w-0"><span className="block text-sm font-medium">{t.name}</span><span className="muted block truncate text-xs">{roleHint(t)}</span></span>
       </button>
       {onDelete && (asking ? (
@@ -615,15 +615,33 @@ const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
   orange: { soft: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', solid: 'bg-orange-500' },
 };
 const ICON_KEYS = Object.keys(ROLE_ICON);
-const COLOR_KEYS = Object.keys(ROLE_COLOR);
 
-function RoleAvatar({ icon, color, size = 32 }: { icon?: string; color?: string; size?: number }) {
+function RoleAvatar({ icon, color, image, size = 32 }: { icon?: string; color?: string; image?: string | null; size?: number }) {
   const s = Math.round(size * 0.5);
+  if (image) return <img src={image} alt="" className="shrink-0 rounded-lg object-cover" style={{ width: size, height: size }} />;
   return (
     <span className={`grid shrink-0 place-items-center rounded-lg ${(ROLE_COLOR[color ?? 'stone'] ?? ROLE_COLOR.stone).soft}`} style={{ width: size, height: size }}>
       <span className="grid place-items-center [&_svg]:h-full [&_svg]:w-full" style={{ width: s, height: s }}>{ROLE_ICON[icon ?? 'bookmark'] ?? ROLE_ICON.bookmark}</span>
     </span>
   );
+}
+
+/** Crop a picture to a centered square and shrink it, so it uploads as a few KB. */
+function squareImage(file: File, px: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const c = document.createElement('canvas'); c.width = px; c.height = px;
+      c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, px, px);
+      URL.revokeObjectURL(url);
+      const webp = c.toDataURL('image/webp', 0.85);
+      resolve(webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+    img.src = url;
+  });
 }
 
 /** The quick role picker that opens from "Access": one tap gives the employee a role. */
@@ -655,7 +673,7 @@ function RolePicker({ emp, templates, onClose, onNew, onEdit, onCustomize }: {
             return (
               <li key={t.id} className={`group flex items-center gap-1 rounded-xl pr-1 transition-colors ${on ? 'bg-brand-50/70 dark:bg-brand-500/10' : 'hover:bg-stone-50 dark:hover:bg-stone-900'}`}>
                 <button type="button" onClick={() => pick(t)} aria-pressed={on} disabled={!!busy} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left">
-                  <RoleAvatar icon={t.icon} color={t.color} size={36} />
+                  <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={36} />
                   <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{t.name}</span><span className="muted block truncate text-xs">{roleHint(t)}</span></span>
                   {busy === t.id ? <Spinner /> : on && <Check className="h-4 w-4 text-brand-600" />}
                 </button>
@@ -690,7 +708,14 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
   const none = [...(templates.data?.builtin ?? []), ...(templates.data?.hidden ?? [])].find((t) => t.id === 'none') ?? templates.data?.builtin[0];
   const [name, setName] = useState(role?.name ?? '');
   const [icon, setIcon] = useState(role?.icon ?? 'headset');
-  const [color, setColor] = useState(role?.color ?? 'blue');
+  const color = role?.color ?? 'stone';
+  const [image, setImage] = useState<string | null>(role?.image ?? null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const upload = async (f?: File) => {
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setErr('Pick a PNG, JPEG or WebP picture.'); return; }
+    try { setImage(await squareImage(f, 128)); setErr(null); } catch { setErr('That picture couldn’t be read. Try another one.'); }
+  };
   const [setup, setSetup] = useState<Setup>(() => ({ ...setupFrom(role ?? none), page_ids: [] }));
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -698,7 +723,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
     if (!name.trim()) { setErr('Give the role a name.'); return; }
     setErr(null); setSaving(true);
     try {
-      const body = { name: name.trim(), icon, color, permissions: setup.permissions, access: setup.access, limits: cleanLimits(setup.limits) };
+      const body = { name: name.trim(), icon, color, image, permissions: setup.permissions, access: setup.access, limits: cleanLimits(setup.limits) };
       const r: any = role ? await api.put(`/api/team/templates/${role.id}`, body) : await api.post('/api/team/templates', body);
       await templates.reload();
       onClose(r);
@@ -710,26 +735,26 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
       details={(
         <div className="max-w-xl space-y-6">
           <div className="flex items-center gap-4">
-            <RoleAvatar icon={icon} color={color} size={56} />
+            <div className="flex flex-col items-center gap-1.5">
+              <button type="button" onClick={() => fileRef.current?.click()} title="Upload a picture" className="group relative rounded-lg">
+                <RoleAvatar icon={icon} color={color} image={image} size={64} />
+                <span className="absolute inset-0 grid place-items-center rounded-lg bg-stone-950/50 text-white opacity-0 transition-opacity group-hover:opacity-100"><Camera className="h-5 w-5" /></span>
+              </button>
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Upload a picture" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+            </div>
             <Field label="Role name"><input className="input w-72 max-w-full" autoFocus maxLength={60} placeholder="e.g. Support, Night shift" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           </div>
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4" />{image ? 'Change picture' : 'Upload a picture'}</Button>
+            {image && <Button variant="ghost" size="sm" onClick={() => setImage(null)}><X className="h-4 w-4" />Remove picture</Button>}
+            <span className="muted text-xs">{image ? 'The picture is used instead of the icon.' : 'Or pick an icon below.'}</span>
+          </div>
+          <div className={image ? 'opacity-50' : ''}>
             <p className="label">Icon</p>
             <div className="flex flex-wrap gap-2">
               {ICON_KEYS.map((k) => (
-                <button key={k} type="button" aria-label={`Icon ${k}`} aria-pressed={icon === k} onClick={() => setIcon(k)}
+                <button key={k} type="button" aria-label={`Icon ${k}`} aria-pressed={icon === k} onClick={() => { setIcon(k); setImage(null); }}
                   className={`grid h-10 w-10 place-items-center rounded-lg border transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px] ${icon === k ? 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-600 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 text-stone-500 hover:border-stone-300 dark:border-stone-700'}`}>{ROLE_ICON[k]}</button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="label">Color</p>
-            <div className="flex flex-wrap gap-2.5">
-              {COLOR_KEYS.map((k) => (
-                <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => setColor(k)}
-                  className={`grid h-8 w-8 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
-                  {color === k && <Check className="h-4 w-4 text-white" strokeWidth={3} />}
-                </button>
               ))}
             </div>
           </div>
@@ -765,7 +790,7 @@ function SavedTemplates({ templates, onNew, onEdit }: { templates: ReturnType<ty
       <ul className="divide-y divide-stone-100 dark:divide-stone-800">
         {all.map((t) => (
           <li key={t.id} className="flex min-h-[56px] items-center gap-3 px-5 py-2 text-sm">
-            <RoleAvatar icon={t.icon} color={t.color} />
+            <RoleAvatar icon={t.icon} color={t.color} image={t.image} />
             <span className="min-w-0 flex-1"><span className="block font-medium">{t.name}</span><span className="muted block truncate text-xs">{roleHint(t)}</span></span>
             {asking === t.id ? (
               <span className="anim-drop flex items-center gap-2">

@@ -90,6 +90,10 @@ describe('employee scope and permissions', () => {
     expect(u.status).toBe(200);
     const saved = (await A.c.get('/api/team/templates')).body.saved;
     expect(saved.map((t: any) => [t.name, t.icon, t.color])).toEqual([['Night shift', 'moon', 'blue']]);
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const img = await A.c.put(`/api/team/templates/${r.body.id}`).send({ name: 'Night shift', image: png, permissions: [], access: none.access });
+    expect(img.body.image).toBe(png);
+    expect((await A.c.put(`/api/team/templates/${r.body.id}`).send({ name: 'Night shift', image: 'javascript:alert(1)', permissions: [], access: none.access })).status).toBe(400);
     expect((await A.c.put('/api/team/templates/agent').send({ name: 'X', permissions: [], access: none.access })).status).toBe(400);
   });
 
