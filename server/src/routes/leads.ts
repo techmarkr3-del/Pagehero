@@ -222,8 +222,8 @@ leads.post('/:id/reply', async (req, res) => {
   res.json(await recordReply(a, lead, { kind: 'text', body: b.text, mid: result.message_id, tag, replyMid }));
 });
 
-/** A photo (JPEG, PNG, WebP, GIF) or PDF sent from the Inbox. The file type is read from its bytes, never from the browser. */
-const chatUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.storage.maxReceiptBytes, files: 1 } });
+/** A photo (JPEG, PNG, WebP, GIF), video (MP4, MOV) or PDF sent from the Inbox. The file type is read from its bytes, never from the browser. */
+const chatUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.storage.maxChatVideoBytes, files: 1 } });
 leads.post('/:id/attachment', chatUpload.single('file'), async (req, res) => {
   const a = req.actor!;
   const leadId = String(req.params.id);
@@ -232,11 +232,12 @@ leads.post('/:id/attachment', chatUpload.single('file'), async (req, res) => {
   const f = req.file;
   if (!f) throw badRequest('Choose a photo or file');
   const mime = sniffMime(f.buffer);
-  if (!mime) throw badRequest('Send a photo (JPEG, PNG, WebP, GIF) or a PDF');
+  if (!mime) throw badRequest('Send a photo (JPEG, PNG, WebP, GIF), a video (MP4, MOV), a voice message or a PDF');
+  if (!mime.startsWith('video/') && !mime.startsWith('audio/') && f.size > config.storage.maxReceiptBytes) throw badRequest('Photos and PDFs can be up to 5 MB');
   const b = parse(z.object({ human_agent: z.enum(['true', 'false']).optional(), reply_to: uuid.optional() }), req.body ?? {});
   const { lead, tag, replyMid, token } = await replyContext(a, leadId, b.human_agent === 'true', b.reply_to);
-  const type = mime.startsWith('image/') ? 'image' : 'file';
-  const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'application/pdf': '.pdf' }[mime] ?? '';
+  const type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'file';
+  const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'application/pdf': '.pdf', 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'audio/wav': '.wav' }[mime] ?? '';
   const name = (f.originalname || `file${ext}`).replace(/[^\w.\- ]+/g, '_').slice(-80);
   let result;
   try {
@@ -244,7 +245,7 @@ leads.post('/:id/attachment', chatUpload.single('file'), async (req, res) => {
   } catch (e) { throw await logFailure(a, lead, e, tag); }
   const key = newObjectKey(`chat/${a.tenantId}`, ext);
   await storage.put(key, f.buffer, mime);
-  const body = type === 'image' ? '[Photo]' : `[File] ${name}`;
+  const body = type === 'image' ? '[Photo]' : type === 'video' ? '[Video]' : type === 'audio' ? '[Voice message]' : `[File] ${name}`;
   res.json(await recordReply(a, lead, { kind: 'attachment', body, mid: result.message_id, tag, replyMid, attachments: [{ type, key, name }] }));
 });
 

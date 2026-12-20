@@ -32,7 +32,7 @@ export interface MetaClient {
   getMessageAttachments(mid: string, pageToken: string): Promise<{ type: string; url: string }[]>;
   sendText(fbPageId: string, pageToken: string, psid: string, text: string, tag?: 'HUMAN_AGENT', replyToMid?: string): Promise<SendResult>;
   /** A photo or file uploaded with the message (multipart filedata), so no public URL is needed. */
-  sendAttachment(fbPageId: string, pageToken: string, psid: string, file: { type: 'image' | 'file'; data: Buffer; mime: string; name: string }, tag?: 'HUMAN_AGENT', replyToMid?: string): Promise<SendResult>;
+  sendAttachment(fbPageId: string, pageToken: string, psid: string, file: { type: 'image' | 'video' | 'audio' | 'file'; data: Buffer; mime: string; name: string }, tag?: 'HUMAN_AGENT', replyToMid?: string): Promise<SendResult>;
   /** Add (emoji) or remove (null) the Page's reaction on a message, by its message id. */
   react(fbPageId: string, pageToken: string, psid: string, mid: string, emoji: string | null): Promise<void>;
   /** typing_on / typing_off / mark_seen. Best effort: the customer only sees it when they're signed in. */
@@ -137,7 +137,7 @@ class GraphMetaClient implements MetaClient {
     return { ok: true as const, message_id: r.message_id };
   }
 
-  async sendAttachment(fbPageId: string, token: string, psid: string, file: { type: 'image' | 'file'; data: Buffer; mime: string; name: string }, tag?: 'HUMAN_AGENT', replyToMid?: string) {
+  async sendAttachment(fbPageId: string, token: string, psid: string, file: { type: 'image' | 'video' | 'audio' | 'file'; data: Buffer; mime: string; name: string }, tag?: 'HUMAN_AGENT', replyToMid?: string) {
     const form = new FormData();
     form.set('recipient', JSON.stringify({ id: psid }));
     form.set('messaging_type', tag ? 'MESSAGE_TAG' : 'RESPONSE');

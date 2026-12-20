@@ -109,7 +109,7 @@ export function createApp() {
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, code: err.code, details: err.details });
-    if (err instanceof multer.MulterError) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 5 MB)' : err.message });
+    if (err instanceof multer.MulterError) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? (_req.originalUrl.includes('/attachment') ? 'File is too large (videos up to 25 MB, photos and PDFs up to 5 MB)' : 'File is too large (max 5 MB)') : err.message });
     if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
     console.error('[error]', err);
     res.status(500).json({ error: 'Something went wrong' });

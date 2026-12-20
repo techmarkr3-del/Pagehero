@@ -176,7 +176,7 @@ workspace.post('/billing/payments', requireCustomerAdmin, upload.single('receipt
   const b = parse(z.object({ plan_key: z.enum(['starter', 'basic', 'premium', 'business']), method: z.enum(['bank_transfer', 'crypto']), crypto_tx_id: z.string().trim().max(128).optional() }), req.body);
   if (!req.file) throw badRequest('Upload your payment receipt (image or PDF, max 5 MB)');
   const mime = sniffMime(req.file.buffer);
-  if (!mime || mime === 'image/gif') throw badRequest('Receipt must be a PNG, JPEG, WEBP or PDF file');
+  if (!mime || !['image/png', 'image/jpeg', 'image/webp', 'application/pdf'].includes(mime)) throw badRequest('Receipt must be a PNG, JPEG, WEBP or PDF file');
   if (b.method === 'crypto' && !b.crypto_tx_id) throw badRequest('Enter the transaction ID (TXID) for crypto payments');
   if (await one(`SELECT 1 FROM payments WHERE tenant_id=$1 AND status='pending'`, [a.tenantId])) throw conflict('You already have a payment under review');
   const plan = await one('SELECT * FROM plans WHERE key=$1', [b.plan_key]);

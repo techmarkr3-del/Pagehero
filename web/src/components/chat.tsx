@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { EmojiClickData } from 'emoji-picker-react';
 import { Spinner } from './ui';
@@ -68,3 +68,79 @@ export function ReplyingTo({ who, body, onCancel }: { who: string; body: ReactNo
     </div>
   );
 }
+
+/** Longest voice message, as in Messenger's short voice clips. */
+export const MAX_VOICE_SECONDS = 5 * 60;
+
+/**
+ * Records a voice message with the microphone. Browsers record WebM or MP4 audio, which Messenger may not accept,
+ * so the clip is turned into a small mono WAV (16 kHz) before it is sent: about 1.9 MB a minute.
+ */
+export function useVoiceRecorder(onDone: (file: File) => void, onError: (message: string) => void) {
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const rec = useRef<{ mr: MediaRecorder; stream: MediaStream; chunks: Blob[]; send: boolean; timer: ReturnType<typeof setInterval>; started: number } | null>(null);
+  const done = useRef(onDone); done.current = onDone;
+  const fail = useRef(onError); fail.current = onError;
+
+  const finish = (send: boolean) => {
+    const r = rec.current;
+    if (!r) return;
+    r.send = send;
+    clearInterval(r.timer);
+    if (r.mr.state !== 'inactive') r.mr.stop();
+  };
+
+  const start = async () => {
+    if (rec.current) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { fail.current('This browser can’t record voice messages.'); return; }
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { fail.current('Allow the microphone in your browser to record a voice message.'); return; }
+    const mr = new MediaRecorder(stream);
+    const r = { mr, stream, chunks: [] as Blob[], send: false, started: Date.now(), timer: setInterval(() => {
+      const s = Math.floor((Date.now() - r.started) / 1000);
+      setSeconds(s);
+      if (s >= MAX_VOICE_SECONDS) finish(true);
+    }, 250) };
+    rec.current = r;
+    mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data); };
+    mr.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      rec.current = null; setRecording(false); setSeconds(0);
+      if (!r.send || !r.chunks.length) return;
+      try {
+        const wav = await toWav(new Blob(r.chunks, { type: mr.mimeType }));
+        done.current(new File([wav], `voice-message-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.wav`, { type: 'audio/wav' }));
+      } catch { fail.current('The voice message could not be prepared. Try again.'); }
+    };
+    mr.start(250);
+    setSeconds(0); setRecording(true);
+  };
+
+  useEffect(() => () => { const r = rec.current; if (r) { r.send = false; clearInterval(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); r.stream.getTracks().forEach((t) => t.stop()); } }, []);
+  return { recording, seconds, start, cancel: () => finish(false), stopAndSend: () => finish(true) };
+}
+
+/** Decode any recorded audio, mix it to mono at 16 kHz and write a 16-bit PCM WAV file. */
+async function toWav(blob: Blob): Promise<Blob> {
+  const AC: typeof AudioContext = (window as any).AudioContext ?? (window as any).webkitAudioContext;
+  const ctx = new AC();
+  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+  ctx.close();
+  const rate = 16000;
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+  const src = off.createBufferSource();
+  src.buffer = decoded; src.connect(off.destination); src.start();
+  const pcm = (await off.startRendering()).getChannelData(0);
+  const buf = new ArrayBuffer(44 + pcm.length * 2);
+  const v = new DataView(buf);
+  const w = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) { const x = Math.max(-1, Math.min(1, pcm[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
