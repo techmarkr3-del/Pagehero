@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { api } from '../lib/api';
-import { Avatar, StatusBadge } from './ui';
+import { Avatar, StatusBadge, usePresence } from './ui';
 import { useAuth } from '../lib/auth';
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -15,16 +15,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     const t = setTimeout(() => api.get(`/api/search?q=${encodeURIComponent(term)}`).then(setRes).catch(() => {}), 200);
     return () => clearTimeout(t);
   }, [term]);
-  useEffect(() => { if (!open) setTerm(''); }, [open]);
-  if (!open) return null;
+  const { shown, closing } = usePresence(open);
+  // Clear the search once it has faded out, so the closing panel doesn't change under the eye.
+  useEffect(() => { if (!shown) setTerm(''); }, [shown]);
+  if (!shown) return null;
   const go = (to: string) => { nav(to); onClose(); };
   // Only offer screens this person can open.
   const pagesNav = ([['Dashboard', '/dashboard', can('view_dashboard')], ['Inbox', '/inbox', can('view_inbox')], ['Campaigns', '/campaigns', can('create_campaigns') || can('view_campaign_results')],
     ['New campaign', '/campaigns/new', can('create_campaigns')], ['Library', '/library', true], ['Leads', '/leads', can('view_leads')], ['Billing', '/billing', isAdmin]] as [string, string, boolean][])
     .filter(([, , ok]) => ok);
   return (
-    <div className="anim-fade fixed inset-0 z-50 flex items-start justify-center bg-stone-950/50 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={onClose}>
-      <div className="card anim-pop w-full max-w-xl overflow-hidden" onMouseDown={(e) => e.stopPropagation()}>
+    <div className={`fixed inset-0 z-50 flex items-start justify-center bg-stone-950/50 p-4 pt-[12vh] backdrop-blur-sm ${closing ? 'anim-fade-out' : 'anim-fade'}`} onMouseDown={closing ? undefined : onClose}>
+      <div className={`card w-full max-w-xl overflow-hidden ${closing ? 'anim-pop-out' : 'anim-pop'}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-3 border-b border-stone-200 px-4 dark:border-stone-800">
           <Search className="h-4 w-4 text-stone-400" />
           <input autoFocus value={term} onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onClose()}

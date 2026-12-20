@@ -209,7 +209,7 @@ export function Home() {
                   {q}
                   <ChevronDown className="h-4 w-4 shrink-0 text-ink-3 transition-transform duration-200 ease-out group-open:rotate-180" strokeWidth={1.75} />
                 </summary>
-                <p className="-mt-1 max-w-2xl pb-6 text-sm leading-6 text-ink-2">{a}</p>
+                <p className="anim-drop -mt-1 max-w-2xl pb-6 text-sm leading-6 text-ink-2">{a}</p>
               </details>
             ))}
           </div>

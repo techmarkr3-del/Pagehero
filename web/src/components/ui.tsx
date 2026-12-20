@@ -89,6 +89,40 @@ export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: 
   );
 }
 
+/** How long a closing dialog or menu stays on screen to fade out; matches .anim-fade-out in index.css. */
+export const EXIT_MS = 120;
+
+/**
+ * Keeps something on screen for a short exit animation after it closes.
+ * `shown` says whether to render it, `closing` whether it is on its way out.
+ */
+export function usePresence(open: boolean) {
+  const [shown, setShown] = useState(open);
+  useEffect(() => {
+    if (open) { setShown(true); return; }
+    const t = setTimeout(() => setShown(false), EXIT_MS);
+    return () => clearTimeout(t);
+  }, [open]);
+  return { shown: open || shown, closing: !open && shown };
+}
+
+/** Closes a floating panel on Escape or a press outside it. */
+export function useDismiss(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close.current(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
+    // Next tick, so the press that opened the panel does not close it again.
+    const t = setTimeout(() => document.addEventListener('pointerdown', down), 0);
+    window.addEventListener('keydown', key);
+    return () => { clearTimeout(t); document.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key); };
+  }, [open]);
+  return ref;
+}
+
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean | 'xl' }) {
   // Only an open modal listens for Escape, and the listener stays put across renders. A closed modal that still
   // listened could re-render the page mid-event and drop the open modal's listener, so Escape did nothing.
@@ -100,15 +134,19 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [open]);
-  if (!open) return null;
+  const { shown, closing } = usePresence(open);
+  // While it fades out, show what it held when it closed, not whatever the page has cleared since.
+  const last = useRef({ title, children });
+  if (open) last.current = { title, children };
+  if (!shown) return null;
   return (
-    <div className="anim-fade fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-950/50 p-4 pt-[8vh] backdrop-blur-sm" onMouseDown={onClose}>
-      <div className={`card anim-pop w-full ${wide === 'xl' ? 'max-w-5xl' : wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
+    <div className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-950/50 p-4 pt-[8vh] backdrop-blur-sm ${closing ? 'anim-fade-out' : 'anim-fade'}`} onMouseDown={closing ? undefined : onClose}>
+      <div className={`card w-full ${closing ? 'anim-pop-out' : 'anim-pop'} ${wide === 'xl' ? 'max-w-5xl' : wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex h-12 items-center justify-between border-b border-stone-200 px-5 dark:border-stone-800">
-          <h2 className="font-medium">{title}</h2>
+          <h2 className="font-medium">{last.current.title}</h2>
           <button onClick={onClose} className="rounded p-1 hover:bg-stone-100 dark:hover:bg-stone-800" aria-label="Close"><X className="h-4 w-4" /></button>
         </header>
-        <div className="p-5">{children}</div>
+        <div className="p-5">{last.current.children}</div>
       </div>
     </div>
   );
@@ -192,7 +230,7 @@ export function Loading({ error, retry }: { error?: string | null; retry?: () =>
   );
 }
 
-export function Spinner() { return <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-brand-600" /></div>; }
+export function Spinner() { return <div className="anim-wait flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-brand-600" /></div>; }
 
 export function Logo({ className = '' }: { className?: string }) {
   return (
