@@ -1,0 +1,111 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { meta } from '../src/meta/client.js';
+import { client, connectPages, inbound, makeEmployee, setAccess, setSeats, setup, signup } from './helpers.js';
+import { one } from '../src/db.js';
+import { ingestWebhook, reactionEmoji } from '../src/services/webhooks.js';
+
+beforeAll(setup);
+
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5f4d5d30000000049454e44ae426082', 'hex');
+
+async function chat() {
+  const A = await signup();
+  await setSeats(A.tenantId, 5);
+  const pages = await connectPages(A.c);
+  const lead = await inbound(A.c, pages[0].id, 'Sara Lopez Garcia');
+  const msgs = (await A.c.get(`/api/leads/${lead}/messages`)).body.messages;
+  return { A, pages, lead, first: msgs[0] };
+}
+
+describe('Messenger chat features', () => {
+  it('replies to a specific message and shows the quote', async () => {
+    const { A, lead, first } = await chat();
+    const spy = vi.spyOn(meta, 'sendText');
+    const r = await A.c.post(`/api/leads/${lead}/reply`).send({ text: 'Sure!', reply_to: first.id });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const mid = (await one('SELECT mid FROM messages WHERE id=$1', [first.id])).mid;
+    expect(spy.mock.calls.at(-1)?.[5]).toBe(mid);
+    expect(r.body.reply_to).toMatchObject({ id: first.id, body: 'Hello there', direction: 'in' });
+    const list = (await A.c.get(`/api/leads/${lead}/messages`)).body.messages;
+    expect(list.at(-1).reply_to.id).toBe(first.id);
+    spy.mockRestore();
+  });
+
+  it('will not quote a message from another chat', async () => {
+    const { A, pages, lead } = await chat();
+    const other = await inbound(A.c, pages[0].id, 'Other person');
+    const otherMsg = (await A.c.get(`/api/leads/${other}/messages`)).body.messages[0];
+    expect((await A.c.post(`/api/leads/${lead}/reply`).send({ text: 'x', reply_to: otherMsg.id })).status).toBe(404);
+  });
+
+  it('stores incoming replies that quote an earlier message', async () => {
+    const { A, pages, lead, first } = await chat();
+    const row = await one('SELECT l.psid, m.mid FROM leads l JOIN messages m ON m.lead_id=l.id WHERE m.id=$1', [first.id]);
+    await ingestWebhook({ object: 'page', entry: [{ id: pages[0].fb_page_id ?? (await one('SELECT fb_page_id FROM pages WHERE id=$1', [pages[0].id])).fb_page_id, time: Date.now(), messaging: [
+      { sender: { id: row.psid }, recipient: { id: 'x' }, timestamp: Date.now(), message: { mid: `m_r_${Date.now()}`, text: 'About that', reply_to: { mid: row.mid } } }] }] });
+    const list = (await A.c.get(`/api/leads/${lead}/messages`)).body.messages;
+    expect(list.at(-1)).toMatchObject({ body: 'About that', reply_to: { id: first.id } });
+  });
+
+  it('the Page reacts and un-reacts with any emoji', async () => {
+    const { A, lead, first } = await chat();
+    const spy = vi.spyOn(meta, 'react');
+    const r = await A.c.put(`/api/leads/${lead}/messages/${first.id}/reaction`).send({ emoji: '🥰' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(spy.mock.calls.at(-1)?.[4]).toBe('🥰');
+    expect((await A.c.get(`/api/leads/${lead}/messages`)).body.messages[0].page_reaction).toBe('🥰');
+    expect((await A.c.put(`/api/leads/${lead}/messages/${first.id}/reaction`).send({ emoji: null })).status).toBe(200);
+    expect(spy.mock.calls.at(-1)?.[4]).toBeNull();
+    expect((await A.c.get(`/api/leads/${lead}/messages`)).body.messages[0].page_reaction).toBeNull();
+    expect((await A.c.put(`/api/leads/${lead}/messages/${first.id}/reaction`).send({ emoji: 'hello' })).status).toBe(400);
+    spy.mockRestore();
+  });
+
+  it('shows the customer’s reaction from the message_reactions webhook', async () => {
+    const { A, lead } = await chat();
+    const sent = (await A.c.post(`/api/leads/${lead}/reply`).send({ text: 'Your order shipped' })).body;
+    expect((await A.c.post(`/api/leads/${lead}/simulate-reaction`).send({ message_id: sent.id, emoji: '❤️' })).status).toBe(200);
+    let m = (await A.c.get(`/api/leads/${lead}/messages`)).body.messages.find((x: any) => x.id === sent.id);
+    expect(m.customer_reaction).toBe('❤️');
+    await A.c.post(`/api/leads/${lead}/simulate-reaction`).send({ message_id: sent.id, emoji: null });
+    m = (await A.c.get(`/api/leads/${lead}/messages`)).body.messages.find((x: any) => x.id === sent.id);
+    expect(m.customer_reaction).toBeNull();
+    expect(reactionEmoji({ reaction: 'love' })).toBe('❤️');
+    expect(reactionEmoji({ reaction: 'other', emoji: '🔥' })).toBe('🔥');
+  });
+
+  it('sends a photo, checking the file by its bytes', async () => {
+    const { A, lead } = await chat();
+    const spy = vi.spyOn(meta, 'sendAttachment');
+    const r = await A.c.post(`/api/leads/${lead}/attachment`).attach('file', PNG, 'pic.png');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(spy.mock.calls.at(-1)?.[3]).toMatchObject({ type: 'image', mime: 'image/png' });
+    expect(r.body.attachments[0].type).toBe('image');
+    expect(r.body.attachments[0].url).toMatch(/^\/api\/files\?/);
+    expect(r.body.attachments[0]).not.toHaveProperty('key');
+    const file = await client().agent.get(r.body.attachments[0].url);
+    expect(file.status).toBe(200);
+    const bad = await A.c.post(`/api/leads/${lead}/attachment`).attach('file', Buffer.from('<script>alert(1)</script>'), 'pic.png');
+    expect(bad.status).toBe(400);
+    spy.mockRestore();
+  });
+
+  it('hides the customer’s name inside quoted messages for employees who see it masked', async () => {
+    const { A, pages, lead } = await chat();
+    const emp = await makeEmployee(A.c, ['view_inbox', 'view_conversation_history', 'reply_conversations'], [pages[0].id]);
+    await setAccess(A.c, emp.id, { customer_name: 'mask' });
+    const sent = (await A.c.post(`/api/leads/${lead}/reply`).send({ text: 'Thanks Sara Lopez Garcia, all set' })).body;
+    await A.c.post(`/api/leads/${lead}/reply`).send({ text: 'One more thing', reply_to: sent.id });
+    const list = (await emp.c.get(`/api/leads/${lead}/messages`)).body.messages;
+    expect(JSON.stringify(list)).not.toContain('Garcia');
+    expect(list.at(-1).reply_to.id).toBe(sent.id);
+  });
+
+  it('employees without reply access cannot react or send files', async () => {
+    const { A, pages, lead, first } = await chat();
+    const emp = await makeEmployee(A.c, ['view_inbox', 'view_conversation_history'], [pages[0].id]);
+    expect((await emp.c.put(`/api/leads/${lead}/messages/${first.id}/reaction`).send({ emoji: '👍' })).status).toBe(403);
+    expect((await emp.c.post(`/api/leads/${lead}/attachment`).attach('file', PNG, 'a.png')).status).toBe(403);
+    expect((await emp.c.post(`/api/leads/${lead}/typing`).send({})).status).toBe(403);
+  });
+});

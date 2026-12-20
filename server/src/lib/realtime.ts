@@ -46,8 +46,9 @@ export async function publishLeadEvent(tenantId: string, leadId: string, event: 
                               FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1 AND ${leadScope(actor, params)}`, params);
     if (!lead) continue;
     const v = visibilityFor(actor);
-    const msg = extra.message as { body?: string } | undefined;
-    const shown = !v.fullName && msg ? { ...extra, message: { ...msg, body: hideNameIn(msg.body, lead.name) } } : extra;
+    const msg = extra.message as { body?: string; reply_to?: { body?: string } | null } | undefined;
+    const shown = !v.fullName && msg ? { ...extra, message: { ...msg, body: hideNameIn(msg.body, lead.name),
+      ...(msg.reply_to ? { reply_to: { ...msg.reply_to, body: hideNameIn(msg.reply_to.body, lead.name) } } : {}) } } : extra;
     send(c, event, { lead: presentLead(lead, v), ...(v.history ? shown : {}) });
   }
 }

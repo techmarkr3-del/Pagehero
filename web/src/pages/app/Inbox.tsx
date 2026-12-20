@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, FileText, Hash, Mail, MessagesSquare, PanelRight, Phone, Search, Send, StickyNote, Tags, Trash2, UserCheck, Zap } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, ImagePlus, Mail, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Empty, ErrorNote, Modal, Spinner, Tabs, usePageTitle } from '../../components/ui';
 import { ago, renderTemplate } from '../../lib/format';
+import { EmojiPicker, isEmojiOnly, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
 
 export function Inbox() {
   const [sp, setSp] = useSearchParams();
@@ -96,6 +97,20 @@ function StatusIcon({ status }: { status: string }) {
   return <span title={status}><Clock className={`${c} opacity-70`} /></span>;
 }
 
+/** Press and hold on a touch screen, as in the Messenger app, to react or reply. */
+function longPress(fn: () => void) {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const clear = () => { if (t) clearTimeout(t); t = undefined; };
+  return {
+    onTouchStart: () => { clear(); t = setTimeout(() => { t = undefined; navigator.vibrate?.(10); fn(); }, 450); },
+    onTouchEnd: clear, onTouchMove: clear, onTouchCancel: clear,
+    onContextMenu: (e: React.MouseEvent) => { if (matchMedia('(hover: none)').matches) e.preventDefault(); },
+  };
+}
+
+/** One quoted line for a reply: the text, or what kind of attachment it was. */
+const quoteText = (m: { body?: string; kind?: string } | null | undefined) => (m?.body || (m?.kind === 'attachment' ? 'Attachment' : '')).slice(0, 140);
+
 function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void; onBack: () => void }) {
   const { can, isAdmin } = useAuth();
   const msgs = useApi<any>(`/api/leads/${lead.id}/messages`);
@@ -106,35 +121,118 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
   const [sending, setSending] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
   const [details, setDetails] = useState(localStorage.chatDetails !== '0');
+  const [replyTo, setReplyTo] = useState<any | null>(null);
+  const [file, setFile] = useState<{ file: File; url: string | null } | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [reactFor, setReactFor] = useState<string | null>(null);
+  const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const lastTyping = useRef(0);
+  const canReply = can('reply_conversations');
+  const customer = lead.name || 'Messenger user';
+  const emojiRef = useDismiss(emojiOpen, () => setEmojiOpen(false));
+  const reactRef = useDismiss(!!reactFor, () => setReactFor(null));
+
   useEffect(() => { bottom.current?.scrollIntoView(); }, [msgs.data?.messages.length]);
-  useRealtime('message', ({ lead: l, message }) => {
-    if (l.id !== lead.id || !message) return;
-    msgs.setData((d: any) => d && !d.messages.some((m: any) => m.id === message.id) ? { ...d, messages: [...d.messages, message], window_open: message.direction === 'in' ? true : d.window_open } : d);
+  // Photos load after the list renders; keep the view at the newest message if it was there.
+  const stickToBottom = () => {
+    const el = bottom.current?.closest('.overflow-y-auto') as HTMLElement | null;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 400) bottom.current?.scrollIntoView();
+  };
+  const addMessage = (message: any) => msgs.setData((d: any) => d && !d.messages.some((m: any) => m.id === message.id) ? { ...d, messages: [...d.messages, message], window_open: message.direction === 'in' ? true : d.window_open } : d);
+  useRealtime('message', ({ lead: l, message }) => { if (l.id === lead.id && message) addMessage(message); });
+  useRealtime('reaction', ({ lead: l, reaction }) => {
+    if (l.id !== lead.id || !reaction) return;
+    msgs.setData((d: any) => d && { ...d, messages: d.messages.map((m: any) => (m.id === reaction.id ? { ...m, ...reaction } : m)) });
   });
+  useEffect(() => () => { if (file?.url) URL.revokeObjectURL(file.url); }, [file]);
   const toggleDetails = () => { localStorage.chatDetails = details ? '0' : '1'; setDetails(!details); };
 
-  const send = async (humanAgent = false) => {
-    if (!text.trim() || sending) return;
-    if (text.trim().length > 2000) { setErr('Max 2,000 characters.'); return; }
+  const pickFile = (f: File | undefined | null) => {
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { setErr('Files can be up to 5 MB.'); return; }
+    if (!/^image\/(png|jpeg|webp|gif)$|^application\/pdf$/.test(f.type)) { setErr('Send a photo (JPEG, PNG, WebP, GIF) or a PDF.'); return; }
+    setErr(null);
+    setFile({ file: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null });
+    box.current?.focus();
+  };
+
+  // Shows "typing…" to the customer, at most once every 5 seconds.
+  const typing = () => {
+    if (Date.now() - lastTyping.current < 5000) return;
+    lastTyping.current = Date.now();
+    api.post(`/api/leads/${lead.id}/typing`).catch(() => {});
+  };
+
+  const send = async (humanAgent = false, override?: string) => {
+    const body = (override ?? text).trim();
+    if ((!body && !file) || sending) return;
+    if (body.length > 2000) { setErr('Max 2,000 characters.'); return; }
     setErr(null); setSending(true);
     try {
-      await api.post(`/api/leads/${lead.id}/reply`, { text, human_agent: humanAgent });
-      setText(''); setNeedsAgent(false);
+      if (file) {
+        const fd = new FormData();
+        fd.append('file', file.file);
+        if (replyTo) fd.append('reply_to', replyTo.id);
+        if (humanAgent) fd.append('human_agent', 'true');
+        addMessage(await api.post(`/api/leads/${lead.id}/attachment`, fd));
+        setFile(null);
+      }
+      if (body) {
+        addMessage(await api.post(`/api/leads/${lead.id}/reply`, { text: body, human_agent: humanAgent, ...(replyTo && !file ? { reply_to: replyTo.id } : {}) }));
+        if (override === undefined) setText('');
+      }
+      setNeedsAgent(false); setReplyTo(null);
+      if (box.current) box.current.style.height = 'auto';
     } catch (e: any) {
       if (e.details?.needs_human_agent) setNeedsAgent(true); else setErr(e.message);
     } finally { setSending(false); }
   };
+
+  const react = async (m: any, emoji: string | null) => {
+    setReactFor(null); setPickerFor(null);
+    const before = m.page_reaction ?? null;
+    msgs.setData((d: any) => d && { ...d, messages: d.messages.map((x: any) => (x.id === m.id ? { ...x, page_reaction: emoji } : x)) });
+    try { await api.put(`/api/leads/${lead.id}/messages/${m.id}/reaction`, { emoji }); }
+    catch (e: any) {
+      setErr(e.message);
+      msgs.setData((d: any) => d && { ...d, messages: d.messages.map((x: any) => (x.id === m.id ? { ...x, page_reaction: before } : x)) });
+    }
+  };
+
+  const insertEmoji = (emoji: string) => {
+    const el = box.current;
+    const start = el?.selectionStart ?? text.length, end = el?.selectionEnd ?? text.length;
+    const next = text.slice(0, start) + emoji + text.slice(end);
+    setText(next);
+    requestAnimationFrame(() => { if (el) { el.focus(); el.setSelectionRange(start + emoji.length, start + emoji.length); } });
+  };
+
+  const jumpTo = (id: string) => {
+    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFlash(id); setTimeout(() => setFlash(null), 1500);
+  };
+
   const messages: any[] = msgs.data?.messages ?? [];
+  // The last message the customer has seen gets their small photo under it, like Messenger's "Seen".
+  const lastSeen = [...messages].reverse().find((m) => m.direction === 'out' && m.status === 'read')?.id;
+  const pickerMsg = messages.find((m) => m.id === pickerFor);
 
   return (
     <>
-      <section className="flex min-w-0 flex-1 flex-col bg-stone-50 dark:bg-stone-950">
+      <section className="relative flex min-w-0 flex-1 flex-col bg-stone-50 dark:bg-stone-950"
+        onDragOver={(e) => { if (canReply && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
+        onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
+        onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files[0]); }}>
+        {dragging && <div className="pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-white/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop a photo or PDF to send</div>}
         <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-3 py-3 sm:px-5 dark:border-stone-800 dark:bg-stone-900">
           <button onClick={onBack} aria-label="Back to chats" title="Back to chats" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
           <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={40} />
-          <div className="min-w-0"><p className="truncate font-semibold">{lead.name || 'Messenger user'}</p><p className="muted flex items-center gap-1 truncate text-xs"><Building2 className="h-3 w-3 shrink-0" />{lead.page_name}</p></div>
+          <div className="min-w-0"><p className="truncate font-semibold">{customer}</p><p className="muted flex items-center gap-1 truncate text-xs"><Building2 className="h-3 w-3 shrink-0" />{lead.page_name}</p></div>
           <span className="flex-1" />
           {msgs.data && (msgs.data.window_open
             ? <span title="You can reply freely for 24 hours after their last message" className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 sm:inline-flex dark:bg-emerald-500/10 dark:text-emerald-400"><Clock className="h-3.5 w-3.5" />Open</span>
@@ -142,22 +240,59 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
           <button onClick={toggleDetails} title={details ? 'Hide details' : 'Show details'} aria-label={details ? 'Hide details' : 'Show details'} aria-pressed={details}
             className={`hidden rounded-lg p-2 transition-colors xl:block ${details ? 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'}`}><PanelRight className="h-4 w-4" /></button>
         </header>
-        <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-8">
-          <div className="mx-auto max-w-3xl space-y-2">
+        <div className="flex-1 overflow-y-auto px-3 py-5 sm:px-8">
+          <div className="mx-auto max-w-3xl">
             {msgs.loading && !msgs.data ? <Spinner /> : messages.map((m: any, i: number) => {
               const out = m.direction === 'out';
-              const newDay = i === 0 || dayOf(messages[i - 1].created_at) !== dayOf(m.created_at);
+              const prev = messages[i - 1], next = messages[i + 1];
+              const newDay = i === 0 || dayOf(prev.created_at) !== dayOf(m.created_at);
+              // Messenger groups a run of messages from one side sent close together.
+              const near = (a: any, b: any) => a && b && a.direction === b.direction && Math.abs(new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) < 5 * 60 * 1000 && dayOf(a.created_at) === dayOf(b.created_at);
+              const joinPrev = !newDay && near(prev, m) && !m.reply_to && !prev.customer_reaction && !prev.page_reaction;
+              const joinNext = near(m, next) && !next.reply_to && !m.customer_reaction && !m.page_reaction;
+              const emojiOnly = m.kind === 'text' && !m.attachments?.length && isEmojiOnly(m.body);
+              const corner = out ? `${joinPrev ? 'rounded-tr-md' : ''} ${joinNext ? 'rounded-br-md' : ''}` : `${joinPrev ? 'rounded-tl-md' : ''} ${joinNext ? 'rounded-bl-md' : ''}`;
+              const canAct = canReply && m.has_mid !== false;
               return (
-                <div key={m.id}>
+                <div key={m.id} id={`msg-${m.id}`} className={joinPrev ? 'mt-0.5' : 'mt-3'}>
                   {newDay && <div className="my-4 flex justify-center"><span className="rounded-full bg-stone-200/70 px-3 py-0.5 text-[11px] font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-400">{dayLabel(m.created_at)}</span></div>}
-                  <div className={`flex ${out ? 'justify-end' : ''}`}>
-                    <div className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${out ? (m.kind === 'template' ? 'rounded-br-md border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'rounded-br-md bg-brand-600 text-white dark:text-stone-950') : 'rounded-bl-md bg-white shadow-sm dark:bg-stone-800'}`}>
-                      {m.kind === 'template' && <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3 w-3" />Template</p>}
-                      {m.attachments?.length > 0 ? <Attachments items={m.attachments} /> : <p className="whitespace-pre-wrap">{m.body}</p>}
-                      <p className={`mt-1 flex items-center justify-end gap-1 text-[11px] ${out && m.kind !== 'template' ? 'text-white/75 dark:text-stone-950/70' : 'muted'}`} title={new Date(m.created_at).toLocaleString()}>
-                        {m.sent_by && <span className="truncate">{m.sent_by} ·</span>}{m.tag && <span>{m.tag.replace(/_/g, ' ').toLowerCase()} ·</span>}{timeOf(m.created_at)}{out && <StatusIcon status={m.status} />}
-                      </p>
+                  {m.reply_to && (
+                    <div className={`flex ${out ? 'justify-end' : 'pl-9'}`}>
+                      <button onClick={() => jumpTo(m.reply_to.id)} className="max-w-[70%] text-left">
+                        <p className={`muted mb-0.5 flex items-center gap-1 text-[11px] ${out ? 'justify-end' : ''}`}><Reply className="h-3 w-3" />{out ? (m.reply_to.direction === 'out' ? 'Replied to yourself' : `Replied to ${customer}`) : (m.reply_to.direction === 'in' ? 'Replied to themselves' : 'Replied to you')}</p>
+                        <p className="-mb-2 truncate rounded-2xl bg-stone-200/80 px-3 pb-3 pt-1.5 text-[13px] text-stone-600 dark:bg-stone-800/80 dark:text-stone-400">{quoteText(m.reply_to)}</p>
+                      </button>
                     </div>
+                  )}
+                  <div className={`group relative flex items-end gap-2 ${out ? 'flex-row-reverse' : ''}`}>
+                    {!out && <div className="w-7 shrink-0">{!joinNext && <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={28} />}</div>}
+                    <div className={`flex max-w-[75%] flex-col ${out ? 'items-end' : 'items-start'}`}>
+                      <div {...(canAct ? longPress(() => setReactFor(m.id)) : {})} className={`transition-shadow ${flash === m.id ? 'rounded-2xl ring-4 ring-brand-500/40' : ''}`} title={`${m.sent_by ? `${m.sent_by} · ` : ''}${new Date(m.created_at).toLocaleString()}`}>
+                        {emojiOnly ? <p className="px-1 text-5xl leading-tight">{m.body}</p> : m.attachments?.length > 0 && m.attachments.every((x: any) => x.type === 'image' || x.type === 'sticker') ? (
+                          <div className={`overflow-hidden rounded-[20px] ${corner}`}><Attachments items={m.attachments} onLoad={stickToBottom} /></div>
+                        ) : (
+                          <div className={`rounded-[20px] px-3.5 py-2 text-[15px] leading-relaxed ${corner} ${out ? (m.kind === 'template' ? 'border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'bg-brand-600 text-white dark:text-stone-950') : 'bg-white shadow-sm dark:bg-stone-800'}`}>
+                            {m.kind === 'template' && <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3 w-3" />Template</p>}
+                            {m.attachments?.length > 0 ? <Attachments items={m.attachments} onLoad={stickToBottom} /> : <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+                          </div>
+                        )}
+                      </div>
+                      <ReactionBadges customer={m.customer_reaction} page={m.page_reaction} customerName={customer} align={out ? 'right' : 'left'} onRemoveMine={canReply ? () => react(m, null) : undefined} />
+                      {(!joinNext || m.status === 'failed') && (
+                        <p className={`muted mt-1 flex items-center gap-1 px-1 text-[11px] ${out ? 'justify-end' : ''}`}>
+                          {m.sent_by && <span className="truncate">{m.sent_by} ·</span>}{m.tag && <span>{m.tag.replace(/_/g, ' ').toLowerCase()} ·</span>}{timeOf(m.created_at)}{out && m.id !== lastSeen && <StatusIcon status={m.status} />}
+                        </p>
+                      )}
+                      {m.id === lastSeen && <span className="mt-0.5 flex items-center gap-1 px-1" title={`Seen by ${customer}`}><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={14} /><span className="sr-only">Seen</span></span>}
+                    </div>
+                    {canAct && (
+                      <div className={`relative flex shrink-0 items-center gap-0.5 self-center transition-opacity ${reactFor === m.id ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden'}`}>
+                        <button onPointerDown={(e) => reactFor === m.id && e.stopPropagation()} onClick={() => setReactFor(reactFor === m.id ? null : m.id)} title="React" aria-label="React" aria-expanded={reactFor === m.id} className="grid h-8 w-8 place-items-center rounded-full text-stone-500 hover:bg-stone-200 dark:hover:bg-stone-800"><Smile className="h-4 w-4" /></button>
+                        <button onClick={() => { setReplyTo(m); box.current?.focus(); }} title="Reply" aria-label="Reply" className="grid h-8 w-8 place-items-center rounded-full text-stone-500 hover:bg-stone-200 dark:hover:bg-stone-800"><Reply className="h-4 w-4" /></button>
+                        {m.body && !m.attachments?.length && <button onClick={() => navigator.clipboard?.writeText(m.body)} title="Copy text" aria-label="Copy text" className="hidden h-8 w-8 place-items-center rounded-full text-stone-500 hover:bg-stone-200 sm:grid dark:hover:bg-stone-800"><Copy className="h-4 w-4" /></button>}
+                      </div>
+                    )}
+                    {reactFor === m.id && <div ref={reactRef} className={`absolute top-0 ${out ? 'right-0' : 'left-9'}`}><ReactionBar current={m.page_reaction} align={out ? 'right' : 'left'} onPick={(e) => react(m, e)} onMore={() => { setReactFor(null); setPickerFor(m.id); }} /></div>}
                   </div>
                 </div>
               );
@@ -165,9 +300,9 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
             <div ref={bottom} />
           </div>
         </div>
-        {can('reply_conversations') && (
+        {canReply && (
           <div className="border-t border-stone-200 bg-white px-3 pb-3 pt-2 sm:px-8 dark:border-stone-800 dark:bg-stone-900">
-            <div className="mx-auto max-w-3xl">
+            <div className="relative mx-auto max-w-3xl">
               {needsAgent && (
                 <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
                   <Clock className="h-4 w-4 shrink-0" /><span className="flex-1">Over 24h. Send as a human agent? Only for replies you typed.</span>
@@ -175,19 +310,33 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
                 </div>
               )}
               <ErrorNote error={err} />
+              {replyTo && <ReplyingTo who={replyTo.direction === 'out' ? 'yourself' : customer} body={quoteText(replyTo)} onCancel={() => setReplyTo(null)} />}
+              {file && (
+                <div className="mb-2 inline-flex max-w-full items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 p-1.5 pr-2 dark:border-stone-700 dark:bg-stone-800">
+                  {file.url ? <img src={file.url} alt="" className="h-14 w-14 rounded-lg object-cover" /> : <span className="grid h-14 w-14 place-items-center rounded-lg bg-stone-200 dark:bg-stone-700"><FileText className="h-5 w-5" /></span>}
+                  <span className="min-w-0 truncate text-sm">{file.file.name}</span>
+                  <button onClick={() => setFile(null)} title="Remove" aria-label="Remove file" className="rounded-full p-1 text-stone-500 hover:bg-stone-200 dark:hover:bg-stone-700"><X className="h-4 w-4" /></button>
+                </div>
+              )}
               {(canned.data ?? []).length > 0 && (
                 <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5">
                   {(canned.data ?? []).map((c) => <button key={c.id} onClick={() => { setText(c.body); box.current?.focus(); }} title={c.body} className="shrink-0 rounded-full border border-stone-200 px-3 py-1 text-xs hover:border-brand-600 hover:text-brand-700 dark:border-stone-700 dark:hover:text-brand-200">{c.title}</button>)}
                 </div>
               )}
-              <div className="flex items-end gap-1 rounded-2xl border border-stone-300 bg-white p-1.5 transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900">
-                <CannedManager replies={canned.data ?? []} onSaved={canned.reload} />
-                {can('send_individual') && <button onClick={() => setTplOpen(true)} title="Send template" aria-label="Send template" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><FileText className="h-[18px] w-[18px]" /></button>}
-                <textarea ref={box} className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none" rows={1} placeholder="Message…" maxLength={2000} value={text}
-                  onChange={(e) => { setText(e.target.value); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-                <button onClick={() => send()} disabled={!text.trim() || sending} title="Send" aria-label="Send"
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
+              {emojiOpen && <div ref={emojiRef} className="absolute bottom-full right-0 z-30 mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></div>}
+              <div className="flex items-end gap-0.5 rounded-2xl border border-stone-300 bg-white p-1.5 transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900">
+                <button onClick={() => fileInput.current?.click()} title="Send a photo or PDF" aria-label="Send a photo or PDF" className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><ImagePlus className="h-[18px] w-[18px]" /></button>
+                <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
+                <span className="hidden sm:contents"><CannedManager replies={canned.data ?? []} onSaved={canned.reload} /></span>
+                {can('send_individual') && <button onClick={() => setTplOpen(true)} title="Send template" aria-label="Send template" className="hidden h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 sm:grid dark:hover:bg-stone-800"><FileText className="h-[18px] w-[18px]" /></button>}
+                <textarea ref={box} className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none" rows={1} placeholder="Aa" aria-label="Message" maxLength={2000} value={text}
+                  onChange={(e) => { setText(e.target.value); if (e.target.value) typing(); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
+                  onPaste={(e) => { const f = [...e.clipboardData.files][0]; if (f) { e.preventDefault(); pickFile(f); } }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
+                <button onPointerDown={(e) => emojiOpen && e.stopPropagation()} onClick={() => setEmojiOpen((o) => !o)} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><Smile className="h-[18px] w-[18px]" /></button>
+                {text.trim() || file
+                  ? <button onClick={() => send()} disabled={sending} title="Send" aria-label="Send" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
+                  : <button onClick={() => send(false, '👍')} disabled={sending} title="Send a like" aria-label="Send a like" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-brand-600 transition-colors hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-stone-800"><ThumbsUp className="h-5 w-5 fill-current" /></button>}
               </div>
             </div>
           </div>
@@ -195,6 +344,9 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
       </section>
       {details && <LeadPanel lead={lead} isAdmin={isAdmin} onChanged={onChanged} />}
       <SendTemplateModal open={tplOpen} onClose={() => setTplOpen(false)} lead={lead} />
+      <Modal open={!!pickerMsg} onClose={() => setPickerFor(null)} title="Pick a reaction">
+        {pickerMsg && <div className="flex justify-center"><EmojiPicker onPick={(e) => react(pickerMsg, e)} width="100%" height={420} /></div>}
+      </Modal>
     </>
   );
 }
@@ -340,15 +492,15 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
 }
 
 /** Photos and stickers inline; videos, voice messages and files as links. Meta's links expire, so a broken image becomes a short note. */
-function Attachments({ items }: { items: { type: string; url: string }[] }) {
+function Attachments({ items, onLoad }: { items: { type: string; url: string; name?: string }[]; onLoad?: () => void }) {
   const [broken, setBroken] = useState<Record<number, boolean>>({});
   const names: Record<string, string> = { video: 'Video', audio: 'Voice message', file: 'File' };
   return (
     <div className="space-y-2">
       {items.map((a, i) => (a.type === 'image' || a.type === 'sticker') && !broken[i]
         ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={a.type === 'sticker' ? 'Sticker' : 'Photo from customer'} loading="lazy" referrerPolicy="no-referrer"
-            onError={() => setBroken((b) => ({ ...b, [i]: true }))} className={`${a.type === 'sticker' ? 'max-h-24' : 'max-h-64'} max-w-full rounded-lg`} /></a>
-        : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="block font-medium text-brand-600 underline">{broken[i] ? `${a.type === 'sticker' ? 'Sticker' : 'Photo'} no longer available on Facebook` : `Open ${names[a.type] ?? 'attachment'}`}</a>)}
+            onLoad={onLoad} onError={() => setBroken((b) => ({ ...b, [i]: true }))} className={`${a.type === 'sticker' ? 'max-h-24' : 'max-h-64'} max-w-full rounded-lg`} /></a>
+        : <a key={i} href={a.url} target="_blank" rel="noreferrer" className="block font-medium text-brand-600 underline">{broken[i] ? `${a.type === 'sticker' ? 'Sticker' : 'Photo'} no longer available on Facebook` : a.name ? a.name : `Open ${names[a.type] ?? 'attachment'}`}</a>)}
     </div>
   );
 }

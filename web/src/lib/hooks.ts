@@ -32,7 +32,7 @@ let es: EventSource | null = null;
 export function connectRealtime() {
   if (es) return;
   es = new EventSource('/api/auth/events', { withCredentials: true });
-  for (const ev of ['message', 'campaign', 'notification', 'template']) {
+  for (const ev of ['message', 'reaction', 'campaign', 'notification', 'template']) {
     es.addEventListener(ev, (e) => {
       const data = JSON.parse((e as MessageEvent).data);
       listeners.get(ev)?.forEach((h) => h(data));

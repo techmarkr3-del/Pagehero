@@ -48,5 +48,6 @@ export function sniffMime(buf: Buffer): string | null {
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
   if (buf.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  if (['GIF87a', 'GIF89a'].includes(buf.subarray(0, 6).toString())) return 'image/gif';
   return null;
 }
