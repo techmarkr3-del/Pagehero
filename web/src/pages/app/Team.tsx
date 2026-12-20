@@ -120,7 +120,7 @@ function matchTemplate(s: Setup, t: { data?: { builtin: Template[]; saved: Templ
 }
 
 function useTemplates() {
-  const t = useApi<{ builtin: Template[]; saved: Template[] }>('/api/team/templates');
+  const t = useApi<{ builtin: Template[]; saved: Template[]; hidden?: Template[] }>('/api/team/templates');
   const all = [...(t.data?.builtin ?? []), ...(t.data?.saved ?? [])];
   return { ...t, all };
 }
@@ -282,6 +282,10 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
     try { await api.del(`/api/team/templates/${t.id}`); if (picked === t.id) setPicked(null); setNote(`Deleted “${t.name}”`); templates.reload(); }
     catch (e: any) { setErr(e.message); }
   };
+  const restore = async (t: Template) => {
+    setErr(null);
+    try { await api.post(`/api/team/templates/${t.id}/restore`, {}); setNote(`Brought back “${t.name}”`); templates.reload(); } catch (e: any) { setErr(e.message); }
+  };
   const save = async () => {
     if (!naming?.trim()) return;
     setErr(null);
@@ -345,9 +349,16 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                 <Head title="Role" hint="A role fills in Pages, permissions and privacy for you. Pick one, then change anything you like." />
                 <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
                   {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
-                    <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} onDelete={t.builtin ? undefined : () => remove(t)} />
+                    <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} onDelete={() => remove(t)} />
                   ))}
                 </div>
+                {!!templates.data?.hidden?.length && (
+                  <p className="muted flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">Removed roles:
+                    {templates.data.hidden.map((t) => (
+                      <button key={t.id} type="button" onClick={() => restore(t)} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline dark:text-brand-200"><Plus className="h-3.5 w-3.5" />Bring back {t.name}</button>
+                    ))}
+                  </p>
+                )}
                 {!current && <p className="muted text-sm">{name}’s settings don’t match a role right now. Save them as one to reuse them.</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   {naming === null
@@ -484,7 +495,7 @@ function RoleRow({ t, on, onPick, onDelete }: { t: Template; on: boolean; onPick
       </button>
       {onDelete && (asking ? (
         <span className="anim-drop flex items-center gap-1.5">
-          <span className="muted hidden text-xs sm:inline">Delete this role?</span>
+          <span className="muted hidden text-xs sm:inline">{t.builtin ? "Remove it? You can bring it back." : "Delete this role?"}</span>
           <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Keep</Button>
           <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onDelete(); } finally { setBusy(false); setAsking(false); } }}
             className="h-8 rounded-lg bg-rose-600 px-3 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
@@ -527,7 +538,7 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
   const [sending, setSending] = useState(false);
   // Start every invite from "Inbox agent"; one Page is preselected when there is only one.
   useEffect(() => {
-    if (open && !setup && templates.data) setSetup({ ...setupFrom(templates.data.builtin[0]), page_ids: pages.length === 1 ? [pages[0].id] : [] });
+    if (open && !setup && templates.data) setSetup({ ...setupFrom(templates.data.builtin[0] ?? templates.data.saved[0] ?? templates.data.hidden?.[0]), page_ids: pages.length === 1 ? [pages[0].id] : [] });
   }, [open, templates.data, setup, pages]);
   const close = (link?: InviteLink) => { setF({ email: '', name: '' }); setSetup(null); setErr(null); onClose(link); };
   const send = async () => {
@@ -557,7 +568,7 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
 }
 
 function EditModal({ emp, pages, templates, onClose }: { emp: any; cat: any; pages: any[]; templates: ReturnType<typeof useTemplates>; onClose: () => void }) {
-  const [start] = useState<Setup>(() => ({ permissions: emp.permissions, access: emp.access ?? templates.data?.builtin.find((t) => t.id === 'none')?.access, limits: emp.limits ?? {}, page_ids: emp.page_ids }));
+  const [start] = useState<Setup>(() => ({ permissions: emp.permissions, access: emp.access ?? [...(templates.data?.builtin ?? []), ...(templates.data?.hidden ?? [])].find((t) => t.id === 'none')?.access, limits: emp.limits ?? {}, page_ids: emp.page_ids }));
   const [setup, setSetup] = useState<Setup>(start);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
