@@ -10,6 +10,10 @@ import { meta, MetaApiError } from '../meta/client.js';
 import { assertCanSend } from '../lib/quota.js';
 import { publishLeadEvent } from '../lib/realtime.js';
 import { renderTemplate } from '../lib/templateValidation.js';
+import multer from 'multer';
+import { config } from '../config.js';
+import { storage, newObjectKey, signedUrl, sniffMime } from '../lib/storage.js';
+import { ingestWebhook } from '../services/webhooks.js';
 
 export const leads = Router();
 
@@ -83,6 +87,28 @@ leads.get('/:id', async (req, res) => {
   res.json(presentLead(lead, visibilityFor(a)));
 });
 
+const MSG_COLS = `m.id, (m.mid IS NOT NULL) AS has_mid, m.direction, m.kind, m.body, m.attachments, m.status, m.tag, m.created_at, m.customer_reaction, m.page_reaction,
+  CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('id', r.id, 'direction', r.direction, 'kind', r.kind, 'body', r.body) END AS reply_to`;
+const MSG_FROM = `messages m LEFT JOIN messages r ON m.reply_to_mid IS NOT NULL AND r.page_id=m.page_id AND r.mid=m.reply_to_mid`;
+
+/**
+ * What the Inbox shows for one message. Photos and files sent from Page Hero are private files, so they get a fresh
+ * signed link; the quoted message of a reply has the customer's name hidden like the message itself.
+ */
+export function presentMessage(m: any, leadName: string | null, fullName: boolean) {
+  const out = { ...m };
+  out.attachments = (m.attachments ?? []).map((x: any) => (x.key ? { type: x.type, name: x.name, url: signedUrl(x.key, 6 * 3600) } : x));
+  if (!fullName) {
+    out.body = hideNameIn(m.body, leadName);
+    if (m.reply_to) out.reply_to = { ...m.reply_to, body: hideNameIn(m.reply_to.body, leadName) };
+  }
+  return out;
+}
+
+async function loadMessage(id: string) {
+  return one(`SELECT ${MSG_COLS}, u.name AS sent_by FROM ${MSG_FROM} LEFT JOIN users u ON u.id=m.sent_by_user_id WHERE m.id=$1`, [id]);
+}
+
 leads.get('/:id/messages', async (req, res) => {
   const a = req.actor!;
   a.require('view_inbox');
@@ -90,14 +116,14 @@ leads.get('/:id/messages', async (req, res) => {
   const v = visibilityFor(a);
   // Without history permission an employee only sees the latest inbound message they need to answer.
   const rows = v.history
-    ? await q(`SELECT m.id, m.direction, m.kind, m.body, m.attachments, m.status, m.tag, m.created_at, u.name AS sent_by
-                 FROM messages m LEFT JOIN users u ON u.id=m.sent_by_user_id WHERE m.lead_id=$1 ORDER BY m.created_at`, [req.params.id])
-    : await q(`SELECT id, direction, kind, body, attachments, status, tag, created_at FROM messages WHERE lead_id=$1 AND direction='in' ORDER BY created_at DESC LIMIT 1`, [req.params.id]);
+    ? await q(`SELECT ${MSG_COLS}, u.name AS sent_by FROM ${MSG_FROM} LEFT JOIN users u ON u.id=m.sent_by_user_id WHERE m.lead_id=$1 ORDER BY m.created_at`, [req.params.id])
+    : await q(`SELECT ${MSG_COLS} FROM ${MSG_FROM} WHERE m.lead_id=$1 AND m.direction='in' ORDER BY m.created_at DESC LIMIT 1`, [req.params.id]);
+  // Without history, a quoted earlier message would show history they may not see.
+  if (!v.history) for (const m of rows) m.reply_to = null;
   await backfillAttachments(req.params.id, rows);
   const lead = await one('SELECT last_inbound_at, name FROM leads WHERE id=$1', [req.params.id]);
   // Campaigns fill in {name}, so the message text can hold the full name an employee may not see.
-  if (!v.fullName) for (const m of rows) m.body = hideNameIn(m.body, lead.name);
-  res.json({ messages: rows, window_open: !!lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000 });
+  res.json({ messages: rows.map((m) => presentMessage(m, lead.name, v.fullName)), window_open: !!lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000 });
 });
 
 leads.post('/:id/read', async (req, res) => {
@@ -106,7 +132,76 @@ leads.post('/:id/read', async (req, res) => {
   await assertLeadAccess(a, req.params.id);
   await q('UPDATE leads SET unread_count=0 WHERE id=$1', [req.params.id]);
   res.json({ ok: true });
+  // Show the customer "Seen", as Messenger does. Best effort and after the response, so a Meta hiccup never blocks the Inbox.
+  if (a.can('reply_conversations')) pageAction(req.params.id, 'mark_seen');
 });
+
+/** The customer sees "typing…" while someone writes a reply. The browser sends this at most every few seconds. */
+leads.post('/:id/typing', async (req, res) => {
+  const a = req.actor!;
+  a.require('reply_conversations');
+  await assertLeadAccess(a, req.params.id);
+  const on = req.body?.on !== false;
+  res.json({ ok: true });
+  pageAction(req.params.id, on ? 'typing_on' : 'typing_off');
+});
+
+async function pageAction(leadId: string, action: 'typing_on' | 'typing_off' | 'mark_seen') {
+  try {
+    const l = await one(`SELECT l.psid, l.last_inbound_at, p.fb_page_id, p.access_token_encrypted, p.status FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1`, [leadId]);
+    // Sender actions follow the 24-hour rule like any other message.
+    if (!l || l.status !== 'active' || !l.last_inbound_at || Date.now() - new Date(l.last_inbound_at).getTime() > 24 * 3600 * 1000) return;
+    await meta.senderAction(l.fb_page_id, decryptSecret(l.access_token_encrypted), l.psid, action);
+  } catch { /* best effort */ }
+}
+
+type Lead = any;
+/** The checks every reply makes: Page connected, 24-hour window or a confirmed human agent reply within 7 days. */
+async function replyContext(a: any, leadId: string, humanAgent?: boolean, replyTo?: string) {
+  const lead: Lead = await one(`SELECT l.*, p.fb_page_id, p.access_token_encrypted, p.status AS page_status FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1`, [leadId]);
+  if (lead.page_status !== 'active') throw badRequest('This Page is disconnected. Reconnect it to reply.');
+  const inWindow = lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000;
+  const humanAgentWindow = lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 7 * 24 * 3600 * 1000;
+  let tag: 'HUMAN_AGENT' | undefined;
+  if (!inWindow) {
+    if (!humanAgentWindow) throw badRequest('This customer last wrote more than 7 days ago. Use an approved Utility template instead.');
+    if (!humanAgent) throw badRequest('The 24-hour window has closed. Confirm this is a human agent reply to send with the HUMAN_AGENT tag.', { needs_human_agent: true });
+    tag = 'HUMAN_AGENT';
+  }
+  let replyMid: string | undefined;
+  if (replyTo) {
+    // Only a message in this same chat, and only one Meta knows (it has a message id).
+    const r = await one<{ mid: string | null }>('SELECT mid FROM messages WHERE id=$1 AND lead_id=$2', [replyTo, leadId]);
+    if (!r) throw notFound('Message not found');
+    if (!r.mid) throw badRequest('This message can’t be replied to');
+    if (!visibilityFor(a).history) throw forbidden('You can only reply to the latest message');
+    replyMid = r.mid;
+  }
+  return { lead, tag, replyMid, token: decryptSecret(lead.access_token_encrypted) };
+}
+
+/** Store a sent reply, log it, move the chat to the top and tell every open Inbox. */
+async function recordReply(a: any, lead: Lead, m: { kind: string; body: string; mid: string; tag?: string; replyMid?: string; attachments?: unknown[] }) {
+  const row = await tx(async (db) => {
+    const r = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, tag, sent_by_user_id, reply_to_mid, attachments)
+                         VALUES ($1,$2,$3,'out',$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      [a.tenantId, lead.id, lead.page_id, m.kind, m.body, m.mid, m.tag ?? null, a.userId, m.replyMid ?? null, JSON.stringify(m.attachments ?? [])], db);
+    await q(`UPDATE leads SET last_message_at=now(), last_message_preview=$2, unread_count=0 WHERE id=$1`, [lead.id, m.body.slice(0, 140)], db);
+    await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, sent_by_user_id, kind, status, message_id) VALUES ($1,$2,$3,$4,'reply','sent',$5)`,
+      [a.tenantId, lead.page_id, lead.id, a.userId, m.mid], db);
+    return r;
+  });
+  const msg = presentMessage(await loadMessage(row.id), lead.name, true);
+  // publishLeadEvent hides names per recipient; the quote is re-masked there too.
+  publishLeadEvent(a.tenantId, lead.id, 'message', { message: msg }).catch(() => {});
+  return presentMessage(await loadMessage(row.id), lead.name, visibilityFor(a).fullName);
+}
+
+async function logFailure(a: any, lead: Lead, e: unknown) {
+  await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, sent_by_user_id, kind, status, error) VALUES ($1,$2,$3,$4,'reply','failed',$5)`,
+    [a.tenantId, lead.page_id, lead.id, a.userId, (e as Error).message]);
+  return badRequest(e instanceof MetaApiError ? `Meta rejected the message: ${e.message}` : 'Message could not be sent');
+}
 
 /**
  * Inbox reply. Inside the 24h window this is a standard RESPONSE. Outside it, it may only be sent as a
@@ -116,35 +211,80 @@ leads.post('/:id/reply', async (req, res) => {
   const a = req.actor!;
   a.require('reply_conversations');
   await assertLeadAccess(a, req.params.id);
-  const b = parse(z.object({ text: z.string().trim().min(1).max(2000), human_agent: z.boolean().optional() }), req.body);
-  const lead = await one(`SELECT l.*, p.fb_page_id, p.access_token_encrypted, p.status AS page_status FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1`, [req.params.id]);
-  if (lead.page_status !== 'active') throw badRequest('This Page is disconnected. Reconnect it to reply.');
-  const inWindow = lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000;
-  const humanAgentWindow = lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 7 * 24 * 3600 * 1000;
-  let tag: 'HUMAN_AGENT' | undefined;
-  if (!inWindow) {
-    if (!humanAgentWindow) throw badRequest('This customer last wrote more than 7 days ago. Use an approved Utility template instead.');
-    if (!b.human_agent) throw badRequest('The 24-hour window has closed. Confirm this is a human agent reply to send with the HUMAN_AGENT tag.', { needs_human_agent: true });
-    tag = 'HUMAN_AGENT';
-  }
+  const b = parse(z.object({ text: z.string().trim().min(1).max(2000), human_agent: z.boolean().optional(), reply_to: uuid.optional() }), req.body);
+  const { lead, tag, replyMid, token } = await replyContext(a, req.params.id, b.human_agent, b.reply_to);
   let result;
   try {
-    result = await meta.sendText(lead.fb_page_id, decryptSecret(lead.access_token_encrypted), lead.psid, b.text, tag);
-  } catch (e) {
-    await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, sent_by_user_id, kind, status, error) VALUES ($1,$2,$3,$4,'reply','failed',$5)`,
-      [a.tenantId, lead.page_id, lead.id, a.userId, (e as Error).message]);
-    throw badRequest(e instanceof MetaApiError ? `Meta rejected the message: ${e.message}` : 'Message could not be sent');
+    result = await meta.sendText(lead.fb_page_id, token, lead.psid, b.text, tag, replyMid);
+  } catch (e) { throw await logFailure(a, lead, e); }
+  res.json(await recordReply(a, lead, { kind: 'text', body: b.text, mid: result.message_id, tag, replyMid }));
+});
+
+/** A photo (JPEG, PNG, WebP, GIF) or PDF sent from the Inbox. The file type is read from its bytes, never from the browser. */
+const chatUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.storage.maxReceiptBytes, files: 1 } });
+leads.post('/:id/attachment', chatUpload.single('file'), async (req, res) => {
+  const a = req.actor!;
+  const leadId = String(req.params.id);
+  a.require('reply_conversations');
+  await assertLeadAccess(a, leadId);
+  const f = req.file;
+  if (!f) throw badRequest('Choose a photo or file');
+  const mime = sniffMime(f.buffer);
+  if (!mime) throw badRequest('Send a photo (JPEG, PNG, WebP, GIF) or a PDF');
+  const b = parse(z.object({ human_agent: z.enum(['true', 'false']).optional(), reply_to: uuid.optional() }), req.body ?? {});
+  const { lead, tag, replyMid, token } = await replyContext(a, leadId, b.human_agent === 'true', b.reply_to);
+  const type = mime.startsWith('image/') ? 'image' : 'file';
+  const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'application/pdf': '.pdf' }[mime] ?? '';
+  const name = (f.originalname || `file${ext}`).replace(/[^\w.\- ]+/g, '_').slice(-80);
+  let result;
+  try {
+    result = await meta.sendAttachment(lead.fb_page_id, token, lead.psid, { type, data: f.buffer, mime, name }, tag, replyMid);
+  } catch (e) { throw await logFailure(a, lead, e); }
+  const key = newObjectKey(`chat/${a.tenantId}`, ext);
+  await storage.put(key, f.buffer, mime);
+  const body = type === 'image' ? '[Photo]' : `[File] ${name}`;
+  res.json(await recordReply(a, lead, { kind: 'attachment', body, mid: result.message_id, tag, replyMid, attachments: [{ type, key, name }] }));
+});
+
+/** The Page's emoji reaction on a message, like long-pressing a message in Messenger. emoji null removes it. */
+leads.put('/:id/messages/:messageId/reaction', async (req, res) => {
+  const a = req.actor!;
+  a.require('reply_conversations');
+  await assertLeadAccess(a, req.params.id);
+  const b = parse(z.object({ emoji: z.string().max(16).regex(/\p{Extended_Pictographic}/u, 'Pick an emoji').nullable() }), req.body);
+  const m = await one(`SELECT m.id, m.mid, m.direction FROM messages m WHERE m.id::text=$1 AND m.lead_id=$2`, [req.params.messageId, req.params.id]);
+  if (!m) throw notFound('Message not found');
+  if (!m.mid) throw badRequest('This message can’t take a reaction');
+  if (!visibilityFor(a).history) {
+    const last = await one(`SELECT id FROM messages WHERE lead_id=$1 AND direction='in' ORDER BY created_at DESC LIMIT 1`, [req.params.id]);
+    if (last?.id !== m.id) throw forbidden('You can only react to the latest message');
   }
-  const msg = await tx(async (db) => {
-    const m = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, tag, sent_by_user_id)
-                         VALUES ($1,$2,$3,'out','text',$4,$5,$6,$7) RETURNING *`, [a.tenantId, lead.id, lead.page_id, b.text, result.message_id, tag ?? null, a.userId], db);
-    await q(`UPDATE leads SET last_message_at=now(), last_message_preview=$2, unread_count=0 WHERE id=$1`, [lead.id, b.text.slice(0, 140)], db);
-    await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, sent_by_user_id, kind, status, message_id) VALUES ($1,$2,$3,$4,'reply','sent',$5)`,
-      [a.tenantId, lead.page_id, lead.id, a.userId, result.message_id], db);
-    return m;
-  });
-  publishLeadEvent(a.tenantId, lead.id, 'message', { message: { ...msg, sent_by: a.name } }).catch(() => {});
-  res.json({ ...msg, sent_by: a.name });
+  const lead = await one(`SELECT l.id, l.psid, l.name, p.fb_page_id, p.access_token_encrypted, p.status FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1`, [req.params.id]);
+  if (lead.status !== 'active') throw badRequest('This Page is disconnected. Reconnect it to react.');
+  try {
+    await meta.react(lead.fb_page_id, decryptSecret(lead.access_token_encrypted), lead.psid, m.mid, b.emoji);
+  } catch (e) {
+    throw badRequest(e instanceof MetaApiError ? `Meta rejected the reaction: ${e.message}` : 'Reaction could not be sent');
+  }
+  await q('UPDATE messages SET page_reaction=$2, page_reaction_by=$3 WHERE id=$1', [m.id, b.emoji, b.emoji ? a.userId : null]);
+  const payload = { id: m.id, page_reaction: b.emoji };
+  publishLeadEvent(a.tenantId, lead.id, 'reaction', { reaction: payload }).catch(() => {});
+  res.json(payload);
+});
+
+/** Simulator only: the customer reacts to a message, through the real message_reactions webhook path. */
+leads.post('/:id/simulate-reaction', async (req, res) => {
+  if (config.meta.mode !== 'mock') throw forbidden('Only available in simulator mode');
+  const a = req.actor!;
+  a.require('view_inbox');
+  await assertLeadAccess(a, req.params.id);
+  const b = parse(z.object({ message_id: uuid, emoji: z.string().max(16).nullable() }), req.body);
+  const m = await one(`SELECT m.mid, l.psid, p.fb_page_id FROM messages m JOIN leads l ON l.id=m.lead_id JOIN pages p ON p.id=l.page_id WHERE m.id=$1 AND m.lead_id=$2`, [b.message_id, req.params.id]);
+  if (!m?.mid) throw notFound('Message not found');
+  const reaction = b.emoji ? { mid: m.mid, action: 'react', emoji: b.emoji, reaction: ({ '❤️': 'love', '😆': 'smile', '😮': 'wow', '😢': 'sad', '😠': 'angry', '👍': 'like' } as Record<string, string>)[b.emoji] ?? 'other' }
+    : { mid: m.mid, action: 'unreact' };
+  const r = await ingestWebhook({ object: 'page', entry: [{ id: m.fb_page_id, time: Date.now(), messaging: [{ sender: { id: m.psid }, recipient: { id: m.fb_page_id }, timestamp: Date.now(), reaction }] }] });
+  res.json(r);
 });
 
 /** Single-recipient Utility template send (Inbox → pick lead → send template → logged). */

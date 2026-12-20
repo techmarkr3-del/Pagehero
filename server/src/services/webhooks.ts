@@ -51,6 +51,7 @@ function eventKey(pageId: string, ev: any) {
   if (ev.message?.mid) return `msg:${ev.message.mid}`;
   if (ev.postback) return `pb:${ev.postback.mid ?? sha256(JSON.stringify(ev))}`;
   if (ev.read) return `read:${pageId}:${ev.sender?.id}:${ev.read.watermark}`;
+  if (ev.reaction) return `rx:${pageId}:${ev.sender?.id}:${ev.reaction.mid}:${ev.reaction.action}:${ev.reaction.emoji ?? ''}:${ev.timestamp ?? ''}`;
   if (ev.delivery) return `dlv:${pageId}:${sha256(JSON.stringify(ev.delivery))}`;
   return `evt:${sha256(JSON.stringify(ev))}`;
 }
@@ -83,6 +84,15 @@ async function handleMessaging(fbPageId: string, ev: any) {
       if (ev.delivery.mids?.length) await q(`UPDATE messages SET status='delivered' WHERE page_id=$1 AND mid = ANY($2) AND status='sent'`, [page.id, ev.delivery.mids]);
       continue;
     }
+    if (ev.reaction) {
+      // The customer added, changed or removed an emoji reaction on a message (message_reactions field).
+      const r = ev.reaction;
+      const emoji = r.action === 'unreact' ? null : reactionEmoji(r);
+      if (!r.mid) continue;
+      const m = await one(`UPDATE messages SET customer_reaction=$3 WHERE page_id=$1 AND mid=$2 RETURNING id, lead_id`, [page.id, String(r.mid), emoji]);
+      if (m) await publishLeadEvent(page.tenant_id, m.lead_id, 'reaction', { reaction: { id: m.id, customer_reaction: emoji } });
+      continue;
+    }
     const text: string = ev.message?.text ?? (ev.postback ? `▶ ${ev.postback.title ?? ev.postback.payload}` : ev.message?.attachments ? attachmentLabel(ev.message) : '');
     const kind = ev.postback ? 'postback' : ev.message?.attachments && !ev.message?.text ? 'attachment' : 'text';
     const at = new Date(ev.timestamp ?? Date.now());
@@ -96,10 +106,14 @@ async function handleMessaging(fbPageId: string, ev: any) {
                         ON CONFLICT (page_id, psid) DO UPDATE SET psid=EXCLUDED.psid RETURNING *`,
         [page.tenant_id, page.id, psid, ev.__name ?? profile.name, profile.profile_pic ?? null]);
     }
-    const msg = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, created_at, attachments)
-                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING *`,
-      [page.tenant_id, lead.id, page.id, isEcho ? 'out' : 'in', kind, text, ev.message?.mid ?? ev.postback?.mid ?? null, at, JSON.stringify(attachments)]);
-    if (!msg) continue;
+    const replyMid = typeof ev.message?.reply_to?.mid === 'string' ? ev.message.reply_to.mid : null;
+    const ins = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, created_at, attachments, reply_to_mid)
+                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING RETURNING id`,
+      [page.tenant_id, lead.id, page.id, isEcho ? 'out' : 'in', kind, text, ev.message?.mid ?? ev.postback?.mid ?? null, at, JSON.stringify(attachments), replyMid]);
+    if (!ins) continue;
+    // Read back with the quoted message, so a reply shows what it answers.
+    const msg = await one(`SELECT m.*, CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('id', r.id, 'direction', r.direction, 'kind', r.kind, 'body', r.body) END AS reply_to
+                             FROM messages m LEFT JOIN messages r ON m.reply_to_mid IS NOT NULL AND r.page_id=m.page_id AND r.mid=m.reply_to_mid WHERE m.id=$1`, [ins.id]);
     if (isEcho) {
       await q(`UPDATE leads SET last_message_at=$2, last_message_preview=$3 WHERE id=$1`, [lead.id, at, text.slice(0, 140)]);
     } else {
@@ -108,6 +122,13 @@ async function handleMessaging(fbPageId: string, ev: any) {
     }
     await publishLeadEvent(page.tenant_id, lead.id, 'message', { message: msg });
   }
+}
+
+/** Meta sends the emoji itself, plus a name for the six classic reactions. */
+const REACTION_NAMES: Record<string, string> = { love: '❤️', smile: '😆', wow: '😮', sad: '😢', angry: '😠', like: '👍', dislike: '👎' };
+export function reactionEmoji(r: any): string | null {
+  const e = typeof r?.emoji === 'string' && r.emoji.length <= 16 && /\p{Extended_Pictographic}/u.test(r.emoji) ? r.emoji : null;
+  return e ?? REACTION_NAMES[String(r?.reaction)] ?? null;
 }
 
 /** Attachments worth showing in the Inbox: type plus an https link from Meta's CDN. Anything else is dropped. */

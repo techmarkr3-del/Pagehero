@@ -17,7 +17,13 @@ export interface MetaClient {
   getUserProfile(psid: string, pageToken: string): Promise<{ name: string; profile_pic?: string }>;
   /** Fresh links for a received message's photos, videos and files, looked up by its message id (mid). */
   getMessageAttachments(mid: string, pageToken: string): Promise<{ type: string; url: string }[]>;
-  sendText(fbPageId: string, pageToken: string, psid: string, text: string, tag?: 'HUMAN_AGENT'): Promise<SendResult>;
+  sendText(fbPageId: string, pageToken: string, psid: string, text: string, tag?: 'HUMAN_AGENT', replyToMid?: string): Promise<SendResult>;
+  /** A photo or file uploaded with the message (multipart filedata), so no public URL is needed. */
+  sendAttachment(fbPageId: string, pageToken: string, psid: string, file: { type: 'image' | 'file'; data: Buffer; mime: string; name: string }, tag?: 'HUMAN_AGENT', replyToMid?: string): Promise<SendResult>;
+  /** Add (emoji) or remove (null) the Page's reaction on a message, by its message id. */
+  react(fbPageId: string, pageToken: string, psid: string, mid: string, emoji: string | null): Promise<void>;
+  /** typing_on / typing_off / mark_seen. Best effort: the customer only sees it when they're signed in. */
+  senderAction(fbPageId: string, pageToken: string, psid: string, action: 'typing_on' | 'typing_off' | 'mark_seen'): Promise<void>;
   sendUtilityTemplate(fbPageId: string, pageToken: string, psid: string, t: { name: string; language: string; values: string[] }): Promise<SendResult>;
   createTemplate(fbPageId: string, pageToken: string, t: { name: string; language: string; body: string; examples: string[]; header?: string | null; buttons?: any[]; libraryTemplateName?: string }): Promise<{ id: string; status: 'PENDING' | 'APPROVED' | 'REJECTED' }>;
   /** pageToken: a Page token from the workspace, which Meta's docs list as the prerequisite. Falls back to the app token. */
@@ -26,23 +32,23 @@ export interface MetaClient {
 }
 
 /** Page webhook fields Page Hero needs. message_echoes keeps replies sent from Meta Business Suite in the Inbox. */
-export const PAGE_WEBHOOK_FIELDS = ['messages', 'messaging_postbacks', 'message_reads', 'message_deliveries', 'message_echoes', 'message_template_status_update'];
+export const PAGE_WEBHOOK_FIELDS = ['messages', 'messaging_postbacks', 'message_reads', 'message_deliveries', 'message_echoes', 'message_reactions', 'message_template_status_update'];
 
 // ───────────────────────── Real Graph API ─────────────────────────
 class GraphMetaClient implements MetaClient {
   private base = `https://graph.facebook.com/${config.meta.graphVersion}`;
 
-  private async call(path: string, init: { method?: string; params?: Record<string, string>; body?: unknown; token?: string } = {}) {
+  private async call(path: string, init: { method?: string; params?: Record<string, string>; body?: unknown; form?: FormData; token?: string } = {}) {
     const url = new URL(this.base + path);
     for (const [k, v] of Object.entries(init.params ?? {})) url.searchParams.set(k, v);
-    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    const headers: Record<string, string> = init.form ? {} : { 'content-type': 'application/json' };
     // Token goes in the Authorization header so it never appears in URLs or access logs.
     if (init.token) {
       headers.authorization = `Bearer ${init.token}`;
       // Sent on every user/Page-token call so the app works with "Require App Secret" turned on.
       if (config.meta.appSecret && !init.token.includes('|')) url.searchParams.set('appsecret_proof', this.appSecretProof(init.token));
     }
-    const r = await fetch(url, { method: init.method ?? 'GET', headers, body: init.body ? JSON.stringify(init.body) : undefined });
+    const r = await fetch(url, { method: init.method ?? 'GET', headers, body: init.form ?? (init.body ? JSON.stringify(init.body) : undefined) });
     const json: any = await r.json().catch(() => ({}));
     if (!r.ok || json.error) {
       const e = json.error ?? {};
@@ -103,11 +109,36 @@ class GraphMetaClient implements MetaClient {
     return out;
   }
 
-  async sendText(fbPageId: string, token: string, psid: string, text: string, tag?: 'HUMAN_AGENT') {
+  async sendText(fbPageId: string, token: string, psid: string, text: string, tag?: 'HUMAN_AGENT', replyToMid?: string) {
     const body: any = { recipient: { id: psid }, message: { text }, messaging_type: tag ? 'MESSAGE_TAG' : 'RESPONSE' };
     if (tag) body.tag = tag;
+    // Meta's docs put reply_to next to message, not inside it.
+    if (replyToMid) body.reply_to = { mid: replyToMid };
     const r = await this.call(`/${fbPageId}/messages`, { method: 'POST', token, body });
     return { ok: true as const, message_id: r.message_id };
+  }
+
+  async sendAttachment(fbPageId: string, token: string, psid: string, file: { type: 'image' | 'file'; data: Buffer; mime: string; name: string }, tag?: 'HUMAN_AGENT', replyToMid?: string) {
+    const form = new FormData();
+    form.set('recipient', JSON.stringify({ id: psid }));
+    form.set('messaging_type', tag ? 'MESSAGE_TAG' : 'RESPONSE');
+    if (tag) form.set('tag', tag);
+    if (replyToMid) form.set('reply_to', JSON.stringify({ mid: replyToMid }));
+    form.set('message', JSON.stringify({ attachment: { type: file.type, payload: { is_reusable: false } } }));
+    form.set('filedata', new Blob([new Uint8Array(file.data)], { type: file.mime }), file.name);
+    const r = await this.call(`/${fbPageId}/messages`, { method: 'POST', token, form });
+    return { ok: true as const, message_id: r.message_id };
+  }
+
+  async react(fbPageId: string, token: string, psid: string, mid: string, emoji: string | null) {
+    const body = emoji
+      ? { recipient: { id: psid }, sender_action: 'react', payload: { message_id: mid, reaction: emoji } }
+      : { recipient: { id: psid }, sender_action: 'unreact', payload: { message_id: mid } };
+    await this.call(`/${fbPageId}/messages`, { method: 'POST', token, body });
+  }
+
+  async senderAction(fbPageId: string, token: string, psid: string, action: 'typing_on' | 'typing_off' | 'mark_seen') {
+    await this.call(`/${fbPageId}/messages`, { method: 'POST', token, body: { recipient: { id: psid }, sender_action: action } });
   }
 
   async sendUtilityTemplate(fbPageId: string, token: string, psid: string, t: { name: string; language: string; values: string[] }) {
@@ -195,6 +226,9 @@ class MockMetaClient implements MetaClient {
     return { ok: true, message_id: `m_mock_${crypto.randomBytes(9).toString('base64url')}` };
   }
   async sendText(_p: string, _t: string, psid: string) { return this.result(psid); }
+  async sendAttachment(_p: string, _t: string, psid: string) { return this.result(psid); }
+  async react(_p: string, _t: string, psid: string) { this.result(psid); }
+  async senderAction() {}
   async sendUtilityTemplate(_p: string, _t: string, psid: string) { return this.result(psid); }
   async createTemplate(_p: string, _t: string, t: Parameters<MetaClient['createTemplate']>[2]) {
     // Library clones are pre-vetted and approve instantly; custom templates go to review.
