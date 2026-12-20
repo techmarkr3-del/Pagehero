@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, ImagePlus, Mail, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, ImagePlus, Mail, MessageSquareText, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
@@ -134,6 +134,8 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const [replyTo, setReplyTo] = useState<any | null>(null);
   const [files, setFiles] = useState<{ id: number; file: File; url: string | null }[]>([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
   const [reactFor, setReactFor] = useState<string | null>(null);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -145,6 +147,14 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const canReply = can('reply_conversations');
   const customer = lead.name || 'Messenger user';
   const emojiRef = useDismiss(emojiOpen, () => setEmojiOpen(false));
+  const savedRef = useDismiss(savedOpen, () => setSavedOpen(false));
+  // Typing "/" at the start of an empty box lists saved replies, filtered by what follows.
+  const slash = /^\/\S*$/.test(text) ? text.slice(1).toLowerCase() : null;
+  const savedMatches = (canned.data ?? []).filter((c: any) => !slash || c.title.toLowerCase().includes(slash) || c.body.toLowerCase().includes(slash)).slice(0, 20);
+  const pickSaved = (c: any) => {
+    setText(c.body); setSavedOpen(false);
+    requestAnimationFrame(() => { const el = box.current; if (el) { el.focus(); el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; el.setSelectionRange(c.body.length, c.body.length); } });
+  };
   const reactRef = useDismiss(!!reactFor, () => setReactFor(null));
 
   // Messages already there when the chat opens appear at once; ones that arrive later rise in and scroll smoothly.
@@ -337,7 +347,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
           </div>
         </div>
         {canReply && (
-          <div className="border-t border-stone-200 bg-white px-3 pb-3 pt-2 sm:px-8 dark:border-stone-800 dark:bg-stone-900">
+          <div className="border-t border-stone-200 bg-white px-3 py-2 sm:px-6 dark:border-stone-800 dark:bg-stone-900">
             <div className="relative mx-auto max-w-3xl">
               {needsAgent && (
                 <div className="anim-drop mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
@@ -359,25 +369,35 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   {files.length < MAX_FILES && <button onClick={() => fileInput.current?.click()} title="Add more" aria-label="Add more files" className="grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-dashed border-stone-300 text-stone-400 hover:border-brand-500 hover:text-brand-600 dark:border-stone-700"><ImagePlus className="h-5 w-5" /></button>}
                 </div>
               )}
-              {(canned.data ?? []).length > 0 && (
-                <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5">
-                  {(canned.data ?? []).map((c) => <button key={c.id} onClick={() => { setText(c.body); box.current?.focus(); }} title={c.body} className="shrink-0 rounded-full border border-stone-200 px-3 py-1 text-xs hover:border-brand-600 hover:text-brand-700 dark:border-stone-700 dark:hover:text-brand-200">{c.title}</button>)}
+              {(savedOpen || slash !== null) && (
+                <div ref={savedRef} role="listbox" aria-label="Saved replies" className="anim-pop-up absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm origin-bottom-left overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl dark:border-stone-700 dark:bg-stone-900">
+                  <div className="flex items-center justify-between px-3 pb-1 pt-2.5"><p className="text-xs font-medium text-stone-500">Saved replies{slash ? ` matching “${slash}”` : ''}</p><span className="muted text-[11px]">Type / in the box</span></div>
+                  <div className="max-h-64 overflow-y-auto px-1.5 pb-1.5">
+                    {savedMatches.map((c, i) => (
+                      <button key={c.id} role="option" aria-selected={slash !== null && i === 0} onClick={() => pickSaved(c)}
+                        className={`block w-full rounded-xl px-2.5 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${slash !== null && i === 0 ? 'bg-stone-100 dark:bg-stone-800' : ''}`}>
+                        <span className="block truncate text-sm font-medium">{c.title}</span><span className="muted block truncate text-xs">{c.body}</span>
+                      </button>
+                    ))}
+                    {!savedMatches.length && <p className="muted px-2.5 py-3 text-sm">{(canned.data ?? []).length ? 'No saved reply matches.' : 'No saved replies yet.'}</p>}
+                  </div>
+                  <button onClick={() => { setSavedOpen(false); setManageOpen(true); }} className="flex w-full items-center gap-2 border-t border-stone-200 px-4 py-2.5 text-sm font-medium text-brand-700 hover:bg-stone-50 dark:border-stone-700 dark:text-brand-200 dark:hover:bg-stone-800"><BookmarkPlus className="h-4 w-4" />Add or edit saved replies</button>
                 </div>
               )}
               {emojiOpen && <div ref={emojiRef} className="anim-pop-up absolute bottom-full right-0 z-30 origin-bottom-right mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></div>}
-              <div className="flex items-end gap-0.5 rounded-2xl border border-stone-300 bg-white p-1.5 transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900">
-                <button onClick={() => fileInput.current?.click()} title="Add photos or PDFs" aria-label="Add photos or PDFs" className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><ImagePlus className="h-[18px] w-[18px]" /></button>
+              <div className="flex items-end gap-0.5 rounded-[22px] border border-stone-200 bg-stone-50 p-1 transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900">
+                <button onClick={() => fileInput.current?.click()} title="Add photos or PDFs" aria-label="Add photos or PDFs" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200/70 hover:text-brand-600 dark:hover:bg-stone-800"><ImagePlus className="h-[18px] w-[18px]" /></button>
                 <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" className="hidden" multiple onChange={(e) => { pickFiles(e.target.files); e.target.value = ''; }} />
-                <span className="hidden sm:contents"><CannedManager replies={canned.data ?? []} onSaved={canned.reload} /></span>
-                {can('send_individual') && <button onClick={() => setTplOpen(true)} title="Send template" aria-label="Send template" className="hidden h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 sm:grid dark:hover:bg-stone-800"><FileText className="h-[18px] w-[18px]" /></button>}
-                <textarea ref={box} className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none" rows={1} placeholder="Aa" aria-label="Message" maxLength={2000} value={text}
-                  onChange={(e) => { setText(e.target.value); if (e.target.value) typing(); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
+                <button onPointerDown={(e) => savedOpen && e.stopPropagation()} onClick={() => setSavedOpen((o) => !o)} title="Saved replies (or type /)" aria-label="Saved replies" aria-expanded={savedOpen} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-stone-200/70 hover:text-brand-600 dark:hover:bg-stone-800 ${savedOpen ? 'text-brand-600' : 'text-stone-500'}`}><MessageSquareText className="h-[18px] w-[18px]" /></button>
+                {can('send_individual') && <button onClick={() => setTplOpen(true)} title="Send a Meta-approved template (works after 24 hours)" aria-label="Send template" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200/70 hover:text-brand-600 dark:hover:bg-stone-800"><Zap className="h-[18px] w-[18px]" /></button>}
+                <textarea ref={box} className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] leading-6 outline-none" rows={1} placeholder="Aa" aria-label="Message" maxLength={2000} value={text}
+                  onChange={(e) => { setText(e.target.value); if (e.target.value && !e.target.value.startsWith('/')) typing(); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
                   onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); pickFiles(e.clipboardData.files); } }}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
-                <button onPointerDown={(e) => emojiOpen && e.stopPropagation()} onClick={() => setEmojiOpen((o) => !o)} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} className="grid h-10 w-9 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><Smile className="h-[18px] w-[18px]" /></button>
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (slash !== null && savedMatches[0]) pickSaved(savedMatches[0]); else send(); } if (e.key === 'Escape' && slash !== null) setText(''); if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
+                <button onPointerDown={(e) => emojiOpen && e.stopPropagation()} onClick={() => setEmojiOpen((o) => !o)} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200/70 hover:text-brand-600 dark:hover:bg-stone-800"><Smile className="h-[18px] w-[18px]" /></button>
                 {text.trim() || files.length
-                  ? <button key="send" onClick={() => send()} disabled={sending} title="Send" aria-label="Send" className="anim-badge grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
-                  : <button key="like" onClick={() => send(false, '👍')} disabled={sending} title="Send a like" aria-label="Send a like" className="anim-badge grid h-10 w-10 shrink-0 place-items-center rounded-xl text-brand-600 transition-colors hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-stone-800"><ThumbsUp className="h-5 w-5 fill-current" /></button>}
+                  ? <button key="send" onClick={() => send()} disabled={sending} title="Send" aria-label="Send" className="anim-badge grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
+                  : <button key="like" onClick={() => send(false, '👍')} disabled={sending} title="Send a like" aria-label="Send a like" className="anim-badge grid h-9 w-9 shrink-0 place-items-center rounded-full text-brand-600 transition-colors hover:bg-stone-100 disabled:opacity-40 dark:hover:bg-stone-800"><ThumbsUp className="h-5 w-5 fill-current" /></button>}
               </div>
             </div>
           </div>
@@ -389,6 +409,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
           <LeadPanel lead={lead} isAdmin={isAdmin} onChanged={onChanged} />
         </div>
       )}
+      <CannedManager replies={canned.data ?? []} onSaved={canned.reload} open={manageOpen} onClose={() => setManageOpen(false)} />
       <SendTemplateModal open={tplOpen} onClose={() => setTplOpen(false)} lead={lead} />
       <Modal open={!!pickerMsg} onClose={() => setPickerFor(null)} title="Pick a reaction">
         {pickerMsg && <div className="flex justify-center"><EmojiPicker onPick={(e) => react(pickerMsg, e)} width="100%" height={420} /></div>}
@@ -397,8 +418,8 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   );
 }
 
-function CannedManager({ replies, onSaved }: { replies: any[]; onSaved: () => void }) {
-  const [open, setOpen] = useState(false);
+function CannedManager({ replies, onSaved, open, onClose }: { replies: any[]; onSaved: () => void; open: boolean; onClose: () => void }) {
+  const setOpen = (v: boolean) => { if (!v) onClose(); };
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -408,7 +429,6 @@ function CannedManager({ replies, onSaved }: { replies: any[]; onSaved: () => vo
   };
   return (
     <>
-      <button onClick={() => setOpen(true)} title="Saved replies" aria-label="Saved replies" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><BookmarkPlus className="h-[18px] w-[18px]" /></button>
       <Modal open={open} onClose={() => setOpen(false)} title="Saved replies">
         <div className="space-y-3">
           {replies.length > 0 && (
