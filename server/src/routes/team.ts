@@ -232,11 +232,16 @@ team.delete('/employees/:id', async (req, res) => {
 team.all(['/security', '/security/preview'], (_req, res) => res.status(410).json({ error: 'Security & privacy moved to Employees. Reload the page to see the new version.', code: 'moved' }));
 
 // ───── Access templates ─────
+function dataImage(max: number) {
+  return z.string().max(max, 'That picture is too big. Try a smaller one.').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Upload a PNG, JPEG or WebP picture.');
+}
 const templateBody = z.object({ name: z.string().trim().min(1).max(60), permissions: permsBody, access: accessSchema, limits: limitsSchema.default({}),
   icon: z.enum(ROLE_ICONS).default('bookmark'), color: z.enum(ROLE_COLORS).default('stone'),
   // The app resizes pictures to 128px before upload, so a real one is a few KB.
-  image: z.string().max(120_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Upload a PNG, JPEG or WebP picture.').nullable().default(null) });
-const TEMPLATE_COLS = 'id, name, permissions, access, limits, icon, color, image, updated_at';
+  image: dataImage(40_000).nullable().default(null),
+  // The uploaded picture before cropping (at most 512px), kept so it can be cropped again later.
+  image_source: dataImage(150_000).nullable().default(null) });
+const TEMPLATE_COLS = 'id, name, permissions, access, limits, icon, color, image, image_source, updated_at';
 
 team.get('/templates', async (req, res) => {
   const saved = await q(`SELECT ${TEMPLATE_COLS} FROM access_templates WHERE tenant_id=$1 ORDER BY lower(name)`, [req.actor!.tenantId]);
@@ -265,11 +270,11 @@ team.post('/templates', async (req, res) => {
   const b = parse(templateBody, req.body);
   if (BUILTIN_TEMPLATES.some((t) => t.name.toLowerCase() === b.name.toLowerCase())) throw conflict(`"${b.name}" is a built-in template. Choose another name.`);
   const existing = await one('SELECT id FROM access_templates WHERE tenant_id=$1 AND lower(name)=lower($2)', [a.tenantId, b.name]);
-  const row = await one(`INSERT INTO access_templates (tenant_id, name, permissions, access, limits, icon, color, image) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+  const row = await one(`INSERT INTO access_templates (tenant_id, name, permissions, access, limits, icon, color, image, image_source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
       ON CONFLICT (tenant_id, lower(name)) DO UPDATE SET name=EXCLUDED.name, permissions=EXCLUDED.permissions, access=EXCLUDED.access, limits=EXCLUDED.limits,
-        icon=EXCLUDED.icon, color=EXCLUDED.color, image=EXCLUDED.image, updated_at=now()
+        icon=EXCLUDED.icon, color=EXCLUDED.color, image=EXCLUDED.image, image_source=EXCLUDED.image_source, updated_at=now()
       RETURNING ${TEMPLATE_COLS}`,
-    [a.tenantId, b.name, JSON.stringify(cleanPermissions(b.permissions)), JSON.stringify(b.access), JSON.stringify(b.limits), b.icon, b.color, b.image]);
+    [a.tenantId, b.name, JSON.stringify(cleanPermissions(b.permissions)), JSON.stringify(b.access), JSON.stringify(b.limits), b.icon, b.color, b.image, b.image_source]);
   await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: existing ? 'access_template.updated' : 'access_template.created', resourceType: 'access_template', resourceId: row.id, metadata: { name: b.name }, req });
   res.status(existing ? 200 : 201).json({ ...row, builtin: false, updated: !!existing });
 });
@@ -282,9 +287,9 @@ team.put('/templates/:id', async (req, res) => {
   if (BUILTIN_TEMPLATES.some((t) => t.name.toLowerCase() === b.name.toLowerCase())) throw conflict(`"${b.name}" is a built-in template. Choose another name.`);
   const clash = await one('SELECT id FROM access_templates WHERE tenant_id=$1 AND lower(name)=lower($2) AND id::text<>$3', [a.tenantId, b.name, req.params.id]);
   if (clash) throw conflict(`You already have a role called "${b.name}".`);
-  const row = await one(`UPDATE access_templates SET name=$3, permissions=$4, access=$5, limits=$6, icon=$7, color=$8, image=$9, updated_at=now()
+  const row = await one(`UPDATE access_templates SET name=$3, permissions=$4, access=$5, limits=$6, icon=$7, color=$8, image=$9, image_source=$10, updated_at=now()
       WHERE id::text=$1 AND tenant_id=$2 RETURNING ${TEMPLATE_COLS}`,
-    [req.params.id, a.tenantId, b.name, JSON.stringify(cleanPermissions(b.permissions)), JSON.stringify(b.access), JSON.stringify(b.limits), b.icon, b.color, b.image]);
+    [req.params.id, a.tenantId, b.name, JSON.stringify(cleanPermissions(b.permissions)), JSON.stringify(b.access), JSON.stringify(b.limits), b.icon, b.color, b.image, b.image_source]);
   if (!row) throw notFound('Template not found');
   await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'access_template.updated', resourceType: 'access_template', resourceId: row.id, metadata: { name: b.name }, req });
   res.json({ ...row, builtin: false, updated: true });
