@@ -48,23 +48,26 @@ export function Inbox() {
   const current = list.data?.items.find((l: any) => l.id === active);
 
   return (
-    <div className="-m-4 flex h-[calc(100vh-4rem)] lg:-m-8">
+    <div className="-m-4 flex h-[calc(100vh-3.5rem)] lg:-m-8">
       
       {/* Hiding the list slides it shut, so the open chat widens smoothly. */}
       <div inert={!!current && !listOpen} className={`${current ? 'hidden md:flex' : 'flex'} w-full shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${current && !listOpen ? 'md:w-0' : 'md:w-80'}`}>
       <aside className="flex w-full shrink-0 flex-col border-r border-stone-200 bg-white md:w-80 dark:border-stone-800 dark:bg-stone-900">
-        <div className="space-y-2 border-b border-stone-200 p-3 dark:border-stone-800">
+        <div className="space-y-2 border-b border-stone-200 px-3 py-2.5 dark:border-stone-800">
           <div className="flex items-center justify-between gap-2">
             <h1 className="flex items-center gap-2 text-base font-semibold"><MessagesSquare className="h-[18px] w-[18px] text-brand-600" />Chats</h1>
             <span className="flex-1" />
             <Tabs value={view} onChange={setView} items={[{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread' }]} />
             {notifPerm === 'default' && <button title="Enable desktop alerts" onClick={() => Notification.requestPermission().then(setNotifPerm)} className="rounded p-1.5 text-brand-600 hover:bg-stone-100 dark:hover:bg-stone-800"><Bell className="h-4 w-4" /></button>}
           </div>
-          <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-            <input className="input !pl-9" placeholder="Search" aria-label="Search name or PSID" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-          <select className="input" aria-label="Page" value={pageId} onChange={(e) => setPageId(e.target.value)}>
-            <option value="">All Pages</option>{pageOptions.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          {/* Search and the Page filter share one row. */}
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+              <input className="input !h-8 !py-0 !pl-8" placeholder="Search" aria-label="Search name or PSID" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+            <select className="input !h-8 !w-[7.5rem] shrink-0 truncate !py-0 !pl-2.5 !pr-7" aria-label="Page" title="Filter by Page" value={pageId} onChange={(e) => setPageId(e.target.value)}>
+              <option value="">All Pages</option>{pageOptions.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
         </div>
         <div className="flex-1 overflow-y-auto">
           {list.loading && !list.data ? <Spinner /> : !list.data?.items.length ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No chats yet" body="New Messenger chats show up here." /> :
@@ -320,12 +323,12 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
         onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFiles(e.dataTransfer.files); }}>
         {dragging && <div className="anim-fade pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-white/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop photos, videos or PDFs to send</div>}
-        <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-3 py-3 sm:px-5 dark:border-stone-800 dark:bg-stone-900">
+        <header className="flex items-center gap-2.5 border-b border-stone-200 bg-white px-3 py-2 sm:px-4 dark:border-stone-800 dark:bg-stone-900">
           <button onClick={onBack} aria-label="Back to chats" title="Back to chats" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
           <button onClick={onToggleList} aria-pressed={!listOpen} aria-label={listOpen ? 'Hide chat list' : 'Show chat list'} title={listOpen ? 'Hide chat list' : 'Show chat list'}
             className={`hidden rounded-lg p-2 transition-colors md:block ${listOpen ? 'text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800' : 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-white'}`}>{listOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}</button>
-          <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={40} />
-          <div className="min-w-0"><p className="truncate font-semibold">{customer}</p><p className="muted flex items-center gap-1 truncate text-xs"><Building2 className="h-3 w-3 shrink-0" />{lead.page_name}</p></div>
+          <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={34} />
+          <div className="min-w-0 leading-tight"><p className="truncate text-sm font-semibold">{customer}</p><p className="muted flex items-center gap-1 truncate text-xs"><Building2 className="h-3 w-3 shrink-0" />{lead.page_name}</p></div>
           <span className="flex-1" />
           {msgs.data && (msgs.data.window_open
             ? <span title="You can reply freely for 24 hours after their last message" className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 sm:inline-flex dark:bg-emerald-500/10 dark:text-emerald-400"><Clock className="h-3.5 w-3.5" />Open</span>
