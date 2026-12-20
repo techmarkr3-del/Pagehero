@@ -11,9 +11,12 @@ import { clock, EmojiPicker, isEmojiOnly, MAX_VOICE_SECONDS, useVoiceRecorder, R
 export function Inbox() {
   const [sp, setSp] = useSearchParams();
   const active = sp.get('lead');
-  const [pageId, setPageId] = useState('');
+  // The Page filter and the All/Unread tab are remembered per browser, so a refresh keeps them.
+  const [pageId, setPageIdState] = useState<string>(() => localStorage.chatPage ?? '');
+  const setPageId = (v: string) => { if (v) localStorage.chatPage = v; else localStorage.removeItem('chatPage'); setPageIdState(v); };
   const [search, setSearch] = useState('');
-  const [view, setView] = useState<'all' | 'unread'>('all');
+  const [view, setViewState] = useState<'all' | 'unread'>(() => (localStorage.chatView === 'unread' ? 'unread' : 'all'));
+  const setView = (v: 'all' | 'unread') => { localStorage.chatView = v; setViewState(v); };
   const qs = new URLSearchParams({ limit: '100', ...(pageId ? { page_id: pageId } : {}), ...(search ? { search } : {}), ...(view === 'unread' ? { unread: 'true' } : {}) });
   const list = useApi<any>(`/api/leads?${qs}`);
   const { can } = useAuth();
@@ -21,6 +24,8 @@ export function Inbox() {
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
   // Without Pages access, the filter is built from the Pages of the conversations they can see.
   const pageOptions = pages.data ?? [...new Map((list.data?.items ?? []).map((l: any) => [l.page_id, { id: l.page_id, name: l.page_name }])).values()];
+  // A remembered Page that was disconnected since falls back to All Pages.
+  useEffect(() => { if (pageId && pages.data && !pages.data.some((p: any) => p.id === pageId)) setPageId(''); }, [pages.data, pageId]);
   // The chat list can be hidden while a chat is open, for a wider conversation. Remembered per browser.
   const [listOpen, setListOpen] = useState(localStorage.chatList !== '0');
   const toggleList = () => { localStorage.chatList = listOpen ? '0' : '1'; setListOpen(!listOpen); };
