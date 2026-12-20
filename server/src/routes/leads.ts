@@ -6,7 +6,7 @@ import { pageQuery, parse, uuid, z } from '../lib/validate.js';
 import { audit } from '../lib/audit.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { decryptSecret } from '../lib/crypto.js';
-import { meta, MetaApiError } from '../meta/client.js';
+import { meta, MetaApiError, metaErrorHint } from '../meta/client.js';
 import { assertCanSend } from '../lib/quota.js';
 import { publishLeadEvent } from '../lib/realtime.js';
 import { renderTemplate } from '../lib/templateValidation.js';
@@ -198,9 +198,11 @@ async function recordReply(a: any, lead: Lead, m: { kind: string; body: string; 
 }
 
 async function logFailure(a: any, lead: Lead, e: unknown) {
+  // Keep Meta's code and trace id, so a failure can be looked up later.
+  const detail = e instanceof MetaApiError ? `${e.message}${e.code ? ` (code ${e.code}${e.subcode ? `/${e.subcode}` : ''})` : ''}${e.fbtraceId ? ` trace ${e.fbtraceId}` : ''}` : (e as Error).message;
   await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, sent_by_user_id, kind, status, error) VALUES ($1,$2,$3,$4,'reply','failed',$5)`,
-    [a.tenantId, lead.page_id, lead.id, a.userId, (e as Error).message]);
-  return badRequest(e instanceof MetaApiError ? `Meta rejected the message: ${e.message}` : 'Message could not be sent');
+    [a.tenantId, lead.page_id, lead.id, a.userId, detail]);
+  return badRequest(e instanceof MetaApiError ? `Meta rejected the message: ${metaErrorHint(e)}` : 'Message could not be sent');
 }
 
 /**
@@ -264,7 +266,7 @@ leads.put('/:id/messages/:messageId/reaction', async (req, res) => {
   try {
     await meta.react(lead.fb_page_id, decryptSecret(lead.access_token_encrypted), lead.psid, m.mid, b.emoji);
   } catch (e) {
-    throw badRequest(e instanceof MetaApiError ? `Meta rejected the reaction: ${e.message}` : 'Reaction could not be sent');
+    throw badRequest(e instanceof MetaApiError ? `Meta rejected the reaction: ${metaErrorHint(e)}` : 'Reaction could not be sent');
   }
   await q('UPDATE messages SET page_reaction=$2, page_reaction_by=$3 WHERE id=$1', [m.id, b.emoji, b.emoji ? a.userId : null]);
   const payload = { id: m.id, page_reaction: b.emoji };

@@ -109,3 +109,24 @@ describe('Messenger chat features', () => {
     expect((await emp.c.post(`/api/leads/${lead}/typing`).send({})).status).toBe(403);
   });
 });
+
+describe('Meta error hints', () => {
+  it('explains when Meta has cut the app off from the account that connected the Page', async () => {
+    const { MetaApiError, metaErrorHint } = await import('../src/meta/client.js');
+    expect(metaErrorHint(new MetaApiError('Cannot call API for app 2212271719677252 on behalf of user 122098699545590303', 200))).toMatch(/Reconnect the Page/);
+    expect(metaErrorHint(new MetaApiError('(#551) This person isn\'t available right now.', 551))).toBe('(#551) This person isn\'t available right now.');
+  });
+
+  it('shows the hint in Chats when a reply fails that way', async () => {
+    const { MetaApiError } = await import('../src/meta/client.js');
+    const { A, lead } = await chat();
+    const spy = vi.spyOn(meta, 'sendText').mockRejectedValueOnce(new MetaApiError('Cannot call API for app 1 on behalf of user 2', 200, undefined, 'TRACE1'));
+    const r = await A.c.post(`/api/leads/${lead}/reply`).send({ text: 'Hi' });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/Reconnect the Page/);
+    const log = await one(`SELECT error FROM message_logs WHERE lead_id=$1 AND status='failed' LIMIT 1`, [lead]);
+    expect(log.error).toContain('code 200');
+    expect(log.error).toContain('TRACE1');
+    spy.mockRestore();
+  });
+});

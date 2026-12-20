@@ -45,7 +45,7 @@ You need all of these before App Review will accept a submission:
 In the Messenger use case → **Configure webhooks**:
 - Callback URL: `https://YOUR_DOMAIN/api/webhooks/meta`
 - Verify token: the value of `FB_WEBHOOK_VERIFY_TOKEN` (make it a long random string).
-- Subscribe to the Page fields `messages`, `messaging_postbacks`, `message_reads`, `message_deliveries`, `message_echoes` and `message_template_status_update`.
+- Subscribe to the Page fields `messages`, `messaging_postbacks`, `message_reads`, `message_deliveries`, `message_echoes`, `message_reactions` (customer reactions in Chats) and `message_template_status_update`.
 - If a connected Page shows "No fields subscribed" under **Generate access tokens**, click **Add Subscriptions** next to it and tick those fields.
 
 Page Hero also subscribes each Page to those fields itself (`POST /{page-id}/subscribed_apps`) when a customer connects it.
