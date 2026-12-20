@@ -99,7 +99,7 @@ export function AppShell() {
   return (
     <div className="flex h-full">
       <div className="hidden lg:block">{sidebar}</div>
-      {mobile && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className="flex-1 bg-stone-950/40" /></div>}
+      {mobile && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div className="anim-drawer" onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className="anim-fade flex-1 bg-stone-950/40" /></div>}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
           <button className="lg:hidden" aria-label="Open menu" title="Open menu" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
@@ -109,7 +109,7 @@ export function AppShell() {
           <div className="ml-auto flex items-center gap-2">
             <Link to={isAdmin ? '/billing' : '#'} title="Messages used this cycle"
               className="hidden h-9 items-center gap-3 rounded-lg px-3 text-xs transition-colors hover:bg-stone-100 sm:flex dark:hover:bg-stone-800">
-              <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
+              <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
               <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
             </Link>
             {loc.pathname.startsWith('/inbox') && <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support" className="rounded-lg p-2 text-emerald-600 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"><Headset className="h-4 w-4" /></a>}
@@ -119,7 +119,7 @@ export function AppShell() {
                 <Bell className="h-4 w-4" />{unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />}
               </button>
               {bell && (
-                <div className="card absolute right-0 z-30 mt-2 w-80 overflow-hidden">
+                <div className="card anim-pop absolute right-0 z-30 mt-2 w-80 origin-top-right overflow-hidden">
                   <p className="flex h-11 items-center border-b border-stone-200 px-4 text-sm font-medium dark:border-stone-800">Notifications</p>
                   <div className="max-h-96 overflow-y-auto">
                     {(notes.data ?? []).length === 0 && <p className="muted flex items-center gap-2 p-4 text-sm"><Bell className="h-4 w-4" />All caught up</p>}
@@ -136,7 +136,7 @@ export function AppShell() {
         </header>
         {me.tenant.status !== 'active' && <div className="bg-rose-600 px-6 py-2 text-sm text-white">Workspace suspended. Contact support.</div>}
         {!me.user.email_verified && <VerifyBanner />}
-        <main className="flex-1 overflow-y-auto p-4 lg:p-8"><Outlet /></main>
+        <main className="flex-1 overflow-y-auto p-4 lg:p-8"><div key={loc.pathname} className="anim-page"><Outlet /></div></main>
       </div>
       <SupportWidget number={me.supportWhatsapp} email={me.supportEmail} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} />

@@ -108,7 +108,14 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
   const [details, setDetails] = useState(localStorage.chatDetails !== '0');
   const bottom = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { bottom.current?.scrollIntoView(); }, [msgs.data?.messages.length]);
+  // Messages already there when the chat opens appear at once; ones that arrive later rise in and scroll smoothly.
+  const loadedCount = useRef<number | null>(null);
+  if (msgs.data && loadedCount.current === null) loadedCount.current = msgs.data.messages.length;
+  useEffect(() => {
+    const later = loadedCount.current !== null && (msgs.data?.messages.length ?? 0) > loadedCount.current;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    bottom.current?.scrollIntoView({ behavior: later && !calm ? 'smooth' : 'auto', block: 'end' });
+  }, [msgs.data?.messages.length]);
   useRealtime('message', ({ lead: l, message }) => {
     if (l.id !== lead.id || !message) return;
     msgs.setData((d: any) => d && !d.messages.some((m: any) => m.id === message.id) ? { ...d, messages: [...d.messages, message], window_open: message.direction === 'in' ? true : d.window_open } : d);
@@ -130,7 +137,7 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
 
   return (
     <>
-      <section className="flex min-w-0 flex-1 flex-col bg-stone-50 dark:bg-stone-950">
+      <section className="anim-fade flex min-w-0 flex-1 flex-col bg-stone-50 dark:bg-stone-950">
         <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-3 py-3 sm:px-5 dark:border-stone-800 dark:bg-stone-900">
           <button onClick={onBack} aria-label="Back to chats" title="Back to chats" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
           <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={40} />
@@ -150,7 +157,7 @@ function Thread({ lead, onChanged, onBack }: { lead: any; onChanged: () => void;
               return (
                 <div key={m.id}>
                   {newDay && <div className="my-4 flex justify-center"><span className="rounded-full bg-stone-200/70 px-3 py-0.5 text-[11px] font-medium text-stone-600 dark:bg-stone-800 dark:text-stone-400">{dayLabel(m.created_at)}</span></div>}
-                  <div className={`flex ${out ? 'justify-end' : ''}`}>
+                  <div className={`flex ${out ? 'justify-end' : ''} ${loadedCount.current !== null && i >= loadedCount.current ? `anim-msg ${out ? 'origin-bottom-right' : 'origin-bottom-left'}` : ''}`}>
                     <div className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${out ? (m.kind === 'template' ? 'rounded-br-md border border-emerald-300 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10' : 'rounded-br-md bg-brand-600 text-white dark:text-stone-950') : 'rounded-bl-md bg-white shadow-sm dark:bg-stone-800'}`}>
                       {m.kind === 'template' && <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Zap className="h-3 w-3" />Template</p>}
                       {m.attachments?.length > 0 ? <Attachments items={m.attachments} /> : <p className="whitespace-pre-wrap">{m.body}</p>}
@@ -257,7 +264,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
     try { await api.put(`/api/leads/${lead.id}/assignees`, { user_ids: next }); onChanged(); } catch (x: any) { setAssignErr(x.message); }
   };
   return (
-    <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-white p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
+    <aside className="anim-fade hidden w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-white p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
       <div className="text-center">
         <div className="flex justify-center"><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={64} /></div>
         <p className="mt-3 font-semibold">{lead.name || 'Messenger user'}</p>

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, SlidersHorizontal, Sun } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
@@ -49,6 +49,7 @@ export function AdminLogin() {
 export function AdminLayout() {
   const me = useApi<any>('/api/admin/me');
   const nav = useNavigate();
+  const loc = useLocation();
   useEffect(() => { if (me.error) nav('/admin/login'); }, [me.error]);
   if (!me.data) return <Spinner />;
   const items = [['/admin', 'Overview', Activity], ['/admin/payments', 'Payments', CreditCard], ['/admin/accounts', 'Accounts', Building], ['/admin/plans', 'Plans & pricing', SlidersHorizontal], ['/admin/settings', 'Settings', Settings], ['/admin/audit', 'Audit log', ShieldAlert]] as const;
@@ -65,7 +66,7 @@ export function AdminLayout() {
             <ThemeToggle className="text-stone-400 hover:bg-white/10 hover:text-white" />
           </div></div>
       </aside>
-      <main className="flex-1 overflow-y-auto p-8"><Outlet /></main>
+      <main className="flex-1 overflow-y-auto p-8"><div key={loc.pathname} className="anim-page"><Outlet /></div></main>
     </div>
   );
 }

@@ -34,7 +34,7 @@ export function AuthPage() {
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-paper px-4 py-16">
-      <div className="card w-full max-w-md p-8">
+      <div className="card anim-page w-full max-w-md p-8">
         <div className="mb-6 text-center"><Logo className="text-xl" /></div>
         {tab !== 'forgot' && <div className="mb-6 flex justify-center"><Tabs value={tab} onChange={(v) => { setTab(v); setErr(null); setMsg(null); setForm((f) => ({ ...f, password: '' })); }} items={[{ value: 'signin', label: 'Sign in' }, { value: 'signup', label: 'Create account' }]} /></div>}
         {tab === 'forgot' && <h1 className="mb-4 text-center text-lg font-semibold">Reset your password</h1>}
@@ -90,7 +90,7 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
   const titles = { reset: 'Choose a new password', verify: 'Verifying your email', confirm: 'Confirming your new email', invite: 'Join your team on Page Hero' };
   return (
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-16">
-      <div className="card w-full max-w-md p-8">
+      <div className="card anim-page w-full max-w-md p-8">
         <h1 className="mb-4 text-lg font-semibold">{titles[kind]}</h1>
         {state === 'done' && <p className="text-sm">All set. <Link to="/auth" className="font-medium text-brand-600">Continue to sign in</Link></p>}
         {state === 'error' && <ErrorNote error={err} />}
