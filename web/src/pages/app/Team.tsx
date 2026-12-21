@@ -86,9 +86,9 @@ export function Employees() {
                       <Button size="sm" variant="secondary" onClick={() => setEdit(e)}><SlidersHorizontal className="h-3.5 w-3.5" />Edit access</Button>
                       <MoreMenu label={`More for ${e.name || e.email}`} items={[
                         e.status === 'invited' && { icon: <Link2 />, label: 'Get invite link', onClick: () => getLink(e.email, `/api/team/employees/${e.id}/resend`) },
-                        e.status === 'active' && { icon: <LogOut />, label: 'Sign out of all devices', hint: 'They stay on the team and can sign in again.', onClick: () => act(`/api/team/employees/${e.id}/revoke-sessions`) },
+                        e.status === 'active' && { icon: <LogOut />, label: 'Sign out of all devices', onClick: () => act(`/api/team/employees/${e.id}/revoke-sessions`) },
                         e.status !== 'invited' && (e.status === 'active'
-                          ? { icon: <Pause />, label: 'Pause access', hint: 'They can’t sign in until you turn it back on.', onClick: () => act(`/api/team/employees/${e.id}/status`, { active: false }) }
+                          ? { icon: <Pause />, label: 'Pause access', onClick: () => act(`/api/team/employees/${e.id}/status`, { active: false }) }
                           : { icon: <Play />, label: 'Turn access back on', onClick: () => act(`/api/team/employees/${e.id}/status`, { active: true }) }),
                         { icon: <Trash2 />, label: 'Remove from team', danger: true, onClick: () => setRemove(e) },
                       ]} />
@@ -165,10 +165,10 @@ function MoreMenu({ label, items }: { label: string; items: (MenuItem | false)[]
     <div ref={ref} className="relative">
       <IconBtn title={label} onClick={() => setOpen(!open)}><MoreHorizontal /></IconBtn>
       {open && (
-        <div role="menu" className="anim-drop absolute right-0 top-full z-20 mt-1 w-64 rounded-xl border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900">
+        <div role="menu" className="anim-drop absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900">
           {list.map((i) => (
             <button key={i.label} type="button" role="menuitem" onClick={() => { setOpen(false); i.onClick(); }}
-              className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left text-sm [&_svg]:mt-0.5 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 ${i.danger ? 'text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}>
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 ${i.danger ? 'text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}>
               {i.icon}<span><span className="block font-medium">{i.label}</span>{i.hint && <span className="muted block text-xs font-normal">{i.hint}</span>}</span>
             </button>
           ))}
