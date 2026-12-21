@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Clock, Contact, Download, Eye, EyeOff, FileText, Hash, Hourglass,
   LayoutDashboard, Link2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
-  Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload } from 'lucide-react';
+  Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload, Crop } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge } from '../../components/ui';
@@ -106,7 +106,7 @@ type Access = {
 };
 type Limits = Partial<Record<'max_campaigns_per_day' | 'max_messages_per_campaign' | 'max_messages_per_day' | 'max_scheduled_campaigns', number | null>>;
 type Setup = { permissions: string[]; access: Access; limits: Limits; page_ids: string[] };
-type Template = { id: string; name: string; description?: string; builtin: boolean; permissions: string[]; access: Access; limits: Limits; icon?: string; color?: string; image?: string | null };
+type Template = { id: string; name: string; description?: string; builtin: boolean; permissions: string[]; access: Access; limits: Limits; icon?: string; color?: string; image?: string | null; image_source?: string | null };
 
 const LIMIT_KEYS = ['max_campaigns_per_day', 'max_messages_per_campaign', 'max_messages_per_day', 'max_scheduled_campaigns'] as const;
 const cleanLimits = (l: Limits): Limits => Object.fromEntries(LIMIT_KEYS.map((k) => [k, l[k] === '' as any || l[k] == null ? null : Number(l[k])]));
@@ -115,10 +115,10 @@ const sameAccess = (a: Access, b: Access) => (Object.keys(b) as (keyof Access)[]
 const sameLimits = (a: Limits, b: Limits) => { const x = cleanLimits(a), y = cleanLimits(b); return LIMIT_KEYS.every((k) => x[k] === y[k]); };
 
 /** The template whose settings match exactly, if any. Pages are never part of a template. */
-/** Roles hold permissions and limits only; privacy is set per person. The role picked last if the settings still match it, otherwise your own roles before the built-in ones,
+/** The role picked last if the settings still match it, otherwise your own roles before the built-in ones,
  *  so a saved role with the same settings as a built-in one still shows as chosen. */
 function matchTemplate(s: Setup, t: { data?: { builtin: Template[]; saved: Template[] } | null }, picked?: string | null) {
-  const same = (x: Template) => sameSet(s.permissions, x.permissions) && sameLimits(s.limits, x.limits ?? {});
+  const same = (x: Template) => sameSet(s.permissions, x.permissions) && sameAccess(s.access, x.access) && sameLimits(s.limits, x.limits ?? {});
   const all = [...(t.data?.saved ?? []), ...(t.data?.builtin ?? [])];
   const p = picked ? all.find((x) => x.id === picked) : undefined;
   return p && same(p) ? p : all.find(same);
@@ -245,7 +245,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   open: boolean; title: string; subtitle?: string; value: Setup; onChange: (s: Setup) => void; pages: any[]; templates: ReturnType<typeof useTemplates>;
   who?: string; details?: ReactNode; footer: ReactNode; onClose: () => void; mode?: 'employee' | 'role';
 }) {
-  const [tab, setTab] = useState<Section>(details ? 'details' : 'role');
+  const [tab, setTab] = useState<Section>(mode === 'role' ? 'see' : details ? 'details' : 'role');
   const [picked, setPicked] = useState<string | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -278,7 +278,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   };
   const apply = (t: Template) => {
     setPicked(t.id);
-    onChange({ ...value, permissions: [...t.permissions], limits: { ...(t.limits ?? {}) } });
+    onChange({ ...value, permissions: [...t.permissions], access: { ...t.access }, limits: { ...(t.limits ?? {}) } });
     setNote(null);
   };
   const remove = async (t: Template) => {
@@ -306,15 +306,18 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   const saved = templates.data?.saved ?? [];
   const name = who || 'They';
 
-  const nav: [Section, string, ReactNode, string?][] = [
-    ...(details ? [['details', mode === 'role' ? 'Name and avatar' : 'Details', mode === 'role' ? <Star /> : <Mail />] as [Section, string, ReactNode]] : []),
-    ...(mode === 'role' ? [] : [
-      ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
-      ['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'],
-    ] as [Section, string, ReactNode, string?][]),
-    ...(mode === 'role' ? [] : [['see', 'Privacy', <Eye />, privacy?.label ?? 'Custom']] as [Section, string, ReactNode, string?][]),
-    ['do', 'Permissions', <SlidersHorizontal />],
-  ];
+  const extrasOn = EXTRAS.filter(([k]) => perm(k)).length;
+  const navSee: [Section, string, ReactNode, string?] = ['see', 'Privacy', <Eye />, privacy?.label ?? 'Custom'];
+  const navDo: [Section, string, ReactNode, string?] = ['do', 'Permissions', <SlidersHorizontal />, extrasOn ? `${AREAS.filter((a) => areaLevel(a, value) !== 'off').length + extrasOn} on` : undefined];
+  const nav: [Section, string, ReactNode, string?][] = mode === 'role'
+    // A new role starts with what it can see, then what it can do, then its name and avatar.
+    ? [navSee, navDo, ['details', 'Name and avatar', <Star />]]
+    : [
+        ...(details ? [['details', 'Details', <Mail />] as [Section, string, ReactNode, string?]] : []),
+        ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
+        ['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'],
+        navSee, navDo,
+      ];
 
   return (
     <div className="anim-fade fixed inset-0 z-50 flex flex-col bg-white md:flex-row dark:bg-stone-950" role="dialog" aria-modal="true" aria-label={title}>
@@ -348,11 +351,11 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
               {tab === 'details' && (<>
                 <Head title={mode === 'role' ? 'Name and avatar' : 'Details'} hint={mode === 'role' ? 'A name and an avatar make the role easy to spot in the list.' : 'Who you’re inviting. They get a link by email to join.'} />
                 {details}
-                <div className="flex justify-end"><Button variant="secondary" onClick={() => setTab(mode === 'role' ? 'do' : 'role')}>{mode === 'role' ? 'Next: permissions' : 'Next: role'}</Button></div>
+                {mode !== 'role' && <div className="flex justify-end"><Button variant="secondary" onClick={() => setTab('role')}>Next: role</Button></div>}
               </>)}
 
               {tab === 'role' && (<>
-                <Head title="Role" hint="A role sets what they can do. Pages and privacy stay as they are. Pick one, then change anything you like." />
+                <Head title="Role" hint="A role fills in privacy and permissions for you. Pages stay as they are. Pick one, then change anything you like." />
                 <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
                   {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
                     <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} onDelete={() => remove(t)} />
@@ -442,6 +445,9 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   <Row title="Link to the Page"><Toggle label="Link to the Page" on={value.access.show_page_link} onChange={setA('show_page_link')} /></Row>
                 </Group>
               </>)}
+              {mode === 'role' && tab !== 'details' && (
+                <div className="flex justify-end"><Button variant="secondary" onClick={() => setTab(tab === 'see' ? 'do' : 'details')}>{tab === 'see' ? 'Next: permissions' : 'Next: name and avatar'}</Button></div>
+              )}
             </main>
 
             {/* Summary and preview stay in view on wide screens. */}
@@ -452,10 +458,11 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   <ul className="mt-3 space-y-2.5 text-sm">
                     {mode !== 'role' && <Sum icon={<Building2 />} label="Pages" value={pageNames.length ? (pageNames.length > 1 ? `${pageNames.length} Pages` : pageNames[0]) : 'None yet'} warn={!pageNames.length} />}
                     {AREAS.map((a) => <Sum key={a.id} icon={a.icon} label={a.title} value={LEVEL_WORD[areaLevel(a, value)]} off={areaLevel(a, value) === 'off'} />)}
-                    {mode !== 'role' && <Sum icon={<Eye />} label="Privacy" value={privacy?.label ?? 'Custom'} />}
+                    <Sum icon={<SlidersHorizontal />} label="Other permissions" value={extrasOn ? `${extrasOn} on` : 'None'} off={!extrasOn} />
+                    <Sum icon={<Eye />} label="Privacy" value={privacy?.label ?? 'Custom'} />
                   </ul>
                 </div>
-                {mode !== 'role' && <div>
+                <div>
                   <p className="muted mb-2 text-xs">A customer looks like this to them</p>
                   <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
                     {preview ? (<>
@@ -468,7 +475,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                       </dl>
                     </>) : <Spinner />}
                   </div>
-                </div>}
+                </div>
               </div>
             </aside>
 
@@ -615,6 +622,7 @@ const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
   orange: { soft: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', solid: 'bg-orange-500' },
 };
 const ICON_KEYS = Object.keys(ROLE_ICON);
+const COLOR_KEYS = Object.keys(ROLE_COLOR);
 
 function RoleAvatar({ icon, color, image, size = 32 }: { icon?: string; color?: string; image?: string | null; size?: number }) {
   const s = Math.round(size * 0.5);
@@ -626,22 +634,77 @@ function RoleAvatar({ icon, color, image, size = 32 }: { icon?: string; color?: 
   );
 }
 
-/** Crop a picture to a centered square and shrink it, so it uploads as a few KB. */
-function squareImage(file: File, px: number): Promise<string> {
+/** Read a picture and shrink it to at most `max` px on its longest side, so the original can be kept for cropping again later. */
+function loadPicture(file: File, max = 512): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const side = Math.min(img.width, img.height);
-      const c = document.createElement('canvas'); c.width = px; c.height = px;
-      c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, px, px);
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      const webp = c.toDataURL('image/webp', 0.85);
-      resolve(webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png'));
+      resolve(toData(c, 0.82));
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
     img.src = url;
   });
+}
+const toData = (c: HTMLCanvasElement, q: number) => { const w = c.toDataURL('image/webp', q); return w.startsWith('data:image/webp') ? w : c.toDataURL('image/jpeg', q); };
+
+const CROP_BOX = 280;
+/** Drag to move and slide to zoom the picture inside the square, then save a 128px crop. */
+function Cropper({ src, onDone, onCancel }: { src: string; onDone: (dataUrl: string) => void; onCancel: () => void }) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [off, setOff] = useState({ x: 0, y: 0 });
+  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const cancel = useRef(onCancel); cancel.current = onCancel;
+  useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = src; }, [src]);
+  // Escape closes only the cropper, not the settings screen behind it.
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); } };
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
+  }, []);
+  const scale = img ? Math.max(CROP_BOX / img.width, CROP_BOX / img.height) * zoom : 1;
+  const w = img ? img.width * scale : 0, h = img ? img.height * scale : 0;
+  // Keep the picture covering the whole square.
+  const clamp = (o: { x: number; y: number }) => ({ x: Math.min((w - CROP_BOX) / 2, Math.max(-(w - CROP_BOX) / 2, o.x)), y: Math.min((h - CROP_BOX) / 2, Math.max(-(h - CROP_BOX) / 2, o.y)) });
+  const o = clamp(off);
+  const left = (CROP_BOX - w) / 2 + o.x, top = (CROP_BOX - h) / 2 + o.y;
+  const done = () => {
+    if (!img) return;
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    c.getContext('2d')!.drawImage(img, -left / scale, -top / scale, CROP_BOX / scale, CROP_BOX / scale, 0, 0, 128, 128);
+    onDone(toData(c, 0.88));
+  };
+  return (
+    <div className="anim-fade fixed inset-0 z-[60] grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={onCancel}>
+      <div className="card anim-pop w-full max-w-sm p-5" role="dialog" aria-label="Crop picture" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="font-medium">Crop picture</h2>
+        <p className="muted mb-4 text-sm">Drag to move it. Use the slider to zoom.</p>
+        <div className="relative mx-auto touch-none select-none overflow-hidden rounded-2xl bg-stone-100 dark:bg-stone-800" style={{ width: CROP_BOX, height: CROP_BOX, cursor: drag.current ? 'grabbing' : 'grab' }}
+          data-testid="crop-box"
+          onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, ox: o.x, oy: o.y }; }}
+          onPointerMove={(e) => { const d = drag.current; if (d) setOff(clamp({ x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y })); }}
+          onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+          onWheel={(e) => setZoom((z) => Math.min(4, Math.max(1, z - e.deltaY / 500)))}>
+          {img ? <img src={src} alt="" draggable={false} className="pointer-events-none absolute max-w-none" style={{ left, top, width: w, height: h }} /> : <div className="grid h-full place-items-center"><Spinner /></div>}
+          {/* The part outside the 128px avatar's rounded corners is only a guide. */}
+          <div className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/60" />
+        </div>
+        <label className="mt-4 flex items-center gap-3 text-sm">
+          <span className="muted w-10">Zoom</span>
+          <input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1 accent-brand-600" aria-label="Zoom" />
+        </label>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+          <Button onClick={done} disabled={!img}><Check className="h-4 w-4" />Use picture</Button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** The quick role picker that opens from "Access": one tap gives the employee a role. */
@@ -659,13 +722,13 @@ function RolePicker({ emp, templates, onClose, onNew, onEdit, onCustomize }: {
     if (current?.id === t.id) return onClose();
     setErr(null); setBusy(t.id);
     try {
-      await api.put(`/api/team/employees/${emp.id}`, { permissions: t.permissions, limits: cleanLimits(t.limits ?? {}) });
+      await api.put(`/api/team/employees/${emp.id}`, { permissions: t.permissions, access: t.access, limits: cleanLimits(t.limits ?? {}) });
       onClose(true);
     } catch (e: any) { setErr(e.message); setBusy(null); }
   };
   return (
     <Modal open onClose={() => onClose()} title={`Role for ${emp.name || emp.email}`}>
-      <p className="muted -mt-1 mb-3 text-sm">Pick a role and {first} gets its access right away. Their Pages and privacy stay the same.</p>
+      <p className="muted -mt-1 mb-3 text-sm">Pick a role and {first} gets its access right away. Their Pages stay the same.</p>
       {!templates.data ? <Spinner /> : (
         <ul className="-mx-2 space-y-0.5">
           {all.map((t) => {
@@ -708,13 +771,15 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
   const none = [...(templates.data?.builtin ?? []), ...(templates.data?.hidden ?? [])].find((t) => t.id === 'none') ?? templates.data?.builtin[0];
   const [name, setName] = useState(role?.name ?? '');
   const [icon, setIcon] = useState(role?.icon ?? 'headset');
-  const color = role?.color ?? 'stone';
+  const [color, setColor] = useState(role?.color ?? 'blue');
   const [image, setImage] = useState<string | null>(role?.image ?? null);
+  const [source, setSource] = useState<string | null>(role?.image_source ?? null);
+  const [crop, setCrop] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const upload = async (f?: File) => {
     if (!f) return;
     if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setErr('Pick a PNG, JPEG or WebP picture.'); return; }
-    try { setImage(await squareImage(f, 128)); setErr(null); } catch { setErr('That picture couldn’t be read. Try another one.'); }
+    try { setCrop(await loadPicture(f)); setErr(null); } catch { setErr('That picture couldn’t be read. Try another one.'); }
   };
   const [setup, setSetup] = useState<Setup>(() => ({ ...setupFrom(role ?? none), page_ids: [] }));
   const [err, setErr] = useState<string | null>(null);
@@ -723,7 +788,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
     if (!name.trim()) { setErr('Give the role a name.'); return; }
     setErr(null); setSaving(true);
     try {
-      const body = { name: name.trim(), icon, color, image, permissions: setup.permissions, access: setup.access, limits: cleanLimits(setup.limits) };
+      const body = { name: name.trim(), icon, color, image, image_source: image ? source : null, permissions: setup.permissions, access: setup.access, limits: cleanLimits(setup.limits) };
       const r: any = role ? await api.put(`/api/team/templates/${role.id}`, body) : await api.post('/api/team/templates', body);
       await templates.reload();
       onClose(r);
@@ -736,9 +801,9 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
         <div className="max-w-xl space-y-6">
           <div className="flex items-center gap-4">
             <div className="flex flex-col items-center gap-1.5">
-              <button type="button" onClick={() => fileRef.current?.click()} title="Upload a picture" className="group relative rounded-lg">
+              <button type="button" onClick={() => (image && source ? setCrop(source) : fileRef.current?.click())} title={image && source ? 'Crop picture' : 'Upload a picture'} className="group relative rounded-lg">
                 <RoleAvatar icon={icon} color={color} image={image} size={64} />
-                <span className="absolute inset-0 grid place-items-center rounded-lg bg-stone-950/50 text-white opacity-0 transition-opacity group-hover:opacity-100"><Camera className="h-5 w-5" /></span>
+                <span className="absolute inset-0 grid place-items-center rounded-lg bg-stone-950/50 text-white opacity-0 transition-opacity group-hover:opacity-100">{image && source ? <Crop className="h-5 w-5" /> : <Camera className="h-5 w-5" />}</span>
               </button>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Upload a picture" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
             </div>
@@ -746,19 +811,32 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4" />{image ? 'Change picture' : 'Upload a picture'}</Button>
-            {image && <Button variant="ghost" size="sm" onClick={() => setImage(null)}><X className="h-4 w-4" />Remove picture</Button>}
-            <span className="muted text-xs">{image ? 'The picture is used instead of the icon.' : 'Or pick an icon below.'}</span>
+            {image && source && <Button variant="secondary" size="sm" onClick={() => setCrop(source)}><Crop className="h-4 w-4" />Crop</Button>}
+            {image && <Button variant="ghost" size="sm" onClick={() => { setImage(null); setSource(null); }}><X className="h-4 w-4" />Remove picture</Button>}
+            {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setImage(d); setSource(crop); setCrop(null); }} />}
+            <span className="muted text-xs">{image ? 'The picture is used instead of the icon.' : 'Or pick an icon and a color below.'}</span>
           </div>
           <div className={image ? 'opacity-50' : ''}>
             <p className="label">Icon</p>
             <div className="flex flex-wrap gap-2">
               {ICON_KEYS.map((k) => (
-                <button key={k} type="button" aria-label={`Icon ${k}`} aria-pressed={icon === k} onClick={() => { setIcon(k); setImage(null); }}
+                <button key={k} type="button" aria-label={`Icon ${k}`} aria-pressed={icon === k} onClick={() => { setIcon(k); setImage(null); setSource(null); }}
                   className={`grid h-10 w-10 place-items-center rounded-lg border transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px] ${icon === k ? 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-600 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 text-stone-500 hover:border-stone-300 dark:border-stone-700'}`}>{ROLE_ICON[k]}</button>
               ))}
             </div>
           </div>
-          <p className="muted text-sm">Next, choose what this role can do in Permissions. Privacy is set for each person in Customize.</p>
+          <div className={image ? 'opacity-50' : ''}>
+            <p className="label">Color</p>
+            <div className="flex flex-wrap gap-2.5">
+              {COLOR_KEYS.map((k) => (
+                <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => { setColor(k); setImage(null); setSource(null); }}
+                  className={`grid h-8 w-8 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
+                  {color === k && <Check className="h-4 w-4 text-white" strokeWidth={3} />}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="muted text-sm">You can still change one person’s privacy or permissions later with Customize.</p>
         </div>
       )}
       footer={(
