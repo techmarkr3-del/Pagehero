@@ -651,10 +651,22 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
 
 /** A made-up customer, shown the way the employee would see them. */
 function CustomerPreview({ preview }: { preview: any }) {
+  // When a setting changes what the preview shows, the card gives a small shake so the eye goes to it.
+  const sig = preview ? JSON.stringify(preview) : '';
+  const last = useRef(sig);
+  const [nudge, setNudge] = useState(0);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    if (!sig) return;
+    if (last.current && last.current !== sig) { setNudge((n) => n + 1); setFlash(true); }
+    last.current = sig;
+    const t = setTimeout(() => setFlash(false), 900);
+    return () => clearTimeout(t);
+  }, [sig]);
   return (
     <div>
       <p className="muted mb-2 flex items-center gap-1.5 text-xs"><Eye className="h-3.5 w-3.5" />A customer looks like this to them</p>
-      <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
+      <div key={nudge} className={`rounded-2xl border p-4 transition-colors duration-700 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
         {preview ? (<>
           <div className="flex items-center gap-3">{preview.photo_mode === 'hide' ? <Avatar name="?" size={40} />
             : <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full"><img src={sampleCustomer} alt="" className={`h-full w-full object-cover ${preview.photo_mode === 'blur' ? 'scale-110 blur-[3px]' : ''}`} /></span>}
