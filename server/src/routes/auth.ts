@@ -93,11 +93,11 @@ auth.get('/me', requireUser, async (req, res) => {
   const a = req.actor!;
   const t = await one(`SELECT t.id, t.name, t.status, p.key AS plan_key, p.name AS plan_name FROM tenants t LEFT JOIN plans p ON p.id=t.plan_id WHERE t.id=$1`, [a.tenantId]);
   const sub = await one(`SELECT status, renews_at FROM subscriptions WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 1`, [a.tenantId]);
-  const u = await one('SELECT email_verified_at FROM users WHERE id=$1', [a.userId]);
+  const u = await one('SELECT email_verified_at, avatar FROM users WHERE id=$1', [a.userId]);
   // Support contact comes from Super Admin > Settings > Support; env vars are only the fallback.
   const support = (await one(`SELECT value FROM platform_settings WHERE key='support'`))?.value as { whatsapp?: string; email?: string } | undefined;
   res.json({
-    user: { id: a.userId, email: a.email, name: a.name, role: a.role, email_verified: !!u.email_verified_at },
+    user: { id: a.userId, email: a.email, name: a.name, role: a.role, email_verified: !!u.email_verified_at, avatar: u.avatar ?? null },
     tenant: t, subscription: sub,
     permissions: a.role === 'customer_admin' ? Object.keys(PERMISSIONS) : [...a.perms],
     visibility: visibilityFor(a),

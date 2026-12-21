@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Check, Gift, Landmark, Upload, Wallet } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Gift, Landmark, Upload, Wallet, X } from 'lucide-react';
+import { Cropper, loadPicture } from '../../components/picture';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Badge, Button, Card, CopyButton, ErrorNote, Field, Modal, PageHeader, Loading, Stat, StatusBadge, Tabs } from '../../components/ui';
+import { Avatar, Badge, Button, Card, CopyButton, ErrorNote, Field, Modal, PageHeader, Loading, Stat, StatusBadge, Tabs } from '../../components/ui';
 import { ago, dt, fmt, money } from '../../lib/format';
 
 export function Referrals() {
@@ -57,10 +58,15 @@ export function Profile() {
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader title="Profile" />
       <Card title="Your details">
-        <form onSubmit={run('name', () => api.put('/api/profile', { name }), 'Saved.')} className="flex gap-3">
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} /><Button>Save</Button>
-        </form>
-        {msg.name && <p className="mt-2 text-sm text-emerald-600">{msg.name}</p>}<div className="mt-2"><ErrorNote error={err.name} /></div>
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+          <ProfilePhoto />
+          <form onSubmit={run('name', () => api.put('/api/profile', { name }), 'Saved.')} className="min-w-0 flex-1">
+            <Field label="Your name" hint="Your team sees this name and photo.">
+              <div className="flex gap-3"><input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required /><Button>Save</Button></div>
+            </Field>
+            {msg.name && <p className="mt-2 text-sm text-emerald-600">{msg.name}</p>}<div className="mt-2"><ErrorNote error={err.name} /></div>
+          </form>
+        </div>
       </Card>
       <Card title="Email address">
         <p className="muted mb-3 text-sm">Currently <b>{me?.user.email}</b>. We'll send a confirmation link to the new address; nothing changes until you click it.</p>
@@ -82,6 +88,46 @@ export function Profile() {
         <p className="text-sm">{(pages.data ?? []).filter((p) => p.status === 'active').length} Page(s) connected.</p>
         <Link to="/pages" className="mt-2 inline-block text-sm font-medium text-brand-600">{can('connect_pages') ? 'Manage Pages →' : 'View Pages →'}</Link>
       </Card>}
+    </div>
+  );
+}
+
+/** The person's own photo: upload, crop, change or remove. Each change is saved straight away. */
+function ProfilePhoto() {
+  const { me, refresh } = useAuth();
+  const photo = me?.user.avatar ?? null;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [crop, setCrop] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const save = async (avatar: string | null, avatar_source: string | null) => {
+    setBusy(true); setErr(null);
+    try { await api.put('/api/profile/avatar', { avatar, avatar_source }); await refresh(); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  };
+  const upload = async (f?: File) => {
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setErr('Pick a PNG, JPEG or WebP photo.'); return; }
+    try { setCrop(await loadPicture(f)); setErr(null); } catch { setErr('That photo couldn’t be read. Try another one.'); }
+  };
+  // The uncropped original is fetched only when someone wants to crop again.
+  const recrop = async () => {
+    try { const r = await api.get('/api/profile/avatar'); if (r.avatar_source) setCrop(r.avatar_source); else fileRef.current?.click(); } catch (x: any) { setErr(x.message); }
+  };
+  const name = me?.user.name || me?.user.email || '?';
+  return (
+    <div className="flex items-center gap-4 sm:w-56 sm:shrink-0">
+      <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} title={photo ? 'Change photo' : 'Add a photo'} className="group relative shrink-0 rounded-full">
+        <Avatar name={name} src={photo} size={72} />
+        <span className={`absolute inset-0 grid place-items-center rounded-full bg-stone-950/50 text-white transition-opacity ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}><Camera className="h-5 w-5" /></span>
+      </button>
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Upload a photo" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+      <div className="flex flex-col items-start gap-1">
+        <button type="button" className="flex items-center gap-1.5 text-sm font-medium text-brand-600" disabled={busy} onClick={() => fileRef.current?.click()}><Upload className="h-3.5 w-3.5" />{photo ? 'Change photo' : 'Add a photo'}</button>
+        {photo && <button type="button" className="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-400" disabled={busy} onClick={recrop}><Crop className="h-3.5 w-3.5" />Crop</button>}
+        {photo && <button type="button" className="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-400" disabled={busy} onClick={() => save(null, null)}><X className="h-3.5 w-3.5" />Remove</button>}
+        {err && <p className="text-xs text-rose-600">{err}</p>}
+      </div>
+      {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { const src = crop; setCrop(null); save(d, src); }} />}
     </div>
   );
 }

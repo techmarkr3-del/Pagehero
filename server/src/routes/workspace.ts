@@ -105,6 +105,21 @@ workspace.post('/notifications/read', async (req, res) => {
 });
 
 // ───── Profile ─────
+/** The uncropped photo is only needed when cropping again, so it isn't sent with every /me. */
+workspace.get('/profile/avatar', async (req, res) => {
+  const u = await one('SELECT avatar, avatar_source FROM users WHERE id=$1', [req.actor!.userId]);
+  res.json({ avatar: u?.avatar ?? null, avatar_source: u?.avatar_source ?? null });
+});
+
+const dataImage = (max: number) => z.string().max(max, 'That photo is too big. Try a smaller one.').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Upload a PNG, JPEG or WebP photo.');
+workspace.put('/profile/avatar', async (req, res) => {
+  const a = req.actor!;
+  const b = parse(z.object({ avatar: dataImage(40_000).nullable(), avatar_source: dataImage(150_000).nullable().default(null) }), req.body);
+  await q('UPDATE users SET avatar=$2, avatar_source=$3 WHERE id=$1', [a.userId, b.avatar, b.avatar ? b.avatar_source : null]);
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: b.avatar ? 'profile.photo_changed' : 'profile.photo_removed', req });
+  res.json({ ok: true });
+});
+
 workspace.put('/profile', async (req, res) => {
   const a = req.actor!;
   const b = parse(z.object({ name: z.string().trim().min(1).max(100) }), req.body);

@@ -591,7 +591,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
               return (
                 <button key={e.id} onClick={() => assign(e.id)} aria-pressed={on}
                   className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors ${on ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}>
-                  <Avatar name={e.name || e.email} size={24} /><span className="min-w-0 flex-1 truncate">{e.name || e.email}</span>{on ? <Check className="h-4 w-4" /> : null}
+                  <Avatar name={e.name || e.email} src={e.avatar} size={24} /><span className="min-w-0 flex-1 truncate">{e.name || e.email}</span>{on ? <Check className="h-4 w-4" /> : null}
                 </button>
               );
             })}

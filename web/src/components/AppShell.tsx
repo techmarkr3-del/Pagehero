@@ -96,7 +96,7 @@ export function AppShell() {
         ))}
       </nav>
       <div className="flex items-center gap-3 border-t border-stone-200 p-4 dark:border-stone-800">
-        <Avatar name={me.user.name || me.user.email} size={32} />
+        <Link to="/profile" title="Your profile" onClick={() => setMobile(false)} className="shrink-0 rounded-full"><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={32} /></Link>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{me.user.name || 'You'}</p>
           <p className="muted truncate text-xs">{me.user.email}</p>

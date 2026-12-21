@@ -3,7 +3,7 @@ import { api } from './api';
 import { connectRealtime, disconnectRealtime } from './hooks';
 
 export interface Me {
-  user: { id: string; email: string; name: string; role: 'customer_admin' | 'employee'; email_verified: boolean };
+  user: { id: string; email: string; name: string; role: 'customer_admin' | 'employee'; email_verified: boolean; avatar?: string | null };
   tenant: { id: string; name: string; status: string; plan_key: string; plan_name: string };
   subscription: { status: string; renews_at: string } | null;
   permissions: string[];

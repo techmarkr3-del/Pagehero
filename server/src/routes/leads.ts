@@ -21,7 +21,7 @@ const LEAD_COLS = `l.id, l.page_id, l.psid, l.name, l.profile_pic_url, l.phone, 
   l.last_message_preview, l.unread_count, l.created_at, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link,
   COALESCE((SELECT json_agg(json_build_object('id', lb.id, 'name', lb.name, 'color', lb.color) ORDER BY lb.name)
               FROM lead_labels ll JOIN labels lb ON lb.id=ll.label_id WHERE ll.lead_id=l.id), '[]') AS labels,
-  (SELECT json_agg(json_build_object('id', u.id, 'name', u.name)) FROM employee_leads el JOIN users u ON u.id=el.user_id WHERE el.lead_id=l.id) AS assignees`;
+  (SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'avatar', u.avatar)) FROM employee_leads el JOIN users u ON u.id=el.user_id WHERE el.lead_id=l.id) AS assignees`;
 
 function buildLeadQuery(req: any, params: unknown[]) {
   const a = req.actor!;
@@ -75,7 +75,7 @@ leads.get('/export', async (req, res) => {
 leads.get('/assignable-employees', async (req, res) => {
   const a = req.actor!;
   a.require('assign_leads');
-  res.json(await q(`SELECT u.id, u.name, u.email, COALESCE((SELECT json_agg(ep.page_id) FROM employee_pages ep WHERE ep.user_id=u.id), '[]') AS page_ids
+  res.json(await q(`SELECT u.id, u.name, u.email, u.avatar, COALESCE((SELECT json_agg(ep.page_id) FROM employee_pages ep WHERE ep.user_id=u.id), '[]') AS page_ids
                       FROM users u WHERE u.tenant_id=$1 AND u.role='employee' AND u.status='active' ORDER BY u.name, u.email`, [a.tenantId]));
 });
 
