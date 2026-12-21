@@ -448,15 +448,6 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
     onChange({ ...value, permissions: [...t.permissions], access: { ...t.access }, limits: { ...(t.limits ?? {}) } });
     setNote(null);
   };
-  const remove = async (t: Template) => {
-    setErr(null);
-    try { await api.del(`/api/team/templates/${t.id}`); if (picked === t.id) setPicked(null); setNote(`Deleted “${t.name}”`); templates.reload(); }
-    catch (e: any) { setErr(e.message); }
-  };
-  const restore = async (t: Template) => {
-    setErr(null);
-    try { await api.post(`/api/team/templates/${t.id}/restore`, {}); setNote(`Brought back “${t.name}”`); templates.reload(); } catch (e: any) { setErr(e.message); }
-  };
   const save = async () => {
     if (!naming?.trim()) return;
     setErr(null);
@@ -518,7 +509,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
           <div className="mx-auto flex max-w-5xl gap-8 px-4 py-6 md:px-10 md:py-10">
             <main className="min-w-0 flex-1 space-y-6">
               {tab === 'details' && (<>
-                <Head title={mode === 'role' ? 'Name and avatar' : 'Details'} hint={mode === 'role' ? 'A name and an avatar make the role easy to spot in the list.' : 'Who you’re inviting. They get a link by email to join.'} />
+                <Head title={mode === 'role' ? 'Name and avatar' : 'Details'} hint={mode === 'role' ? 'A name and an avatar make the role easy to spot in the list.' : 'They get an email with a link to join.'} />
                 {details}
               </>)}
 
@@ -526,16 +517,9 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                 <Head title="Role" hint="A role fills in privacy and permissions for you. Pages stay as they are. Pick one, then change anything you like." />
                 <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
                   {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
-                    <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} onDelete={() => remove(t)} />
+                    <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} />
                   ))}
                 </div>
-                {!!templates.data?.hidden?.length && (
-                  <p className="muted flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">Removed roles:
-                    {templates.data.hidden.map((t) => (
-                      <button key={t.id} type="button" onClick={() => restore(t)} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline dark:text-brand-200"><Plus className="h-3.5 w-3.5" />Bring back {t.name}</button>
-                    ))}
-                  </p>
-                )}
                 {!current && <p className="muted text-sm">{name}’s settings don’t match a role right now. Save them as one to reuse them.</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   {naming === null
@@ -708,7 +692,7 @@ function RoleRow({ t, on, onPick, onDelete }: { t: Template; on: boolean; onPick
     <div className={`flex items-center gap-3 px-4 py-3 transition-colors ${on ? 'bg-brand-50/60 dark:bg-brand-500/10' : ''}`}>
       <button type="button" aria-pressed={on} onClick={onPick} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-brand-600 bg-brand-600 text-white dark:text-stone-950' : 'border-stone-300 dark:border-stone-600'}`}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
-        <RoleAvatar icon={t.icon} color={t.color} image={t.image} />
+        <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={40} />
         <span className="min-w-0"><span className="block text-sm font-medium">{t.name}</span><span className="muted block truncate text-xs">{roleHint(t)}</span></span>
       </button>
       {onDelete && (asking ? (
@@ -773,12 +757,12 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
       who={f.name.trim().split(' ')[0] || undefined} onClose={() => close()}
       details={(
         <div className="grid max-w-xl gap-4">
-          <Field label="Email"><input className="input" type="email" autoFocus value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-          <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label="Name"><input className="input" autoFocus placeholder="e.g. Maria Lopez" autoComplete="off" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label="Email"><input className="input" type="email" placeholder="maria@example.com" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         </div>
       )}
       footer={(
-        <SaveBar note={err ? <span className="text-rose-700 dark:text-rose-300">{err}</span> : !f.email ? <span className="muted">Add their email to send the invite.</span> : !setup.page_ids.length ? <span className="muted">No Pages turned on yet.</span> : null}>
+        <SaveBar note={err ? <span className="text-rose-700 dark:text-rose-300">{err}</span> : !f.email ? <span className="muted">Add their email to send the invite.</span> : !setup.page_ids.length ? <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400"><Building2 className="h-4 w-4" />No Pages yet. They won’t see any chats.</span> : null}>
           <Button onClick={send} disabled={!f.email} loading={sending}><Send className="h-4 w-4" />Send invite</Button>
         </SaveBar>
       )} />
