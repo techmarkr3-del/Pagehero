@@ -6,6 +6,7 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
+import sampleCustomer from '../../assets/sample-customer.webp';
 import tiger from '../../assets/avatars/tiger.webp';
 import cat from '../../assets/avatars/cat.webp';
 import monkey from '../../assets/avatars/monkey.webp';
@@ -261,6 +262,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [preview, setPreview] = useState<any>(null);
+  const [seed] = useState(() => Math.floor(Math.random() * 64));
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -273,7 +275,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    api.post('/api/team/employees/preview', { permissions: value.permissions, access: value.access }).then((r: any) => setPreview(r.preview)).catch(() => {});
+    api.post('/api/team/employees/preview', { permissions: value.permissions, access: value.access, seed }).then((r: any) => setPreview(r.preview)).catch(() => {});
   }, [open, value.permissions, value.access]);
   if (!open) return null;
 
@@ -476,7 +478,8 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   <p className="muted mb-2 text-xs">A customer looks like this to them</p>
                   <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
                     {preview ? (<>
-                      <div className="flex items-center gap-3"><Avatar name={preview.photo_mode === 'hide' ? '?' : preview.name || '?'} src={preview.profile_pic_url} blur={preview.photo_mode === 'blur'} size={40} />
+                      <div className="flex items-center gap-3">{preview.photo_mode === 'hide' ? <Avatar name="?" size={40} />
+                        : <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full"><img src={sampleCustomer} alt="" className={`h-full w-full object-cover ${preview.photo_mode === 'blur' ? 'scale-110 blur-[3px]' : ''}`} /></span>}
                         <div className="min-w-0"><p className="truncate text-sm font-semibold">{preview.name}</p><p className="muted truncate text-xs">{preview.page_name}</p></div></div>
                       <dl className="mt-3 space-y-1.5 border-t border-stone-100 pt-3 text-xs dark:border-stone-800">
                         {([[<Phone />, preview.phone ?? 'Hidden'], [<Mail />, preview.email ?? 'Hidden'], [<Hash />, preview.psid]] as [ReactNode, string][]).map(([k, v], i) => (

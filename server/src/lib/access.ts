@@ -83,11 +83,11 @@ export const ROLE_COLORS = ['gray', 'black', 'white', 'stone', 'blue', 'emerald'
 
 /** Starting points every workspace has. Saved templates appear after these. */
 export const BUILTIN_TEMPLATES = [
-  { id: 'agent', name: 'Inbox agent', description: 'Reads and replies to conversations', builtin: true, icon: 'dog', color: 'blue',
+  { id: 'agent', name: 'Inbox agent', description: 'Reads and replies to conversations', builtin: true, icon: 'dog', color: 'gray',
     permissions: cleanPermissions(PRESETS.agent), access: AGENT_ACCESS, limits: {} as Limits },
-  { id: 'campaigner', name: 'Campaigner', description: 'Inbox plus campaigns and labels', builtin: true, icon: 'fox', color: 'amber',
+  { id: 'campaigner', name: 'Campaigner', description: 'Inbox plus campaigns and labels', builtin: true, icon: 'fox', color: 'gray',
     permissions: cleanPermissions(PRESETS.campaigner), access: AGENT_ACCESS, limits: {} as Limits },
-  { id: 'none', name: 'No access', description: 'Start empty and choose everything', builtin: true, icon: 'panda', color: 'stone',
+  { id: 'none', name: 'No access', description: 'Start empty and choose everything', builtin: true, icon: 'panda', color: 'gray',
     permissions: [] as Permission[], access: LOCKED_ACCESS, limits: {} as Limits },
 ];
 
