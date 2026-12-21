@@ -411,9 +411,6 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
 }) {
   const [tab, setTab] = useState<Section>(mode === 'role' ? 'see' : details ? 'details' : 'role');
   const [picked, setPicked] = useState<string | null>(null);
-  const [naming, setNaming] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
   const [preview, setPreview] = useState<any>(null);
   const [seed] = useState(() => Math.floor(Math.random() * 64));
   const close = useRef(onClose);
@@ -446,15 +443,6 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   const apply = (t: Template) => {
     setPicked(t.id);
     onChange({ ...value, permissions: [...t.permissions], access: { ...t.access }, limits: { ...(t.limits ?? {}) } });
-    setNote(null);
-  };
-  const save = async () => {
-    if (!naming?.trim()) return;
-    setErr(null);
-    try {
-      const r: any = await api.post('/api/team/templates', { name: naming.trim(), permissions: value.permissions, access: value.access, limits: cleanLimits(value.limits) });
-      setPicked(r.id); setNote(r.updated ? `Updated “${r.name}”` : `Saved “${r.name}”`); setNaming(null); templates.reload();
-    } catch (e: any) { setErr(e.message); }
   };
   const allPages = pages.length > 0 && value.page_ids.length === pages.length;
   const togglePage = (id: string) => onChange({ ...value, page_ids: value.page_ids.includes(id) ? value.page_ids.filter((x) => x !== id) : [...value.page_ids, id] });
@@ -520,19 +508,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                     <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} />
                   ))}
                 </div>
-                {!current && <p className="muted text-sm">{name}’s settings don’t match a role right now. Save them as one to reuse them.</p>}
-                <div className="flex flex-wrap items-center gap-2">
-                  {naming === null
-                    ? <Button variant="secondary" onClick={() => { setNaming(current && !current.builtin ? current.name : ''); setNote(null); }}><Plus className="h-4 w-4" />Save these settings as a role</Button>
-                    : (<>
-                        <input className="input w-60" autoFocus aria-label="Role name" placeholder="Role name, e.g. Support" value={naming} maxLength={60}
-                          onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} />
-                        <Button onClick={save} disabled={!naming.trim()}>Save role</Button>
-                        <Button variant="ghost" onClick={() => setNaming(null)}>Cancel</Button>
-                      </>)}
-                  {note && <span className="flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400"><Check className="h-4 w-4" />{note}</span>}
-                </div>
-                <ErrorNote error={err} />
+                {!current && <p className="muted text-sm">{name}’s settings don’t match a role right now. You can still change anything.</p>}
               </>)}
 
               {tab === 'pages' && (<>
