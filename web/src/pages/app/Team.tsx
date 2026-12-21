@@ -90,7 +90,7 @@ export function Employees() {
                         e.status !== 'invited' && (e.status === 'active'
                           ? { icon: <Pause />, label: 'Pause access', onClick: () => act(`/api/team/employees/${e.id}/status`, { active: false }) }
                           : { icon: <Play />, label: 'Turn access back on', onClick: () => act(`/api/team/employees/${e.id}/status`, { active: true }) }),
-                        { icon: <Trash2 />, label: 'Remove from team', danger: true, onClick: () => setRemove(e) },
+                        { icon: <Trash2 />, label: 'Remove', danger: true, onClick: () => setRemove(e) },
                       ]} />
                     </div>
                   </li>
