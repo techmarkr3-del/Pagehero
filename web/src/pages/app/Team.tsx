@@ -439,7 +439,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   {PRIVACY.map((p) => <Choice key={p.id} on={privacyOf(value.access) === p.id} onClick={() => onChange({ ...value, access: { ...value.access, ...p.access } })} icon={p.icon} label={p.label} hint={p.hint} />)}
                 </div>
                 <Group title="Customers">
-                  <Row title="Customer name" hint={value.access.customer_name === 'mask' ? 'Partly hidden, like “Muham*** ***”, everywhere, even inside messages.' : 'The full name.'}>
+                  <Row title="Customer name" hint={value.access.customer_name === 'mask' ? 'Partly hidden, like “Mu****** ***”, everywhere, even inside messages.' : 'The full name.'}>
                     <Segmented label="Customer name" value={value.access.customer_name} onChange={setA('customer_name')} options={[['show', 'Full'], ['mask', 'Partial']]} /></Row>
                   <Row title="Profile photo"><Segmented label="Profile photo" value={value.access.customer_photo} onChange={setA('customer_photo')} options={[['show', 'Show'], ['blur', 'Blur'], ['hide', 'Hide']]} /></Row>
                   <Row title="Phone number"><Toggle label="Phone number" on={value.access.show_phone} onChange={setA('show_phone')} /></Row>

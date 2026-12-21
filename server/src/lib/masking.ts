@@ -3,8 +3,7 @@ import type { Actor } from './actor.js';
 /** Masks roughly 75% of a name server-side: "Muhammad Ahmed Khan" → "Muhamm** ***** ****". */
 export function maskName(name: string): string {
   if (!name) return name;
-  const letters = name.replace(/\s/g, '').length;
-  let keep = Math.max(1, Math.ceil(letters * 0.25));
+  let keep = 2; // show only the first 2 letters
   let out = '';
   for (const ch of name) {
     if (/\s/.test(ch)) { out += ch; continue; }
