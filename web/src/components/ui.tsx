@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode 
 import { Link } from 'react-router-dom';
 import { X, Loader2, Lock } from 'lucide-react';
 import { initials } from '../lib/format';
+import { AnimalAvatar, parseAnimal } from './animals';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const variants: Record<Variant, string> = {
@@ -157,6 +158,8 @@ export function Avatar({ name, src, size = 36, blur }: { name: string; src?: str
   const dark = document.documentElement.classList.contains('dark');
   // Facebook profile photo links expire; fall back to initials instead of a broken image.
   const [failed, setFailed] = useState<string | null>(null);
+  const animal = parseAnimal(src);
+  if (animal) return <AnimalAvatar animal={animal.animal} color={animal.color} size={size} />;
   if (src && failed !== src) return <img src={src} alt="" onError={() => setFailed(src)} referrerPolicy="no-referrer" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
   return (
     <div className={`flex shrink-0 items-center justify-center rounded-full text-xs font-medium ${blur ? 'blur-[2px]' : ''}`}

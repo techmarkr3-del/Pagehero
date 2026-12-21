@@ -1,7 +1,8 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Gift, Landmark, Upload, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Gift, Landmark, Pencil, Upload, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
+import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
@@ -45,7 +46,6 @@ export function Referrals() {
 export function Profile() {
   const { me, refresh, can } = useAuth();
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
-  const [name, setName] = useState(me?.user.name ?? '');
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState<Record<string, string>>({});
@@ -57,21 +57,11 @@ export function Profile() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader title="Profile" />
-      <Card title="Your details">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-          <ProfilePhoto />
-          <form onSubmit={run('name', () => api.put('/api/profile', { name }), 'Saved.')} className="min-w-0 flex-1">
-            <Field label="Your name" hint="Your team sees this name and photo.">
-              <div className="flex gap-3"><input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required /><Button>Save</Button></div>
-            </Field>
-            {msg.name && <p className="mt-2 text-sm text-emerald-600">{msg.name}</p>}<div className="mt-2"><ErrorNote error={err.name} /></div>
-          </form>
-        </div>
-      </Card>
+      <ProfileCard />
       <Card title="Email address">
         <p className="muted mb-3 text-sm">Currently <b>{me?.user.email}</b>. We'll send a confirmation link to the new address; nothing changes until you click it.</p>
         <form onSubmit={run('email', () => api.post('/api/profile/email', { email }), 'Check the new inbox for a confirmation link.')} className="flex gap-3">
-          <input className="input" type="email" placeholder="new@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send confirmation</Button>
+          <input className="input" type="email" placeholder="new@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button>
         </form>
         {msg.email && <p className="mt-2 text-sm text-emerald-600">{msg.email}</p>}<div className="mt-2"><ErrorNote error={err.email} /></div>
       </Card>
@@ -92,43 +82,110 @@ export function Profile() {
   );
 }
 
-/** The person's own photo: upload, crop, change or remove. Each change is saved straight away. */
-function ProfilePhoto() {
+/** Who you are, at a glance. The pencil opens the editor for your name and picture. */
+function ProfileCard() {
+  const { me } = useAuth();
+  const [editing, setEditing] = useState(false);
+  if (!me) return null;
+  const name = me.user.name || me.user.email;
+  const role = me.user.role === 'customer_admin' ? 'Owner' : 'Employee';
+  return (
+    <Card>
+      <div className="flex items-center gap-4">
+        <button type="button" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile picture" className="group relative shrink-0 rounded-full">
+          <Avatar name={name} src={me.user.avatar} size={72} />
+          <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full bg-white text-stone-600 shadow-sm ring-1 ring-stone-200 transition-colors group-hover:text-brand-600 dark:bg-stone-800 dark:text-stone-300 dark:ring-stone-700"><Pencil className="h-3.5 w-3.5" /></span>
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-lg font-semibold">{me.user.name || 'Add your name'}</p>
+          <p className="muted truncate text-sm">{me.user.email}</p>
+          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs"><Badge tone={me.user.role === 'customer_admin' ? 'green' : undefined}>{role}</Badge>{me.tenant?.name && <span className="muted truncate">{me.tenant.name}</span>}</p>
+        </div>
+        <button type="button" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile" className="grid h-9 w-9 shrink-0 place-items-center self-start rounded-lg text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-800 dark:hover:text-white"><Pencil className="h-4 w-4" /></button>
+      </div>
+      {editing && <ProfileEditor onClose={() => setEditing(false)} />}
+    </Card>
+  );
+}
+
+/** Edit your name and picture: upload and crop a photo, or pick an animal avatar. Nothing is saved until Save. */
+function ProfileEditor({ onClose }: { onClose: () => void }) {
   const { me, refresh } = useAuth();
-  const photo = me?.user.avatar ?? null;
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(me?.user.name ?? '');
+  const [avatar, setAvatar] = useState<string | null>(me?.user.avatar ?? null);
+  const [source, setSource] = useState<string | null>(null);
+  const [color, setColor] = useState(parseAnimal(me?.user.avatar)?.color ?? 'emerald');
   const [crop, setCrop] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const save = async (avatar: string | null, avatar_source: string | null) => {
-    setBusy(true); setErr(null);
-    try { await api.put('/api/profile/avatar', { avatar, avatar_source }); await refresh(); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
-  };
+  const fileRef = useRef<HTMLInputElement>(null);
+  // The uncropped original, so a photo can be cropped again.
+  useEffect(() => { api.get('/api/profile/avatar').then((r) => setSource(r.avatar_source)).catch(() => {}); }, []);
+  const isPhoto = !!avatar?.startsWith('data:');
+  const animal = parseAnimal(avatar);
   const upload = async (f?: File) => {
     if (!f) return;
     if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setErr('Pick a PNG, JPEG or WebP photo.'); return; }
     try { setCrop(await loadPicture(f)); setErr(null); } catch { setErr('That photo couldn’t be read. Try another one.'); }
   };
-  // The uncropped original is fetched only when someone wants to crop again.
-  const recrop = async () => {
-    try { const r = await api.get('/api/profile/avatar'); if (r.avatar_source) setCrop(r.avatar_source); else fileRef.current?.click(); } catch (x: any) { setErr(x.message); }
+  const pickColor = (k: string) => { setColor(k); if (animal) setAvatar(`animal:${animal.animal}:${k}`); };
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      if (name.trim() !== (me?.user.name ?? '')) await api.put('/api/profile', { name: name.trim() });
+      if (avatar !== (me?.user.avatar ?? null)) await api.put('/api/profile/avatar', { avatar, avatar_source: isPhoto ? source : null });
+      await refresh(); onClose();
+    } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
-  const name = me?.user.name || me?.user.email || '?';
   return (
-    <div className="flex items-center gap-4 sm:w-56 sm:shrink-0">
-      <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} title={photo ? 'Change photo' : 'Add a photo'} className="group relative shrink-0 rounded-full">
-        <Avatar name={name} src={photo} size={72} />
-        <span className={`absolute inset-0 grid place-items-center rounded-full bg-stone-950/50 text-white transition-opacity ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}><Camera className="h-5 w-5" /></span>
-      </button>
-      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Upload a photo" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
-      <div className="flex flex-col items-start gap-1">
-        <button type="button" className="flex items-center gap-1.5 text-sm font-medium text-brand-600" disabled={busy} onClick={() => fileRef.current?.click()}><Upload className="h-3.5 w-3.5" />{photo ? 'Change photo' : 'Add a photo'}</button>
-        {photo && <button type="button" className="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-400" disabled={busy} onClick={recrop}><Crop className="h-3.5 w-3.5" />Crop</button>}
-        {photo && <button type="button" className="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-400" disabled={busy} onClick={() => save(null, null)}><X className="h-3.5 w-3.5" />Remove</button>}
-        {err && <p className="text-xs text-rose-600">{err}</p>}
-      </div>
-      {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { const src = crop; setCrop(null); save(d, src); }} />}
-    </div>
+    <Modal open onClose={onClose} title="Edit profile">
+      <form onSubmit={save} className="space-y-5">
+        <div className="flex items-center gap-4">
+          <button type="button" onClick={() => fileRef.current?.click()} title="Upload a photo" className="group relative shrink-0 rounded-full">
+            <Avatar name={name || me?.user.email || '?'} src={avatar} size={80} />
+            <span className="absolute inset-0 grid place-items-center rounded-full bg-stone-950/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"><Camera className="h-5 w-5" /></span>
+          </button>
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Upload a photo" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4" />{isPhoto ? 'Change photo' : 'Upload a photo'}</Button>
+            {isPhoto && source && <Button type="button" variant="secondary" size="sm" onClick={() => setCrop(source)}><Crop className="h-4 w-4" />Crop</Button>}
+            {avatar && <Button type="button" variant="ghost" size="sm" onClick={() => { setAvatar(null); setSource(null); }}><X className="h-4 w-4" />Remove</Button>}
+          </div>
+        </div>
+        {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setAvatar(d); setSource(crop); setCrop(null); }} />}
+        <div>
+          <p className="label">Or pick an avatar</p>
+          <div className="grid w-fit grid-cols-5 gap-2.5">
+            {ANIMAL_KEYS.map((k) => {
+              const on = animal?.animal === k;
+              return (
+                <button key={k} type="button" aria-label={`Avatar ${k}`} aria-pressed={on} onClick={() => setAvatar(`animal:${k}:${color}`)}
+                  className={`block rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-900 ${on ? 'ring-2 ring-brand-600' : 'hover:ring-2 hover:ring-stone-300 dark:hover:ring-stone-600'}`}>
+                  <AnimalAvatar animal={k} color={color} size={44} />
+                </button>
+              );
+            })}
+          </div>
+          <p className="label mt-4">Background color</p>
+          <div className="flex flex-wrap gap-2.5">
+            {COLOR_KEYS.map((k) => (
+              <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => pickColor(k)}
+                className={`grid h-7 w-7 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-900 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
+                {color === k && <Check className={`h-3.5 w-3.5 ${k === 'white' || k === 'gray' ? 'text-stone-900' : 'text-white'}`} strokeWidth={3} />}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Field label="Your name" hint="Your team sees this name and picture.">
+          <input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
+        </Field>
+        <ErrorNote error={err} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button loading={busy}>Save</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

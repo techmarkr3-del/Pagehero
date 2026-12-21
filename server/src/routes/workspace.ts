@@ -6,6 +6,7 @@ import { q, one, tx } from '../db.js';
 import { leadScope, pageScope } from '../lib/actor.js';
 import { workspaceUsage } from '../lib/quota.js';
 import { pageQuery, parse, z } from '../lib/validate.js';
+import { ROLE_COLORS } from '../lib/access.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { presentLead, presentPage, visibilityFor } from '../lib/masking.js';
 import { audit } from '../lib/audit.js';
@@ -112,10 +113,13 @@ workspace.get('/profile/avatar', async (req, res) => {
 });
 
 const dataImage = (max: number) => z.string().max(max, 'That photo is too big. Try a smaller one.').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Upload a PNG, JPEG or WebP photo.');
+// One of the animal avatars on a background color, as "animal:fox:blue".
+const ANIMAL_AVATAR = new RegExp(`^animal:(${['tiger', 'cat', 'monkey', 'fox', 'rabbit', 'elephant', 'panda', 'dog', 'koala', 'penguin'].join('|')}):(${ROLE_COLORS.join('|')})$`);
 workspace.put('/profile/avatar', async (req, res) => {
   const a = req.actor!;
-  const b = parse(z.object({ avatar: dataImage(40_000).nullable(), avatar_source: dataImage(150_000).nullable().default(null) }), req.body);
-  await q('UPDATE users SET avatar=$2, avatar_source=$3 WHERE id=$1', [a.userId, b.avatar, b.avatar ? b.avatar_source : null]);
+  const b = parse(z.object({ avatar: z.string().nullable(), avatar_source: dataImage(150_000).nullable().default(null) }), req.body);
+  if (b.avatar && !ANIMAL_AVATAR.test(b.avatar)) parse(dataImage(40_000), b.avatar);
+  await q('UPDATE users SET avatar=$2, avatar_source=$3 WHERE id=$1', [a.userId, b.avatar, b.avatar?.startsWith('data:') ? b.avatar_source : null]);
   await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: b.avatar ? 'profile.photo_changed' : 'profile.photo_removed', req });
   res.json({ ok: true });
 });

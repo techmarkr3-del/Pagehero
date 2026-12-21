@@ -120,6 +120,16 @@ describe('profile photo', () => {
     expect((await emp.c.get('/api/profile/avatar')).body.avatar_source).toBeNull();
   });
 
+  it('saves an animal avatar instead of a photo', async () => {
+    const O = await signup();
+    await O.c.put('/api/profile/avatar').send({ avatar: pic, avatar_source: pic });
+    expect((await O.c.put('/api/profile/avatar').send({ avatar: 'animal:fox:blue', avatar_source: pic })).status).toBe(200);
+    expect((await O.c.get('/api/auth/me')).body.user.avatar).toBe('animal:fox:blue');
+    expect((await O.c.get('/api/profile/avatar')).body.avatar_source).toBeNull();
+    expect((await O.c.put('/api/profile/avatar').send({ avatar: 'animal:dragon:blue' })).status).toBe(400);
+    expect((await O.c.put('/api/profile/avatar').send({ avatar: 'animal:fox:plaid' })).status).toBe(400);
+  });
+
   it('refuses anything that is not a small PNG, JPEG or WebP picture', async () => {
     const O = await signup();
     expect((await O.c.put('/api/profile/avatar').send({ avatar: 'https://example.com/me.png' })).status).toBe(400);
