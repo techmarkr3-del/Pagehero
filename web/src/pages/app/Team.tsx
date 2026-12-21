@@ -86,7 +86,7 @@ export function Employees() {
                       <Button size="sm" variant="secondary" onClick={() => setEdit(e)}><SlidersHorizontal className="h-3.5 w-3.5" />Edit access</Button>
                       <MoreMenu label={`More for ${e.name || e.email}`} items={[
                         e.status === 'invited' && { icon: <Link2 />, label: 'Get invite link', onClick: () => getLink(e.email, `/api/team/employees/${e.id}/resend`) },
-                        e.status === 'active' && { icon: <LogOut />, label: 'Sign out of all devices', onClick: () => act(`/api/team/employees/${e.id}/revoke-sessions`) },
+                        e.status === 'active' && { icon: <LogOut />, label: 'Sign out', onClick: () => act(`/api/team/employees/${e.id}/revoke-sessions`) },
                         e.status !== 'invited' && (e.status === 'active'
                           ? { icon: <Pause />, label: 'Pause access', onClick: () => act(`/api/team/employees/${e.id}/status`, { active: false }) }
                           : { icon: <Play />, label: 'Turn access back on', onClick: () => act(`/api/team/employees/${e.id}/status`, { active: true }) }),
