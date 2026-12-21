@@ -516,7 +516,19 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                 {mode !== 'role' && (
                   <div className="max-w-xl">
                     <p className="label">Role</p>
-                    {roleList}
+                    {/* Small one-tap buttons, so the role doesn't crowd the form. */}
+                    <div role="radiogroup" aria-label="Role" className="flex flex-wrap gap-2">
+                      {[...(templates.data?.builtin ?? []), ...saved].map((t) => {
+                        const on = current?.id === t.id;
+                        return (
+                          <button key={t.id} type="button" role="radio" aria-checked={on} onClick={() => apply(t)} title={roleHint(t)}
+                            className={`inline-flex h-10 items-center gap-2 rounded-full border pl-1 pr-3.5 text-sm transition-colors ${on ? 'border-brand-600 bg-brand-50 font-medium text-brand-800 ring-1 ring-brand-600 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 hover:border-stone-300 hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-800'}`}>
+                            <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={30} />{t.name}
+                            {on && <Check className="h-4 w-4" />}
+                          </button>
+                        );
+                      })}
+                    </div>
                     <p className="muted mt-2 text-xs">You can change what they see and do in the next steps.</p>
                   </div>
                 )}
