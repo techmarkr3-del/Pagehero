@@ -76,16 +76,18 @@ export const limitsSchema = z.object({
 export type Limits = z.infer<typeof limitsSchema>;
 
 /** Role avatars: the web app maps each key to an icon and a color. */
-export const ROLE_ICONS = ['chat', 'megaphone', 'ban', 'bookmark', 'headset', 'star', 'shield', 'user', 'users', 'zap', 'heart', 'moon', 'sun', 'briefcase', 'crown', 'rocket'] as const;
-export const ROLE_COLORS = ['stone', 'blue', 'emerald', 'amber', 'rose', 'violet', 'cyan', 'orange'] as const;
+export const ROLE_ICONS = ['tiger', 'cat', 'monkey', 'fox', 'rabbit', 'elephant', 'panda', 'dog', 'koala', 'penguin',
+  // Icons from before the animal avatars; roles saved with them keep working.
+  'chat', 'megaphone', 'ban', 'bookmark', 'headset', 'star', 'shield', 'user', 'users', 'zap', 'heart', 'moon', 'sun', 'briefcase', 'crown', 'rocket'] as const;
+export const ROLE_COLORS = ['gray', 'black', 'white', 'stone', 'blue', 'emerald', 'amber', 'rose', 'violet', 'cyan', 'orange', 'pink'] as const;
 
 /** Starting points every workspace has. Saved templates appear after these. */
 export const BUILTIN_TEMPLATES = [
-  { id: 'agent', name: 'Inbox agent', description: 'Reads and replies to conversations', builtin: true, icon: 'chat', color: 'blue',
+  { id: 'agent', name: 'Inbox agent', description: 'Reads and replies to conversations', builtin: true, icon: 'dog', color: 'blue',
     permissions: cleanPermissions(PRESETS.agent), access: AGENT_ACCESS, limits: {} as Limits },
-  { id: 'campaigner', name: 'Campaigner', description: 'Inbox plus campaigns and labels', builtin: true, icon: 'megaphone', color: 'amber',
+  { id: 'campaigner', name: 'Campaigner', description: 'Inbox plus campaigns and labels', builtin: true, icon: 'fox', color: 'amber',
     permissions: cleanPermissions(PRESETS.campaigner), access: AGENT_ACCESS, limits: {} as Limits },
-  { id: 'none', name: 'No access', description: 'Start empty and choose everything', builtin: true, icon: 'ban', color: 'stone',
+  { id: 'none', name: 'No access', description: 'Start empty and choose everything', builtin: true, icon: 'panda', color: 'stone',
     permissions: [] as Permission[], access: LOCKED_ACCESS, limits: {} as Limits },
 ];
 
