@@ -312,7 +312,7 @@ function Choice({ on, onClick, icon, label }: { on: boolean; onClick: () => void
 /** A settings row: an icon and a plain sentence on the left, the control on the right. */
 function Row({ title, icon, children }: { title: string; hint?: string; icon?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5">
       <span className="flex min-w-0 max-w-xl flex-1 items-center gap-3">
         {icon && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400 [&_svg]:h-4 [&_svg]:w-4">{icon}</span>}
         <span className="min-w-0 text-sm font-medium">{title}</span>
@@ -338,9 +338,9 @@ function LevelSlider({ value, levels, onChange, label }: { value: string; levels
     (e.currentTarget.querySelector(`[data-level="${next.id}"]`) as HTMLElement | null)?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={key} className="relative w-full select-none sm:max-w-md">
+    <div role="radiogroup" aria-label={label} onKeyDown={key} className="relative w-full select-none sm:max-w-sm">
       {/* Track, from the middle of the first stop to the middle of the last. */}
-      <div className="absolute top-[15px] h-1.5 rounded-full bg-stone-200 dark:bg-stone-800" style={{ left: `${50 / n}%`, right: `${50 / n}%` }}>
+      <div className="absolute top-[11px] h-1.5 rounded-full bg-stone-200 dark:bg-stone-800" style={{ left: `${50 / n}%`, right: `${50 / n}%` }}>
         <div className="h-full rounded-full bg-brand-600 transition-[width] duration-200" style={{ width: i <= 0 ? '0%' : `${(i / (n - 1)) * 100}%` }} />
       </div>
       <div className="relative grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
@@ -348,8 +348,8 @@ function LevelSlider({ value, levels, onChange, label }: { value: string; levels
           const on = k === i, passed = i >= 0 && k <= i && i > 0;
           return (
             <button key={l.id} type="button" role="radio" aria-checked={on} tabIndex={on || (i < 0 && k === 0) ? 0 : -1} data-level={l.id} onClick={() => onChange(l.id)}
-              className="group flex flex-col items-center gap-1.5 rounded-lg pb-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
-              <span className={`grid h-9 w-9 place-items-center rounded-full border-2 transition-all duration-200 [&_svg]:h-4 [&_svg]:w-4 ${on
+              className="group flex flex-col items-center gap-1 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
+              <span className={`grid h-7 w-7 place-items-center rounded-full border-2 transition-all duration-200 [&_svg]:h-3.5 [&_svg]:w-3.5 ${on
                 ? (l.id === 'off' ? 'scale-110 border-stone-500 bg-stone-500 text-white dark:border-stone-400 dark:bg-stone-400 dark:text-stone-950' : 'scale-110 border-brand-600 bg-brand-600 text-white shadow-[0_2px_8px_rgb(15_107_92/0.35)] dark:text-stone-950')
                 : passed ? 'border-brand-600 bg-white text-brand-700 dark:bg-stone-950 dark:text-brand-200' : 'border-stone-300 bg-white text-stone-400 group-hover:border-stone-400 group-hover:text-stone-600 dark:border-stone-700 dark:bg-stone-950'}`}>{l.icon}</span>
               <span className={`text-xs ${on ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-500 dark:text-stone-400'}`}>{l.label}</span>
@@ -369,14 +369,14 @@ function LimitSlider({ k, value, onChange }: { k: (typeof LIMIT_KEYS)[number]; v
   const idx = value == null ? steps.length : steps.indexOf(value);
   const none = value == null;
   return (
-    <div className="py-3.5">
+    <div className="py-2">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-medium">{cfg.label}</span>
         <span className={`text-sm tabular-nums ${none ? 'muted' : 'font-semibold'}`}>{none ? 'No limit' : `${fmt(value!)} ${cfg.unit}`}</span>
       </div>
       <input type="range" min={0} max={steps.length} step={1} value={idx} aria-label={cfg.label} aria-valuetext={none ? 'No limit' : `${value} ${cfg.unit}`}
         onChange={(e) => { const i = Number(e.target.value); onChange(i >= steps.length ? null : steps[i]); }}
-        className="mt-2 h-6 w-full cursor-pointer accent-brand-600" />
+        className="mt-1 h-5 w-full cursor-pointer accent-brand-600" />
       <div className="muted flex justify-between text-[11px]"><span>{fmt(steps[0])}</span><span>No limit</span></div>
     </div>
   );
@@ -583,19 +583,22 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
 
               {tab === 'do' && (<>
                 <Head title="Permissions" hint="Slide to choose how much they can do in each area. Billing and team settings always stay with you." />
+                <div className="space-y-2">
                 {AREAS.map((a) => {
                   const lvl = areaLevel(a, value);
                   const deps = EXTRAS.filter(([k]) => (AREA_EXTRAS[a.id] ?? []).includes(k));
                   const showDeps = deps.length > 0 && (lvl !== 'off' || deps.some(([k]) => perm(k)));
                   return (
-                    <section key={a.id} className="rounded-2xl border border-stone-200 p-4 sm:p-5 dark:border-stone-800">
-                      <div className="mb-4 flex items-start gap-3">
-                        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl [&_svg]:h-5 [&_svg]:w-5 ${lvl === 'off' ? 'bg-stone-100 text-stone-400 dark:bg-stone-800' : 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200'}`}>{a.icon}</span>
-                        <span className="min-w-0 self-center font-semibold">{a.title}{lvl === 'custom' && <span className="muted ml-2 text-xs font-normal">Custom</span>}</span>
+                    <section key={a.id} className="rounded-xl border border-stone-200 px-3 py-2.5 sm:px-4 dark:border-stone-800">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <div className="flex w-36 shrink-0 items-center gap-2.5">
+                        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg [&_svg]:h-4 [&_svg]:w-4 ${lvl === 'off' ? 'bg-stone-100 text-stone-400 dark:bg-stone-800' : 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200'}`}>{a.icon}</span>
+                        <span className="min-w-0 text-sm font-semibold">{a.title}{lvl === 'custom' && <span className="muted ml-1.5 text-xs font-normal">Custom</span>}</span>
                       </div>
-                      <LevelSlider label={a.title} value={lvl} levels={a.levels} onChange={(v) => setLevel(a, v)} />
+                      <div className="min-w-0 flex-1"><LevelSlider label={a.title} value={lvl} levels={a.levels} onChange={(v) => setLevel(a, v)} /></div>
+                      </div>
                       {showDeps && (
-                        <div className="mt-4 divide-y divide-stone-100 border-t border-stone-100 dark:divide-stone-800 dark:border-stone-800">
+                        <div className="mt-2 divide-y divide-stone-100 border-t border-stone-100 dark:divide-stone-800 dark:border-stone-800 [&>div]:py-2">
                           {deps.map(([k, l, ic]) => <Row key={k} icon={ic} title={l} hint={EXTRA_HINT[k]}><Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} /></Row>)}
                           {a.id === 'campaigns' && lvl !== 'off' && lvl !== 'results' && (
                             <div className="pt-2">
@@ -608,6 +611,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                     </section>
                   );
                 })}
+                </div>
                 <Group title="General" hint="Smaller things, each on or off.">
                   {GENERAL_EXTRAS.map(([k, l, ic]) => <Row key={k} icon={ic} title={l} hint={EXTRA_HINT[k]}><Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} /></Row>)}
                 </Group>
