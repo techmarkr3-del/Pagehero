@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hash, Hourglass, MoreHorizontal, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
+import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hourglass, MoreHorizontal, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
   LayoutDashboard, Link2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
   Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload, Crop } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -695,16 +695,16 @@ function CustomerPreview({ preview }: { preview: any }) {
     return () => clearTimeout(t);
   }, [sig]);
   return (
-    <div>
-      <p className="muted mb-2 flex items-center gap-1.5 text-xs"><Eye className="h-3.5 w-3.5" />A customer looks like this to them</p>
-      <div key={nudge} className={`rounded-2xl border p-4 transition-colors duration-700 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
+    <div key={nudge} className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors duration-700 dark:bg-stone-900 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
+      <p className="flex items-center gap-1.5 bg-brand-600 px-4 py-1.5 text-xs font-semibold text-white dark:text-stone-950"><Eye className="h-3.5 w-3.5" />What they see</p>
+      <div className="p-4">
         {preview ? (<>
-          <div className="flex items-center gap-3">{preview.photo_mode === 'hide' ? <Avatar name="?" size={40} />
-            : <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full"><img src={sampleCustomer} alt="" className={`h-full w-full object-cover ${preview.photo_mode === 'blur' ? 'scale-110 blur-[3px]' : ''}`} /></span>}
-            <div className="min-w-0"><p className="truncate text-sm font-semibold">{preview.name}</p><p className="muted truncate text-xs">{preview.page_name}</p></div></div>
-          <dl className="mt-3 space-y-1.5 border-t border-stone-100 pt-3 text-xs dark:border-stone-800">
-            {([[<Phone />, preview.phone ?? 'Hidden'], [<Mail />, preview.email ?? 'Hidden'], [<Hash />, preview.psid]] as [ReactNode, string][]).map(([k, v], i) => (
-              <div key={i} className="flex items-center gap-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-stone-400">{k}<dd className={`truncate ${v === 'Hidden' ? 'muted' : 'font-mono'}`}>{v}</dd></div>
+          <div className="flex items-center gap-3">{preview.photo_mode === 'hide' ? <Avatar name="?" size={52} />
+            : <span className="h-[52px] w-[52px] shrink-0 overflow-hidden rounded-full ring-2 ring-white shadow dark:ring-stone-900"><img src={sampleCustomer} alt="" className={`h-full w-full object-cover ${preview.photo_mode === 'blur' ? 'scale-110 blur-[3px]' : ''}`} /></span>}
+            <div className="min-w-0"><p className="truncate text-base font-semibold">{preview.name}</p><p className="muted truncate text-sm">{preview.page_name}</p></div></div>
+          <dl className="mt-3 space-y-1 text-sm">
+            {([[<Phone />, preview.phone ?? 'Hidden'], [<Mail />, preview.email ?? 'Hidden']] as [ReactNode, string][]).map(([k, v], i) => (
+              <div key={i} className="flex items-center gap-2 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-stone-400">{k}<dd className={`truncate ${v === 'Hidden' ? 'muted' : 'font-mono text-[13px]'}`}>{v}</dd></div>
             ))}
           </dl>
         </>) : <Spinner />}
