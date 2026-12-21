@@ -633,6 +633,7 @@ const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
   violet: { soft: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', solid: 'bg-violet-500' },
   cyan: { soft: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300', solid: 'bg-cyan-500' },
   orange: { soft: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', solid: 'bg-orange-500' },
+  pink: { soft: 'bg-pink-100 text-pink-700 dark:bg-pink-500/15 dark:text-pink-300', solid: 'bg-pink-400' },
 };
 /** The animal avatars a role can use. Older roles may still carry one of the icons above. */
 const ANIMALS: Record<string, string> = { tiger, cat, monkey, fox, rabbit, elephant, panda, dog, koala, penguin };
@@ -851,7 +852,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
           </div>
           <div>
             <p className="label">Background color</p>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="grid w-fit grid-cols-6 gap-2.5">
               {COLOR_KEYS.map((k) => (
                 <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => setColor(k)}
                   className={`grid h-8 w-8 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
