@@ -41,7 +41,9 @@ export function Employees() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Employees" subtitle={<SeatMeter used={data.seats_used} limit={data.seat_limit} />}
-        actions={<Button onClick={() => setInvite(true)} disabled={full} title={full ? 'Upgrade your plan to add seats' : ''}><UserPlus className="h-4 w-4" />Add employee</Button>} />
+        actions={view === 'roles'
+          ? <Button onClick={() => setRoleEdit({})}><Plus className="h-4 w-4" />New role</Button>
+          : <Button onClick={() => setInvite(true)} disabled={full} title={full ? 'Upgrade your plan to add seats' : ''}><UserPlus className="h-4 w-4" />Add employee</Button>} />
       {full && <p className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"><Armchair className="h-4 w-4 shrink-0" />All seats are used. Upgrade in Billing to add more people.</p>}
       <div className="mb-4">
         <Tabs value={view} onChange={setView} items={[
@@ -479,13 +481,6 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
         navSee, navDo,
       ];
 
-  const roleList = (
-    <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
-      {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
-        <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} />
-      ))}
-    </div>
-  );
   const at = nav.findIndex(([id]) => id === tab);
   const next = at >= 0 && at < nav.length - 1 ? nav[at + 1] : null;
 
@@ -551,7 +546,12 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
 
               {tab === 'role' && (<>
                 <Head title="Role" hint="A role fills in privacy and permissions for you. Pages stay as they are. Pick one, then change anything you like." />
-                {roleList}
+                <div role="radiogroup" aria-label="Role" className="flex flex-wrap gap-2 sm:gap-3">
+                  {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
+                    <PickTile key={t.id} radio on={current?.id === t.id} onClick={() => apply(t)} label={t.name} title={roleHint(t)}
+                      art={<RoleAvatar icon={t.icon} color={t.color} image={t.image} size={56} />} />
+                  ))}
+                </div>
                 {!current && <p className="muted text-sm">{name}’s settings don’t match a role right now. You can still change anything.</p>}
               </>)}
 
@@ -706,29 +706,6 @@ function CustomerPreview({ preview }: { preview: any }) {
 
 function Head({ title }: { title: string; hint?: string }) {
   return <header><h2 className="text-xl font-semibold tracking-tight">{title}</h2></header>;
-}
-
-/** A role in the Role section: pick it, or delete one of your own after an inline confirm. */
-function RoleRow({ t, on, onPick, onDelete }: { t: Template; on: boolean; onPick: () => void; onDelete?: () => Promise<void> }) {
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className={`flex items-center gap-3 px-4 py-3 transition-colors ${on ? 'bg-brand-50/60 dark:bg-brand-500/10' : ''}`}>
-      <button type="button" aria-pressed={on} onClick={onPick} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-brand-600 bg-brand-600 text-white dark:text-stone-950' : 'border-stone-300 dark:border-stone-600'}`}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
-        <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={40} />
-        <span className="min-w-0 text-sm font-medium">{t.name}</span>
-      </button>
-      {onDelete && (asking ? (
-        <span className="anim-drop flex items-center gap-1.5">
-          <span className="muted hidden text-xs sm:inline">{t.builtin ? "Remove it? You can bring it back." : "Delete this role?"}</span>
-          <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Keep</Button>
-          <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onDelete(); } finally { setBusy(false); setAsking(false); } }}
-            className="h-8 rounded-lg bg-rose-600 px-3 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
-        </span>
-      ) : <IconBtn title={`Delete role ${t.name}`} danger onClick={() => setAsking(true)}><Trash2 /></IconBtn>)}
-    </div>
-  );
 }
 
 function Sum({ icon, label, value, off, warn }: { icon: ReactNode; label: string; value: string; off?: boolean; warn?: boolean }) {
@@ -1077,7 +1054,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
 }
 
 /** Every role in one place: create, edit and delete them here. */
-function SavedTemplates({ templates, employees, onNew, onEdit }: { templates: ReturnType<typeof useTemplates>; employees: any[]; onNew: () => void; onEdit: (t: Template) => void }) {
+function SavedTemplates({ templates, onNew, onEdit }: { templates: ReturnType<typeof useTemplates>; employees?: any[]; onNew: () => void; onEdit: (t: Template) => void }) {
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -1091,31 +1068,43 @@ function SavedTemplates({ templates, employees, onNew, onEdit }: { templates: Re
   const restore = async (t: Template) => {
     try { await api.post(`/api/team/templates/${t.id}/restore`, {}); templates.reload(); } catch (e: any) { setErr(e.message); }
   };
-  const usedBy = (t: Template) => employees.filter((e) => e.access && matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates)?.id === t.id).length;
   return (
-    <Card pad={false} title="Roles"
-      actions={<Button size="sm" variant="secondary" onClick={onNew}><Plus className="h-3.5 w-3.5" />New role</Button>}>
-      <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-        {all.map((t) => (
-          <li key={t.id} className="flex min-h-[64px] items-center gap-3 px-4 py-2 text-sm sm:px-5">
-            <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={40} />
-            <span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-medium">{t.name}{t.builtin && <span className="muted text-[11px] font-normal">Built in</span>}</span></span>
-            {asking !== t.id && <span className="muted hidden shrink-0 text-xs sm:inline">{usedBy(t) ? `${usedBy(t)} ${usedBy(t) === 1 ? 'person' : 'people'}` : 'Not used'}</span>}
-            {asking === t.id ? (
-              <span className="anim-drop flex items-center gap-2">
-                <span className="muted hidden text-xs sm:inline">{t.builtin ? 'Remove it? You can bring it back.' : 'Delete this role? People keep their access.'}</span>
-                <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Keep</Button>
-                <button type="button" disabled={busy} onClick={() => remove(t)} className="h-8 rounded-lg bg-rose-600 px-3 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
-              </span>
-            ) : (
-              <span className="flex items-center gap-0.5">
-                {!t.builtin && <IconBtn title={`Edit role ${t.name}`} onClick={() => onEdit(t)}><Pencil /></IconBtn>}
-                <IconBtn title={`Delete role ${t.name}`} danger onClick={() => setAsking(t.id)}><Trash2 /></IconBtn>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+    <Card pad={false}>
+      {/* Each role is a big picture with its name underneath. Tap one to edit or delete it. */}
+      <div className="flex flex-wrap gap-x-2 gap-y-4 p-5 sm:gap-x-4">
+        {all.map((t) => {
+          const open = asking === t.id || asking === `menu:${t.id}`;
+          return (
+            <div key={t.id} className="flex w-[84px] flex-col items-center sm:w-[96px]">
+              <button type="button" onClick={() => setAsking(open ? null : `menu:${t.id}`)} aria-expanded={open} title={t.name}
+                className="group flex w-full flex-col items-center gap-2 rounded-xl p-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
+                <span className={`rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${open ? 'ring-2 ring-stone-900 dark:ring-white' : 'group-hover:ring-2 group-hover:ring-stone-300 dark:group-hover:ring-stone-600'}`}>
+                  <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={72} />
+                </span>
+                <span className="line-clamp-2 text-center text-sm font-medium leading-tight">{t.name}</span>
+              </button>
+              {asking === `menu:${t.id}` && (
+                <span className="anim-drop mt-1 flex gap-1">
+                  {!t.builtin && <IconBtn title={`Edit role ${t.name}`} onClick={() => { setAsking(null); onEdit(t); }}><Pencil /></IconBtn>}
+                  <IconBtn title={`Delete role ${t.name}`} danger onClick={() => setAsking(t.id)}><Trash2 /></IconBtn>
+                </span>
+              )}
+              {asking === t.id && (
+                <span className="anim-drop mt-1 flex flex-col items-center gap-1">
+                  <button type="button" disabled={busy} onClick={() => remove(t)} className="h-8 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
+                  <button type="button" onClick={() => setAsking(null)} className="muted text-xs hover:underline">Keep</button>
+                </span>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex w-[84px] flex-col items-center sm:w-[96px]">
+          <button type="button" onClick={onNew} className="group flex w-full flex-col items-center gap-2 rounded-xl p-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
+            <span className="grid h-[72px] w-[72px] place-items-center rounded-full border-2 border-dashed border-stone-300 text-stone-400 transition-colors group-hover:border-brand-600 group-hover:text-brand-600 dark:border-stone-600"><Plus className="h-7 w-7" /></span>
+            <span className="text-sm font-medium text-stone-500 group-hover:text-brand-700 dark:text-stone-400">New</span>
+          </button>
+        </div>
+      </div>
       {hidden.length > 0 && (
         <p className="muted flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-stone-100 px-5 py-3 text-xs dark:border-stone-800">Removed:
           {hidden.map((t) => <button key={t.id} type="button" onClick={() => restore(t)} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline dark:text-brand-200"><Plus className="h-3.5 w-3.5" />Bring back {t.name}</button>)}
