@@ -309,13 +309,18 @@ team.delete('/templates/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-/** What an employee with these (unsaved) settings would see, using the newest conversation as the sample. */
+/** Made-up customers for the preview, so it never shows a real customer's details. */
+const SAMPLE_NAMES = ['Emily Carter', 'Jessica Miller', 'Ashley Johnson', 'Madison Brooks', 'Olivia Bennett', 'Hannah Collins', 'Sarah Mitchell', 'Lauren Hayes'];
+const SAMPLE_PAGES = ['Real Developers', 'Sunset Realty Group', 'Blue Harbor Dental', 'Maple Street Bakery', 'Summit Fitness Club', 'Golden Gate Auto Care', 'Lakeside Home Builders', 'Pine Valley Pet Clinic'];
+
+/** What an employee with these (unsaved) settings would see, shown on a made-up customer. */
 team.post('/employees/preview', async (req, res) => {
   const a = req.actor!;
-  const b = parse(z.object({ permissions: permsBody.default([]), access: accessSchema }), req.body);
-  const sample = await one(`SELECT l.*, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link FROM leads l JOIN pages p ON p.id=l.page_id
-                             WHERE l.tenant_id=$1 ORDER BY l.last_message_at DESC NULLS LAST LIMIT 1`, [a.tenantId])
-    ?? { id: '0000', page_id: '3f2a0000', name: 'Muhammad Ahmed Khan', psid: '6029384756102938', phone: '+15551234567', email: 'customer@example.com', profile_pic_url: null, notes: 'VIP customer', page_name: 'Ahmed Fashion Store', page_picture_url: null, page_link: 'https://facebook.com/yourpage' };
+  const b = parse(z.object({ permissions: permsBody.default([]), access: accessSchema, seed: z.number().int().min(0).max(1_000_000).optional() }), req.body);
+  const seed = b.seed ?? 0;
+  const name = SAMPLE_NAMES[seed % SAMPLE_NAMES.length];
+  const sample = { id: '0000', page_id: '3f2a0000', name, psid: '6029384756102938', phone: `+1212555${String(100 + (seed % 100)).padStart(4, '0')}`, email: `${name.toLowerCase().replace(' ', '.')}@example.com`,
+    profile_pic_url: null, notes: '', page_name: SAMPLE_PAGES[Math.floor(seed / SAMPLE_NAMES.length) % SAMPLE_PAGES.length], page_picture_url: null, page_link: null };
   const perms = new Set<Permission>(cleanPermissions(b.permissions));
   const hypothetical = { ...a, role: 'employee' as const, perms, access: b.access, can(p: Permission) { return perms.has(p); }, require() {} };
   res.json({ preview: presentLead({ ...sample, labels: [] }, visibilityFor(hypothetical)) });
