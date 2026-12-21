@@ -283,23 +283,23 @@ function Segmented<T extends string>({ value, onChange, options, label }: { valu
 }
 
 /** A choice card: icon, label, one short line. */
-function Choice({ on, onClick, icon, label, hint }: { on: boolean; onClick: () => void; icon: ReactNode; label: string; hint?: string }) {
+function Choice({ on, onClick, icon, label }: { on: boolean; onClick: () => void; icon: ReactNode; label: string; hint?: string }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={on}
       className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${on ? 'border-brand-600 bg-brand-50/60 ring-1 ring-brand-600 dark:bg-brand-500/10' : 'border-stone-200 hover:border-stone-300 dark:border-stone-700 dark:hover:border-stone-600'}`}>
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg [&_svg]:h-[18px] [&_svg]:w-[18px] ${on ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400'}`}>{icon}</span>
-      <span className="min-w-0"><span className="block text-sm font-medium">{label}</span>{hint && <span className="muted block text-xs leading-snug">{hint}</span>}</span>
+      <span className="min-w-0 text-sm font-medium">{label}</span>
     </button>
   );
 }
 
 /** A settings row: an icon and a plain sentence on the left, the control on the right. */
-function Row({ title, hint, icon, children }: { title: string; hint?: string; icon?: ReactNode; children: ReactNode }) {
+function Row({ title, icon, children }: { title: string; hint?: string; icon?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5">
       <span className="flex min-w-0 max-w-xl flex-1 items-center gap-3">
         {icon && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400 [&_svg]:h-4 [&_svg]:w-4">{icon}</span>}
-        <span className="min-w-0"><span className="block text-sm font-medium">{title}</span>{hint && <span className="muted mt-0.5 block text-xs leading-relaxed">{hint}</span>}</span>
+        <span className="min-w-0 text-sm font-medium">{title}</span>
       </span>
       {children}
     </div>
@@ -377,21 +377,15 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
 }
 
 /** A group of rows under a heading, divided by thin lines. */
-function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Group({ title, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section className="border-b border-stone-200 pb-6 last:border-0 dark:border-stone-800">
       <h3 className="text-base font-semibold">{title}</h3>
-      {hint && <p className="muted mt-0.5 text-sm">{hint}</p>}
       <div className="mt-2 divide-y divide-stone-100 dark:divide-stone-800/70">{children}</div>
     </section>
   );
 }
 
-const AREA_HINT: Record<string, Record<string, string>> = {
-  inbox: { off: 'They can’t open chats.', read: 'They can read chats but can’t reply.', reply: 'They can read chats and reply to customers.', custom: 'A custom mix.' },
-  leads: { off: 'They can’t open the leads list.', view: 'They can see the leads list.', export: 'They can see and download the leads list.', custom: 'A custom mix.' },
-  campaigns: { off: 'They can’t open campaigns.', results: 'They can see campaign results only.', create: 'They can make campaigns. You approve each one before it sends.', send: 'They can make and send campaigns.', custom: 'A custom mix.' },
-};
 const LEVEL_WORD: Record<string, string> = { off: 'Off', read: 'Read', reply: 'Reply', view: 'View', export: 'Export', results: 'Results', create: 'Draft', send: 'Send', custom: 'Custom' };
 const EXTRA_HINT: Record<string, string> = {
   view_dashboard: 'See the dashboard with totals and charts.', view_pages: 'See the list of your connected Pages.', assign_leads: 'Hand chats to other employees.',
@@ -529,7 +523,6 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                         );
                       })}
                     </div>
-                    <p className="muted mt-2 text-xs">You can change what they see and do in the next steps.</p>
                   </div>
                 )}
               </>)}
@@ -576,7 +569,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                     <section key={a.id} className="rounded-2xl border border-stone-200 p-4 sm:p-5 dark:border-stone-800">
                       <div className="mb-4 flex items-start gap-3">
                         <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl [&_svg]:h-5 [&_svg]:w-5 ${lvl === 'off' ? 'bg-stone-100 text-stone-400 dark:bg-stone-800' : 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200'}`}>{a.icon}</span>
-                        <span className="min-w-0"><span className="block font-semibold">{a.title}</span><span className="muted block text-sm">{AREA_HINT[a.id][lvl]}{lvl === 'custom' && ' Pick a level to reset it.'}</span></span>
+                        <span className="min-w-0 self-center font-semibold">{a.title}{lvl === 'custom' && <span className="muted ml-2 text-xs font-normal">Custom</span>}</span>
                       </div>
                       <LevelSlider label={a.title} value={lvl} levels={a.levels} onChange={(v) => setLevel(a, v)} />
                       {showDeps && (
@@ -631,6 +624,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
             {/* Summary and preview stay in view on wide screens. */}
             <aside className="hidden w-72 shrink-0 lg:block">
               <div className="sticky top-0 space-y-4">
+                <CustomerPreview preview={preview} />
                 <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
                   <p className="text-sm font-semibold">{mode === 'role' ? 'This role can' : who ? `${who} can` : 'They can'}</p>
                   <ul className="mt-3 space-y-2.5 text-sm">
@@ -640,7 +634,6 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                     <Sum icon={<Eye />} label="Privacy" value={privacy?.label ?? 'Custom'} />
                   </ul>
                 </div>
-                <CustomerPreview preview={preview} />
               </div>
             </aside>
 
@@ -677,8 +670,8 @@ function CustomerPreview({ preview }: { preview: any }) {
   );
 }
 
-function Head({ title, hint }: { title: string; hint: string }) {
-  return <header><h2 className="text-xl font-semibold tracking-tight">{title}</h2><p className="muted mt-1 text-sm">{hint}</p></header>;
+function Head({ title }: { title: string; hint?: string }) {
+  return <header><h2 className="text-xl font-semibold tracking-tight">{title}</h2></header>;
 }
 
 /** A role in the Role section: pick it, or delete one of your own after an inline confirm. */
@@ -690,7 +683,7 @@ function RoleRow({ t, on, onPick, onDelete }: { t: Template; on: boolean; onPick
       <button type="button" aria-pressed={on} onClick={onPick} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-brand-600 bg-brand-600 text-white dark:text-stone-950' : 'border-stone-300 dark:border-stone-600'}`}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
         <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={40} />
-        <span className="min-w-0"><span className="block text-sm font-medium">{t.name}</span><span className="muted block truncate text-xs">{roleHint(t)}</span></span>
+        <span className="min-w-0 text-sm font-medium">{t.name}</span>
       </button>
       {onDelete && (asking ? (
         <span className="anim-drop flex items-center gap-1.5">
@@ -929,7 +922,6 @@ function RolePicker({ emp, templates, onClose, onNew, onEdit, onCustomize }: {
   };
   return (
     <Modal open onClose={() => onClose()} title={`Role for ${emp.name || emp.email}`}>
-      <p className="muted -mt-1 mb-3 text-sm">Pick a role and {first} gets its access right away. Their Pages stay the same.</p>
       {!templates.data ? <Spinner /> : (
         <ul className="-mx-2 space-y-0.5">
           {all.map((t) => {
@@ -938,7 +930,7 @@ function RolePicker({ emp, templates, onClose, onNew, onEdit, onCustomize }: {
               <li key={t.id} className={`group flex items-center gap-1 rounded-xl pr-1 transition-colors ${on ? 'bg-brand-50/70 dark:bg-brand-500/10' : 'hover:bg-stone-50 dark:hover:bg-stone-900'}`}>
                 <button type="button" onClick={() => pick(t)} aria-pressed={on} disabled={!!busy} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left">
                   <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={36} />
-                  <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{t.name}</span><span className="muted block truncate text-xs">{roleHint(t)}</span></span>
+                  <span className="min-w-0 flex-1 text-sm font-medium">{t.name}</span>
                   {busy === t.id ? <Spinner /> : on && <Check className="h-4 w-4 text-brand-600" />}
                 </button>
                 {!t.builtin && <IconBtn title={`Edit role ${t.name}`} onClick={() => onEdit(t)}><Pencil /></IconBtn>}
@@ -1067,13 +1059,13 @@ function SavedTemplates({ templates, employees, onNew, onEdit }: { templates: Re
   };
   const usedBy = (t: Template) => employees.filter((e) => e.access && matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates)?.id === t.id).length;
   return (
-    <Card pad={false} title={<span className="muted font-normal">A role is a ready-made set of access. Give it to someone in one tap.</span>}
+    <Card pad={false} title="Roles"
       actions={<Button size="sm" variant="secondary" onClick={onNew}><Plus className="h-3.5 w-3.5" />New role</Button>}>
       <ul className="divide-y divide-stone-100 dark:divide-stone-800">
         {all.map((t) => (
           <li key={t.id} className="flex min-h-[64px] items-center gap-3 px-4 py-2 text-sm sm:px-5">
             <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={40} />
-            <span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-medium">{t.name}{t.builtin && <span className="muted text-[11px] font-normal">Built in</span>}</span><span className="muted block truncate text-xs">{roleHint(t)}</span></span>
+            <span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-medium">{t.name}{t.builtin && <span className="muted text-[11px] font-normal">Built in</span>}</span></span>
             {asking !== t.id && <span className="muted hidden shrink-0 text-xs sm:inline">{usedBy(t) ? `${usedBy(t)} ${usedBy(t) === 1 ? 'person' : 'people'}` : 'Not used'}</span>}
             {asking === t.id ? (
               <span className="anim-drop flex items-center gap-2">
