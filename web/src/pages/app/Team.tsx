@@ -282,6 +282,20 @@ function Segmented<T extends string>({ value, onChange, options, label }: { valu
   );
 }
 
+/** A big round picture with its name underneath. Tap to pick; a check marks the picked ones. */
+function PickTile({ on, onClick, art, label, title, radio }: { on: boolean; onClick: () => void; art: ReactNode; label: string; title?: string; radio?: boolean }) {
+  return (
+    <button type="button" role={radio ? 'radio' : undefined} aria-checked={radio ? on : undefined} aria-pressed={radio ? undefined : on} onClick={onClick} title={title}
+      className="group flex w-[78px] flex-col sm:w-[88px] items-center gap-1.5 rounded-xl p-1.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
+      <span className={`relative rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${on ? 'ring-2 ring-brand-600' : 'group-hover:ring-2 group-hover:ring-stone-300 dark:group-hover:ring-stone-600'}`}>
+        {art}
+        {on && <span className="anim-pop absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-brand-600 text-white ring-2 ring-white dark:text-stone-950 dark:ring-stone-950"><Check className="h-3 w-3" strokeWidth={3} /></span>}
+      </span>
+      <span className={`line-clamp-2 text-xs leading-tight ${on ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-600 dark:text-stone-400'}`}>{label}</span>
+    </button>
+  );
+}
+
 /** A choice card: icon, label, one short line. */
 function Choice({ on, onClick, icon, label }: { on: boolean; onClick: () => void; icon: ReactNode; label: string; hint?: string }) {
   return (
@@ -460,7 +474,8 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
     : [
         // When adding someone, the role is picked under their email on Details, so there is no separate Role step.
         details ? ['details', 'Details', <Mail />, current?.name ?? 'Custom'] : ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
-        ['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'],
+        // When adding someone, Pages are also picked on Details.
+        ...(details ? [] : [['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'] as [Section, string, ReactNode, string?]]),
         navSee, navDo,
       ];
 
@@ -511,18 +526,25 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   <div className="max-w-xl">
                     <p className="label">Role</p>
                     {/* Small one-tap buttons, so the role doesn't crowd the form. */}
-                    <div role="radiogroup" aria-label="Role" className="flex flex-wrap gap-2">
-                      {[...(templates.data?.builtin ?? []), ...saved].map((t) => {
-                        const on = current?.id === t.id;
-                        return (
-                          <button key={t.id} type="button" role="radio" aria-checked={on} onClick={() => apply(t)} title={roleHint(t)}
-                            className={`inline-flex h-10 items-center gap-2 rounded-full border pl-1 pr-3.5 text-sm transition-colors ${on ? 'border-brand-600 bg-brand-50 font-medium text-brand-800 ring-1 ring-brand-600 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 hover:border-stone-300 hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-stone-800'}`}>
-                            <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={30} />{t.name}
-                            {on && <Check className="h-4 w-4" />}
-                          </button>
-                        );
-                      })}
+                    <div role="radiogroup" aria-label="Role" className="flex flex-wrap gap-2 sm:gap-3">
+                      {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
+                        <PickTile key={t.id} radio on={current?.id === t.id} onClick={() => apply(t)} label={t.name} title={roleHint(t)}
+                          art={<RoleAvatar icon={t.icon} color={t.color} image={t.image} size={56} />} />
+                      ))}
                     </div>
+                    <p className="label mt-5">Pages</p>
+                    {pages.length ? (
+                      <div role="group" aria-label="Pages" className="flex flex-wrap gap-2 sm:gap-3">
+                        {pages.length > 1 && (
+                          <PickTile on={allPages} onClick={() => onChange({ ...value, page_ids: allPages ? [] : pages.map((p) => p.id) })} label="All Pages"
+                            art={<span className="grid h-14 w-14 place-items-center rounded-full bg-stone-100 text-stone-500 dark:bg-stone-800"><Building2 className="h-6 w-6" /></span>} />
+                        )}
+                        {pages.map((p) => (
+                          <PickTile key={p.id} on={value.page_ids.includes(p.id)} onClick={() => togglePage(p.id)} label={p.name}
+                            art={p.picture_url ? <img src={p.picture_url} alt="" className="h-14 w-14 rounded-full object-cover" /> : <Avatar name={p.name} size={56} />} />
+                        ))}
+                      </div>
+                    ) : <p className="muted text-sm">Connect a Facebook Page first.</p>}
                   </div>
                 )}
               </>)}
