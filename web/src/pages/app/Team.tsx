@@ -6,6 +6,16 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, StatusBadge } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
+import tiger from '../../assets/avatars/tiger.webp';
+import cat from '../../assets/avatars/cat.webp';
+import monkey from '../../assets/avatars/monkey.webp';
+import fox from '../../assets/avatars/fox.webp';
+import rabbit from '../../assets/avatars/rabbit.webp';
+import elephant from '../../assets/avatars/elephant.webp';
+import panda from '../../assets/avatars/panda.webp';
+import dog from '../../assets/avatars/dog.webp';
+import koala from '../../assets/avatars/koala.webp';
+import penguin from '../../assets/avatars/penguin.webp';
 
 export function Employees() {
   const { data, error, reload } = useApi<any>('/api/team/employees');
@@ -612,6 +622,9 @@ const ROLE_ICON: Record<string, ReactNode> = {
 };
 // Literal class names, so Tailwind keeps them.
 const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
+  gray: { soft: 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200', solid: 'bg-stone-200 dark:bg-stone-600' },
+  black: { soft: 'bg-stone-900 text-white', solid: 'bg-stone-950' },
+  white: { soft: 'bg-white text-stone-700 ring-1 ring-inset ring-stone-200', solid: 'bg-white ring-1 ring-inset ring-stone-300' },
   stone: { soft: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300', solid: 'bg-stone-500' },
   blue: { soft: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300', solid: 'bg-blue-500' },
   emerald: { soft: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', solid: 'bg-emerald-500' },
@@ -620,15 +633,25 @@ const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
   violet: { soft: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', solid: 'bg-violet-500' },
   cyan: { soft: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300', solid: 'bg-cyan-500' },
   orange: { soft: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', solid: 'bg-orange-500' },
+  pink: { soft: 'bg-pink-100 text-pink-700 dark:bg-pink-500/15 dark:text-pink-300', solid: 'bg-pink-400' },
 };
-const ICON_KEYS = Object.keys(ROLE_ICON);
+/** The animal avatars a role can use. Older roles may still carry one of the icons above. */
+const ANIMALS: Record<string, string> = { tiger, cat, monkey, fox, rabbit, elephant, panda, dog, koala, penguin };
+const ANIMAL_KEYS = Object.keys(ANIMALS);
 const COLOR_KEYS = Object.keys(ROLE_COLOR);
 
 function RoleAvatar({ icon, color, image, size = 32 }: { icon?: string; color?: string; image?: string | null; size?: number }) {
+  const bg = (ROLE_COLOR[color ?? 'stone'] ?? ROLE_COLOR.stone).solid;
+  // The chosen color is the background, like a profile picture.
+  if (image) return <span className={`inline-block shrink-0 overflow-hidden rounded-full align-middle ${bg}`} style={{ width: size, height: size }}><img src={image} alt="" className="h-full w-full object-cover" /></span>;
+  if (ANIMALS[icon ?? '']) return (
+    <span className={`relative inline-block shrink-0 overflow-hidden rounded-full align-middle ${bg}`} style={{ width: size, height: size }}>
+      <img src={ANIMALS[icon!]} alt="" draggable={false} className="absolute inset-[10%] h-[80%] w-[80%] object-contain" />
+    </span>
+  );
   const s = Math.round(size * 0.5);
-  if (image) return <img src={image} alt="" className="shrink-0 rounded-lg object-cover" style={{ width: size, height: size }} />;
   return (
-    <span className={`grid shrink-0 place-items-center rounded-lg ${(ROLE_COLOR[color ?? 'stone'] ?? ROLE_COLOR.stone).soft}`} style={{ width: size, height: size }}>
+    <span className={`grid shrink-0 place-items-center rounded-full ${(ROLE_COLOR[color ?? 'stone'] ?? ROLE_COLOR.stone).soft}`} style={{ width: size, height: size }}>
       <span className="grid place-items-center [&_svg]:h-full [&_svg]:w-full" style={{ width: s, height: s }}>{ROLE_ICON[icon ?? 'bookmark'] ?? ROLE_ICON.bookmark}</span>
     </span>
   );
@@ -691,8 +714,8 @@ function Cropper({ src, onDone, onCancel }: { src: string; onDone: (dataUrl: str
           onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
           onWheel={(e) => setZoom((z) => Math.min(4, Math.max(1, z - e.deltaY / 500)))}>
           {img ? <img src={src} alt="" draggable={false} className="pointer-events-none absolute max-w-none" style={{ left, top, width: w, height: h }} /> : <div className="grid h-full place-items-center"><Spinner /></div>}
-          {/* The part outside the 128px avatar's rounded corners is only a guide. */}
-          <div className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/60" />
+          {/* Avatars are round: the dimmed corners are cut off. */}
+          <div className="pointer-events-none absolute inset-0 rounded-full shadow-[0_0_0_999px_rgb(0_0_0/0.45)] ring-2 ring-inset ring-white/80" />
         </div>
         <label className="mt-4 flex items-center gap-3 text-sm">
           <span className="muted w-10">Zoom</span>
@@ -770,8 +793,8 @@ function roleHint(t: Template) {
 function RoleEditor({ role, templates, onClose }: { role?: Template; templates: ReturnType<typeof useTemplates>; onClose: (saved?: Template) => void }) {
   const none = [...(templates.data?.builtin ?? []), ...(templates.data?.hidden ?? [])].find((t) => t.id === 'none') ?? templates.data?.builtin[0];
   const [name, setName] = useState(role?.name ?? '');
-  const [icon, setIcon] = useState(role?.icon ?? 'headset');
-  const [color, setColor] = useState(role?.color ?? 'blue');
+  const [icon, setIcon] = useState(role?.icon && ANIMALS[role.icon] ? role.icon : 'cat');
+  const [color, setColor] = useState(role?.color ?? 'gray');
   const [image, setImage] = useState<string | null>(role?.image ?? null);
   const [source, setSource] = useState<string | null>(role?.image_source ?? null);
   const [crop, setCrop] = useState<string | null>(null);
@@ -814,24 +837,26 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
             {image && source && <Button variant="secondary" size="sm" onClick={() => setCrop(source)}><Crop className="h-4 w-4" />Crop</Button>}
             {image && <Button variant="ghost" size="sm" onClick={() => { setImage(null); setSource(null); }}><X className="h-4 w-4" />Remove picture</Button>}
             {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setImage(d); setSource(crop); setCrop(null); }} />}
-            <span className="muted text-xs">{image ? 'The picture is used instead of the icon.' : 'Or pick an icon and a color below.'}</span>
+            <span className="muted text-xs">{image ? 'The picture is used instead of the animal.' : 'Or pick an animal below.'}</span>
           </div>
           <div className={image ? 'opacity-50' : ''}>
-            <p className="label">Icon</p>
-            <div className="flex flex-wrap gap-2">
-              {ICON_KEYS.map((k) => (
-                <button key={k} type="button" aria-label={`Icon ${k}`} aria-pressed={icon === k} onClick={() => { setIcon(k); setImage(null); setSource(null); }}
-                  className={`grid h-10 w-10 place-items-center rounded-lg border transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px] ${icon === k ? 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-brand-600 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 text-stone-500 hover:border-stone-300 dark:border-stone-700'}`}>{ROLE_ICON[k]}</button>
+            <p className="label">Avatar</p>
+            <div className="grid w-fit grid-cols-5 gap-2.5">
+              {ANIMAL_KEYS.map((k) => (
+                <button key={k} type="button" aria-label={`Avatar ${k}`} aria-pressed={icon === k && !image} onClick={() => { setIcon(k); setImage(null); setSource(null); }}
+                  className={`block rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${icon === k && !image ? 'ring-2 ring-brand-600' : 'hover:ring-2 hover:ring-stone-300 dark:hover:ring-stone-600'}`}>
+                  <RoleAvatar icon={k} color={color} size={48} />
+                </button>
               ))}
             </div>
           </div>
-          <div className={image ? 'opacity-50' : ''}>
-            <p className="label">Color</p>
-            <div className="flex flex-wrap gap-2.5">
+          <div>
+            <p className="label">Background color</p>
+            <div className="grid w-fit grid-cols-6 gap-2.5">
               {COLOR_KEYS.map((k) => (
-                <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => { setColor(k); setImage(null); setSource(null); }}
+                <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => setColor(k)}
                   className={`grid h-8 w-8 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
-                  {color === k && <Check className="h-4 w-4 text-white" strokeWidth={3} />}
+                  {color === k && <Check className={`h-4 w-4 ${k === 'white' || k === 'gray' ? 'text-stone-900' : 'text-white'}`} strokeWidth={3} />}
                 </button>
               ))}
             </div>
