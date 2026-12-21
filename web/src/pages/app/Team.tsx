@@ -405,13 +405,19 @@ type Section = 'details' | 'role' | 'pages' | 'do' | 'see';
  * The full-screen access settings, laid out like a settings app: sections on the left, one section at a time in
  * the middle, and a summary with a live preview on the right. Used for both inviting and editing.
  */
-function AccessScreen({ open, title, subtitle, value, onChange, pages, templates, who, details, footer, onClose, mode = 'employee' }: {
+function AccessScreen({ open, title, subtitle, value, onChange, pages, templates, who, details, detailsError, footer, onClose, mode = 'employee' }: {
   open: boolean; title: string; subtitle?: string; value: Setup; onChange: (s: Setup) => void; pages: any[]; templates: ReturnType<typeof useTemplates>;
-  who?: string; details?: ReactNode; footer: ReactNode; onClose: () => void; mode?: 'employee' | 'role';
+  who?: string; details?: ReactNode; detailsError?: string | null; footer: ReactNode; onClose: () => void; mode?: 'employee' | 'role';
 }) {
   const [tab, setTab] = useState<Section>(mode === 'role' ? 'see' : details ? 'details' : 'role');
   const [picked, setPicked] = useState<string | null>(null);
   const [preview, setPreview] = useState<any>(null);
+  // Details must be filled in before moving on, so an invite never goes out half-empty.
+  const [blocked, setBlocked] = useState(false);
+  const go = (id: Section) => {
+    if (tab === 'details' && id !== 'details' && detailsError) { setBlocked(true); return; }
+    setBlocked(false); setTab(id); document.querySelector('[data-access-scroll]')?.scrollTo({ top: 0 });
+  };
   const [seed] = useState(() => Math.floor(Math.random() * 64));
   const close = useRef(onClose);
   close.current = onClose;
@@ -488,7 +494,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
         <ul className="grid gap-1 px-2 pb-2 md:mt-3 md:block md:space-y-0.5 md:px-3 md:pb-3" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
           {nav.map(([id, label, icon, badge]) => (
             <li key={id} className="min-w-0">
-              <button type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined}
+              <button type="button" onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}
                 className={`flex w-full flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] transition-colors md:flex-row md:gap-2.5 md:whitespace-nowrap md:px-3 md:text-sm [&_svg]:h-5 [&_svg]:w-5 md:[&_svg]:h-4 md:[&_svg]:w-4 ${tab === id ? 'bg-stone-200/80 font-semibold text-stone-900 dark:bg-stone-800 dark:text-white' : 'text-stone-600 hover:bg-stone-200/50 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800/60 dark:hover:text-white'}`}>
                 {icon}<span className="w-full truncate text-center md:flex-1 md:text-left">{label}</span>
                 {badge && <span className="muted hidden max-w-[7rem] truncate text-xs font-normal md:inline">{badge}</span>}
@@ -506,6 +512,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
               {tab === 'details' && (<>
                 <Head title={mode === 'role' ? 'Name and avatar' : 'Details'} hint={mode === 'role' ? 'A name and an avatar make the role easy to spot in the list.' : 'They get an email with a link to join.'} />
                 {details}
+                {blocked && detailsError && <p role="alert" className="anim-drop flex max-w-xl items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"><X className="h-4 w-4 shrink-0" />{detailsError}</p>}
                 {mode !== 'role' && (
                   <div className="max-w-xl">
                     <p className="label">Role</p>
@@ -604,7 +611,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
               </>)}
               {next && (
                 <div className="flex justify-end border-t border-stone-200 pt-5 dark:border-stone-800">
-                  <Button variant="secondary" onClick={() => { setTab(next[0]); document.querySelector('[data-access-scroll]')?.scrollTo({ top: 0 }); }}>Next: {next[1].toLowerCase()}<ChevronRight className="h-4 w-4" /></Button>
+                  <Button variant="secondary" onClick={() => go(next[0])}>Next: {next[1].toLowerCase()}<ChevronRight className="h-4 w-4" /></Button>
                 </div>
               )}
             </main>
@@ -730,8 +737,10 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
     } catch (e: any) { setErr(e.message); } finally { setSending(false); }
   };
   if (!open || !setup) return null;
+  const missing = !f.name.trim() && !f.email.trim() ? 'Add their name and email first.' : !f.name.trim() ? 'Add their name first.'
+    : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()) ? 'Add a valid email first.' : null;
   return (
-    <AccessScreen open title={f.name.trim() || 'New employee'} subtitle="Add employee" value={setup} onChange={setSetup} pages={pages} templates={templates}
+    <AccessScreen open detailsError={missing} title={f.name.trim() || 'New employee'} subtitle="Add employee" value={setup} onChange={setSetup} pages={pages} templates={templates}
       who={f.name.trim().split(' ')[0] || undefined} onClose={() => close()}
       details={(
         <div className="grid max-w-xl gap-4">
@@ -740,8 +749,8 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
         </div>
       )}
       footer={(
-        <SaveBar note={err ? <span className="text-rose-700 dark:text-rose-300">{err}</span> : !f.email ? <span className="muted">Add their email to send the invite.</span> : !setup.page_ids.length ? <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400"><Building2 className="h-4 w-4" />No Pages yet. They won’t see any chats.</span> : null}>
-          <Button onClick={send} disabled={!f.email} loading={sending}><Send className="h-4 w-4" />Send invite</Button>
+        <SaveBar note={err ? <span className="text-rose-700 dark:text-rose-300">{err}</span> : missing ? <span className="muted">{missing}</span> : !setup.page_ids.length ? <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400"><Building2 className="h-4 w-4" />No Pages yet. They won’t see any chats.</span> : null}>
+          <Button onClick={send} disabled={!!missing} loading={sending}><Send className="h-4 w-4" />Send invite</Button>
         </SaveBar>
       )} />
   );
