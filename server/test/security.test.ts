@@ -123,7 +123,7 @@ describe('privacy masking', () => {
     await setAccess(A.c, emp.id, { customer_name: 'mask', show_psid: false });
     const r = await emp.c.get(`/api/leads/${lead}`);
     expect(r.body.name).not.toContain('Ahmed');
-    expect(r.body.name.startsWith('Muham')).toBe(true);
+    expect(r.body.name.startsWith('Mu******')).toBe(true);
     expect(JSON.stringify(r.body)).not.toContain('Khan');
     expect(r.body.psid).toMatch(/^•+\d{4}$/);
     const sr = await emp.c.get('/api/leads?search=khan');

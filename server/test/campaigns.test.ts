@@ -135,7 +135,7 @@ describe('names inside messages', () => {
     const masked = await makeEmployee(A.c, ['view_inbox', 'view_leads', 'view_conversation_history'], [pages[0].id]);
     const msgs = (await masked.c.get(`/api/leads/${lead}/messages`)).body.messages;
     const out = msgs.find((m: any) => m.direction === 'out');
-    expect(out.body).toContain('Muham');
+    expect(out.body).toContain('Mu******');
     for (const word of ['Muhammad', 'Ahmed', 'Khan']) {
       expect(JSON.stringify(msgs)).not.toContain(word);
       expect(JSON.stringify((await masked.c.get('/api/leads')).body)).not.toContain(word);
@@ -148,7 +148,7 @@ describe('names inside messages', () => {
 
   it('also hides just the first name and ignores case, without touching other words', async () => {
     const { hideNameIn } = await import('../src/lib/masking.js');
-    expect(hideNameIn('Hi muhammad, Mr KHAN called. Khanate is a word.', 'Muhammad Ahmed Khan')).toBe('Hi Mu******, Mr K*** called. Khanate is a word.');
+    expect(hideNameIn('Hi muhammad, Mr KHAN called. Khanate is a word.', 'Muhammad Ahmed Khan')).toBe('Hi Mu******, Mr Kh** called. Khanate is a word.');
     expect(hideNameIn('Hello there', '')).toBe('Hello there');
     expect(hideNameIn('Price (USD) $5', 'A (B)')).toBe('Price (USD) $5');
   });
