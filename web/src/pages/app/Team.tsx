@@ -338,25 +338,21 @@ function LevelSlider({ value, levels, onChange, label }: { value: string; levels
     (e.currentTarget.querySelector(`[data-level="${next.id}"]`) as HTMLElement | null)?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={key} className="relative w-full select-none sm:max-w-sm">
-      {/* Track, from the middle of the first stop to the middle of the last. */}
-      <div className="absolute top-[11px] h-1.5 rounded-full bg-stone-200 dark:bg-stone-800" style={{ left: `${50 / n}%`, right: `${50 / n}%` }}>
-        <div className="h-full rounded-full bg-brand-600 transition-[width] duration-200" style={{ width: i <= 0 ? '0%' : `${(i / (n - 1)) * 100}%` }} />
-      </div>
-      <div className="relative grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
-        {levels.map((l, k) => {
-          const on = k === i, passed = i >= 0 && k <= i && i > 0;
-          return (
-            <button key={l.id} type="button" role="radio" aria-checked={on} tabIndex={on || (i < 0 && k === 0) ? 0 : -1} data-level={l.id} onClick={() => onChange(l.id)}
-              className="group flex flex-col items-center gap-1 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
-              <span className={`grid h-7 w-7 place-items-center rounded-full border-2 transition-all duration-200 [&_svg]:h-3.5 [&_svg]:w-3.5 ${on
-                ? (l.id === 'off' ? 'scale-110 border-stone-500 bg-stone-500 text-white dark:border-stone-400 dark:bg-stone-400 dark:text-stone-950' : 'scale-110 border-brand-600 bg-brand-600 text-white shadow-[0_2px_8px_rgb(15_107_92/0.35)] dark:text-stone-950')
-                : passed ? 'border-brand-600 bg-white text-brand-700 dark:bg-stone-950 dark:text-brand-200' : 'border-stone-300 bg-white text-stone-400 group-hover:border-stone-400 group-hover:text-stone-600 dark:border-stone-700 dark:bg-stone-950'}`}>{l.icon}</span>
-              <span className={`text-xs ${on ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-500 dark:text-stone-400'}`}>{l.label}</span>
-            </button>
-          );
-        })}
-      </div>
+    <div role="radiogroup" aria-label={label} onKeyDown={key}
+      className="relative grid h-9 w-full select-none overflow-hidden rounded-full bg-stone-100 p-0.5 sm:max-w-sm dark:bg-stone-800" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+      {/* The fill grows from the left up to the chosen level, like a slider. Off stays empty. */}
+      <span aria-hidden className="absolute inset-y-0.5 left-0.5 rounded-full bg-brand-600 transition-[width] duration-200 ease-out"
+        style={{ width: i <= 0 ? '0px' : `calc(${((i + 1) / n) * 100}% - 4px)` }} />
+      {levels.map((l, k) => {
+        const on = k === i, filled = i > 0 && k <= i;
+        return (
+          <button key={l.id} type="button" role="radio" aria-checked={on} tabIndex={on || (i < 0 && k === 0) ? 0 : -1} data-level={l.id} onClick={() => onChange(l.id)}
+            className={`relative z-10 flex items-center justify-center gap-1 rounded-full text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/40 [&_svg]:h-3.5 [&_svg]:w-3.5 ${filled
+              ? 'text-white dark:text-stone-950' : on ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'} ${on ? 'font-semibold' : ''}`}>
+            {l.icon}<span className={`truncate ${on ? '' : 'hidden sm:inline'}`}>{l.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -591,7 +587,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   return (
                     <section key={a.id} className="rounded-xl border border-stone-200 px-3 py-2.5 sm:px-4 dark:border-stone-800">
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                      <div className="flex w-36 shrink-0 items-center gap-2.5">
+                      <div className="flex w-28 shrink-0 items-center gap-2.5 sm:w-36">
                         <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg [&_svg]:h-4 [&_svg]:w-4 ${lvl === 'off' ? 'bg-stone-100 text-stone-400 dark:bg-stone-800' : 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200'}`}>{a.icon}</span>
                         <span className="min-w-0 text-sm font-semibold">{a.title}{lvl === 'custom' && <span className="muted ml-1.5 text-xs font-normal">Custom</span>}</span>
                       </div>
@@ -612,9 +608,18 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   );
                 })}
                 </div>
-                <Group title="General" hint="Smaller things, each on or off.">
-                  {GENERAL_EXTRAS.map(([k, l, ic]) => <Row key={k} icon={ic} title={l} hint={EXTRA_HINT[k]}><Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} /></Row>)}
-                </Group>
+                <section>
+                  <h3 className="mb-2 text-base font-semibold">General</h3>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {GENERAL_EXTRAS.map(([k, l, ic]) => (
+                      <label key={k} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 px-3 py-2 dark:border-stone-800">
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400 [&_svg]:h-3.5 [&_svg]:w-3.5">{ic}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{l}</span>
+                        <Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} />
+                      </label>
+                    ))}
+                  </div>
+                </section>
               </>)}
 
               {tab === 'see' && (<>
