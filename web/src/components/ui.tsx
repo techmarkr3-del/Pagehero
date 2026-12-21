@@ -44,7 +44,7 @@ export function Card({ title, actions, children, className = '', pad = true }: {
   return (
     <section className={`card ${className}`}>
       {(title || actions) && (
-        <header className="flex h-12 items-center justify-between gap-3 border-b border-stone-200 px-5 dark:border-stone-800">
+        <header className="flex min-h-12 items-center justify-between gap-3 border-b border-stone-200 px-5 py-2 dark:border-stone-800">
           <h2 className="text-sm font-medium">{title}</h2>{actions}
         </header>
       )}
