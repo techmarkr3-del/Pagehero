@@ -696,8 +696,8 @@ function CustomerPreview({ preview }: { preview: any }) {
   }, [sig]);
   return (
     <div key={nudge} className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors duration-700 dark:bg-stone-900 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
-      <p className="flex items-center gap-1.5 bg-brand-600 px-4 py-1.5 text-xs font-semibold text-white dark:text-stone-950"><Eye className="h-3.5 w-3.5" />What they see</p>
-      <div className="p-4">
+      <div className="px-4 pb-4 pt-3">
+        <p className="muted mb-2.5 flex items-center gap-1.5 text-xs"><Eye className="h-3.5 w-3.5" />What they see</p>
         {preview ? (<>
           <div className="flex items-center gap-3">{preview.photo_mode === 'hide' ? <Avatar name="?" size={52} />
             : <span className="h-[52px] w-[52px] shrink-0 overflow-hidden rounded-full ring-2 ring-white shadow dark:ring-stone-900"><img src={sampleCustomer} alt="" className={`h-full w-full object-cover ${preview.photo_mode === 'blur' ? 'scale-110 blur-[3px]' : ''}`} /></span>}
