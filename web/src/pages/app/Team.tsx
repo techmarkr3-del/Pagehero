@@ -622,6 +622,7 @@ const ROLE_ICON: Record<string, ReactNode> = {
 };
 // Literal class names, so Tailwind keeps them.
 const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
+  gray: { soft: 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200', solid: 'bg-stone-200 dark:bg-stone-600' },
   black: { soft: 'bg-stone-900 text-white', solid: 'bg-stone-950' },
   white: { soft: 'bg-white text-stone-700 ring-1 ring-inset ring-stone-200', solid: 'bg-white ring-1 ring-inset ring-stone-300' },
   stone: { soft: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300', solid: 'bg-stone-500' },
@@ -792,7 +793,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
   const none = [...(templates.data?.builtin ?? []), ...(templates.data?.hidden ?? [])].find((t) => t.id === 'none') ?? templates.data?.builtin[0];
   const [name, setName] = useState(role?.name ?? '');
   const [icon, setIcon] = useState(role?.icon && ANIMALS[role.icon] ? role.icon : 'cat');
-  const [color, setColor] = useState(role?.color ?? 'blue');
+  const [color, setColor] = useState(role?.color ?? 'gray');
   const [image, setImage] = useState<string | null>(role?.image ?? null);
   const [source, setSource] = useState<string | null>(role?.image_source ?? null);
   const [crop, setCrop] = useState<string | null>(null);
@@ -839,7 +840,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
           </div>
           <div className={image ? 'opacity-50' : ''}>
             <p className="label">Avatar</p>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="grid w-fit grid-cols-5 gap-2.5">
               {ANIMAL_KEYS.map((k) => (
                 <button key={k} type="button" aria-label={`Avatar ${k}`} aria-pressed={icon === k && !image} onClick={() => { setIcon(k); setImage(null); setSource(null); }}
                   className={`block rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${icon === k && !image ? 'ring-2 ring-brand-600' : 'hover:ring-2 hover:ring-stone-300 dark:hover:ring-stone-600'}`}>
@@ -854,7 +855,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
               {COLOR_KEYS.map((k) => (
                 <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => setColor(k)}
                   className={`grid h-8 w-8 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
-                  {color === k && <Check className={`h-4 w-4 ${k === 'white' ? 'text-stone-900' : 'text-white'}`} strokeWidth={3} />}
+                  {color === k && <Check className={`h-4 w-4 ${k === 'white' || k === 'gray' ? 'text-stone-900' : 'text-white'}`} strokeWidth={3} />}
                 </button>
               ))}
             </div>

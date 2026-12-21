@@ -79,7 +79,7 @@ export type Limits = z.infer<typeof limitsSchema>;
 export const ROLE_ICONS = ['tiger', 'cat', 'monkey', 'fox', 'rabbit', 'elephant', 'panda', 'dog', 'koala', 'penguin',
   // Icons from before the animal avatars; roles saved with them keep working.
   'chat', 'megaphone', 'ban', 'bookmark', 'headset', 'star', 'shield', 'user', 'users', 'zap', 'heart', 'moon', 'sun', 'briefcase', 'crown', 'rocket'] as const;
-export const ROLE_COLORS = ['black', 'white', 'stone', 'blue', 'emerald', 'amber', 'rose', 'violet', 'cyan', 'orange'] as const;
+export const ROLE_COLORS = ['gray', 'black', 'white', 'stone', 'blue', 'emerald', 'amber', 'rose', 'violet', 'cyan', 'orange'] as const;
 
 /** Starting points every workspace has. Saved templates appear after these. */
 export const BUILTIN_TEMPLATES = [
