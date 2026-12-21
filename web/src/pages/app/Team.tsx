@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hash, Hourglass, MoreHorizontal, Reply, BarChart3, UserCheck, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
+import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hash, Hourglass, MoreHorizontal, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
   LayoutDashboard, Link2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
   Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload, Crop } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -458,12 +458,19 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
     // A new role starts with what it can see, then what it can do, then its name and avatar.
     ? [navSee, navDo, ['details', 'Name and avatar', <Star />]]
     : [
-        ...(details ? [['details', 'Details', <Mail />] as [Section, string, ReactNode, string?]] : []),
-        ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
+        // When adding someone, the role is picked under their email on Details, so there is no separate Role step.
+        details ? ['details', 'Details', <Mail />, current?.name ?? 'Custom'] : ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
         ['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'],
         navSee, navDo,
       ];
 
+  const roleList = (
+    <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
+      {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
+        <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} />
+      ))}
+    </div>
+  );
   const at = nav.findIndex(([id]) => id === tab);
   const next = at >= 0 && at < nav.length - 1 ? nav[at + 1] : null;
 
@@ -499,15 +506,18 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
               {tab === 'details' && (<>
                 <Head title={mode === 'role' ? 'Name and avatar' : 'Details'} hint={mode === 'role' ? 'A name and an avatar make the role easy to spot in the list.' : 'They get an email with a link to join.'} />
                 {details}
+                {mode !== 'role' && (
+                  <div className="max-w-xl">
+                    <p className="label">Role</p>
+                    {roleList}
+                    <p className="muted mt-2 text-xs">You can change what they see and do in the next steps.</p>
+                  </div>
+                )}
               </>)}
 
               {tab === 'role' && (<>
                 <Head title="Role" hint="A role fills in privacy and permissions for you. Pages stay as they are. Pick one, then change anything you like." />
-                <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
-                  {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
-                    <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} />
-                  ))}
-                </div>
+                {roleList}
                 {!current && <p className="muted text-sm">{name}’s settings don’t match a role right now. You can still change anything.</p>}
               </>)}
 
@@ -535,14 +545,6 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                     </ul>
                   </div>
                 ) : <p className="muted rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm dark:border-stone-700">Connect a Facebook Page first, then come back to give access.</p>}
-                <section>
-                  <h3 className="text-base font-semibold">Which chats they get</h3>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    <Choice on={value.access.lead_scope === 'assigned_pages'} onClick={() => setA('lead_scope')('assigned_pages')} icon={<Building2 />} label="Every chat on their Pages" hint="Good for most people." />
-                    <Choice on={value.access.lead_scope === 'assigned_leads'} onClick={() => setA('lead_scope')('assigned_leads')} icon={<UserCheck />} label="Only chats I give them" hint="You assign each chat yourself." />
-                  </div>
-                  {value.access.lead_scope === 'all' && <p className="muted mt-2 text-sm">Right now {who ?? 'they'} get every chat on every Page. Pick one above to change it.</p>}
-                </section>
               </>)}
 
               {tab === 'do' && (<>
