@@ -646,7 +646,7 @@ function RoleAvatar({ icon, color, image, size = 32 }: { icon?: string; color?: 
   if (image) return <span className={`inline-block shrink-0 overflow-hidden rounded-full align-middle ${bg}`} style={{ width: size, height: size }}><img src={image} alt="" className="h-full w-full object-cover" /></span>;
   if (ANIMALS[icon ?? '']) return (
     <span className={`relative inline-block shrink-0 overflow-hidden rounded-full align-middle ${bg}`} style={{ width: size, height: size }}>
-      <img src={ANIMALS[icon!]} alt="" draggable={false} className="absolute inset-x-0 bottom-0 h-[92%] w-full object-contain object-bottom" />
+      <img src={ANIMALS[icon!]} alt="" draggable={false} className="absolute inset-[10%] h-[80%] w-[80%] object-contain" />
     </span>
   );
   const s = Math.round(size * 0.5);
