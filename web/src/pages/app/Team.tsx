@@ -245,13 +245,13 @@ const AREAS: Area[] = [
       { id: 'create', label: 'Draft', perms: CREATE, icon: <Pencil /> }, { id: 'send', label: 'Send', perms: SEND, icon: <Send /> }] },
 ];
 const EXTRAS: [string, string, ReactNode][] = [
-  ['view_dashboard', 'Dashboard', <LayoutDashboard />], ['view_pages', 'Pages list', <Building2 />], ['assign_leads', 'Assign chats', <UserPlus />],
+  ['view_dashboard', 'Dashboard', <LayoutDashboard />], ['view_pages', 'Pages list', <Building2 />],
   ['manage_labels', 'Labels', <Tags />], ['manage_templates', 'Templates', <FileText />], ['export_campaign_results', 'Export results', <Download />],
   ['connect_pages', 'Connect Pages', <Plug />], ['view_employee_activity', 'Team activity', <Activity />],
 ];
 
 /** Extra permissions that only make sense with an area turned on, shown under that area. The rest are "General". */
-const AREA_EXTRAS: Record<string, string[]> = { inbox: ['assign_leads'], leads: [], campaigns: ['manage_templates', 'export_campaign_results'] };
+const AREA_EXTRAS: Record<string, string[]> = { inbox: [], leads: [], campaigns: ['manage_templates', 'export_campaign_results'] };
 const GENERAL_EXTRAS = EXTRAS.filter(([k]) => !Object.values(AREA_EXTRAS).flat().includes(k));
 
 function areaLevel(a: Area, s: Setup): string {
