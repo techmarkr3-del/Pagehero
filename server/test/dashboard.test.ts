@@ -1,0 +1,98 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { client, connectPages, inbound, makeEmployee, setAccess, setSeats, setup, signup } from './helpers.js';
+import { q } from '../src/db.js';
+import { period } from '../src/services/dashboard.js';
+
+beforeAll(setup);
+
+const dash = async (c: ReturnType<typeof client>, qs = '') => { const r = await c.get(`/api/dashboard?${qs}`); expect(r.status).toBe(200); return r.body; };
+const total = (d: any, key: string) => d.series.reduce((t: number, s: any) => t + s[key], 0);
+
+/** Two Pages: two chats on the first (one answered), one on the second. */
+async function workspace() {
+  const A = await signup();
+  await setSeats(A.tenantId, 5);
+  const pages = await connectPages(A.c);
+  const answered = await inbound(A.c, pages[0].id, 'Jordan Rivera');
+  const open = await inbound(A.c, pages[0].id, 'Sam Lee');
+  const other = await inbound(A.c, pages[1].id, 'Kim Park');
+  const r = await A.c.post(`/api/leads/${answered}/reply`).send({ text: 'Yes, confirmed' });
+  expect(r.status).toBeLessThan(300);
+  return { ...A, pages, answered, open, other };
+}
+
+describe('dashboard', () => {
+  it('counts all Pages together, or one chosen Page', async () => {
+    const A = await workspace();
+    const all = await dash(A.c);
+    expect(all.stats.received.now).toBe(3);
+    expect(all.stats.sent.now).toBe(1);
+    expect(all.stats.new_leads).toMatchObject({ now: 3, total: 3 });
+    expect(all.stats.replies).toMatchObject({ asked: 3, answered: 1 });
+    expect(all.waiting.total).toBe(2);
+    expect(total(all, 'received')).toBe(3);
+    expect(all.pages.find((p: any) => p.id === A.pages[0].id)).toMatchObject({ leads: 2, received: 2, sent: 1 });
+
+    const second = await dash(A.c, `page_id=${A.pages[1].id}`);
+    expect(second.stats.received.now).toBe(1);
+    expect(second.stats.sent.now).toBe(0);
+    expect(second.stats.new_leads.total).toBe(1);
+    expect(second.waiting.items.map((l: any) => l.id)).toEqual([A.other]);
+    expect(second.team[0].replies).toBe(0);
+    expect(second.pages).toHaveLength(all.pages.length);
+    expect(JSON.stringify(second)).not.toContain('access_token');
+  });
+
+  it('refuses a Page of another workspace or one not assigned to the employee', async () => {
+    const A = await workspace(), B = await signup('Other');
+    expect((await B.c.get(`/api/dashboard?page_id=${A.pages[0].id}`)).status).toBe(404);
+    expect((await A.c.get('/api/dashboard?page_id=nonsense')).status).toBe(404);
+    const emp = await makeEmployee(A.c, ['view_dashboard', 'view_inbox'], [A.pages[1].id]);
+    expect((await emp.c.get(`/api/dashboard?page_id=${A.pages[0].id}`)).status).toBe(403);
+  });
+
+  it('shows employees only their Pages, their own sends and masked names', async () => {
+    const A = await workspace();
+    const emp = await makeEmployee(A.c, ['view_dashboard', 'view_inbox'], [A.pages[1].id]);
+    await setAccess(A.c, emp.id, { customer_name: 'mask', page_name: 'hide' });
+    const d = await dash(emp.c);
+    expect(d.pages.map((p: any) => p.id)).toEqual([A.pages[1].id]);
+    expect(d.stats.received.now).toBe(1);
+    expect(d.stats.sent.now).toBe(0);
+    expect(d.team).toBeNull();
+    expect(d.campaigns).toBeNull();
+    const text = JSON.stringify(d);
+    for (const hidden of ['Kim Park', 'Jordan', A.pages[1].name]) expect(text).not.toContain(hidden);
+  });
+
+  it('an employee who may see others’ activity still gets only sends from their Pages', async () => {
+    const A = await workspace();
+    const emp = await makeEmployee(A.c, ['view_dashboard', 'view_employee_activity'], [A.pages[1].id]);
+    const d = await dash(emp.c);
+    expect(d.stats.sent.now).toBe(0);
+    expect(d.stats.received).toBeNull();
+    expect(d.waiting).toBeNull();
+  });
+
+  it('a campaign does not count as a reply', async () => {
+    const A = await workspace();
+    await q(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body) VALUES ($1,$2,$3,'out','template','Your order shipped')`, [A.tenantId, A.open, A.pages[0].id]);
+    const d = await dash(A.c);
+    expect(d.stats.replies.answered).toBe(1);
+    expect(d.waiting.total).toBe(2);
+  });
+
+  it('compares with the period before', async () => {
+    const A = await workspace();
+    await q(`UPDATE messages SET created_at = now() - interval '8 days' WHERE lead_id=$1`, [A.other]);
+    const d = await dash(A.c, 'range=week');
+    expect(d.stats.received).toEqual({ now: 2, before: 1 });
+  });
+
+  it('days follow the viewer’s clock', () => {
+    // 22 Dec 01:00 in Karachi is still 21 Dec in UTC.
+    const now = Date.parse('2026-12-21T20:00:00Z');
+    expect(new Date(period('week', 300, now).start).toISOString()).toBe('2026-12-15T19:00:00.000Z');
+    expect(new Date(period('week', 0, now).start).toISOString()).toBe('2026-12-15T00:00:00.000Z');
+  });
+});
