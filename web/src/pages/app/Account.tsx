@@ -6,7 +6,6 @@ import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { useTheme } from '../../lib/theme';
 import { Avatar, Badge, PremiumFrame, Button, Card, CopyButton, ErrorNote, Field, Modal, PageHeader, Loading, Stat, StatusBadge, Tabs } from '../../components/ui';
 import { ago, dt, fmt, money } from '../../lib/format';
 
@@ -50,7 +49,7 @@ export function Profile() {
       <PageHeader title="Profile" />
       <ProfileCard />
       <Link to="/settings" className="card flex items-center gap-3 px-5 py-4 text-sm transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/50">
-        <Settings className="h-4 w-4 text-stone-400" /><span className="flex-1"><span className="block font-medium">Settings</span><span className="muted block text-xs">Email, password, Facebook Pages and appearance</span></span><ChevronRight className="h-4 w-4 text-stone-400" />
+        <Settings className="h-4 w-4 text-stone-400" /><span className="flex-1"><span className="block font-medium">Settings</span><span className="muted block text-xs">Email, password and Facebook Pages</span></span><ChevronRight className="h-4 w-4 text-stone-400" />
       </Link>
     </div>
   );
@@ -59,7 +58,6 @@ export function Profile() {
 /** Account settings: sign-in details, connections, appearance and sign out. */
 export function SettingsPage() {
   const { me, refresh, can, logout } = useAuth();
-  const { dark, toggle } = useTheme();
   const nav = useNavigate();
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
@@ -100,7 +98,6 @@ export function SettingsPage() {
           </Row>
           {can('view_pages') && <Row label="Facebook" value={`${(pages.data ?? []).filter((p) => p.status === 'active').length} Pages connected`}
             action={<Link to="/pages" className="text-sm font-medium text-brand-600">{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
-          <Row label="Appearance" value={dark ? 'Dark' : 'Light'} action={<RowButton onClick={toggle}>{dark ? 'Use light' : 'Use dark'}</RowButton>} />
         </ul>
       </Card>
       <Button variant="secondary" onClick={async () => { await logout(); nav('/auth'); }}><LogOut className="h-4 w-4" />Sign out</Button>
