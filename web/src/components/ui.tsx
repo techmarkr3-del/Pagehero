@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode 
 import { Link } from 'react-router-dom';
 import { X, Loader2, Lock } from 'lucide-react';
 import { initials } from '../lib/format';
+import { AnimalAvatar, parseAnimal } from './animals';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const variants: Record<Variant, string> = {
@@ -152,11 +153,23 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   );
 }
 
+/** A gold ring around the avatar of someone whose workspace is on a paid plan. */
+export function PremiumFrame({ on, children, title }: { on?: boolean; children: ReactNode; title?: string }) {
+  if (!on) return <>{children}</>;
+  return (
+    <span title={title} className="inline-flex shrink-0 rounded-full bg-gradient-to-br from-amber-300 via-amber-500 to-orange-500 p-[2px]">
+      <span className="inline-flex rounded-full bg-white p-[2px] dark:bg-stone-900">{children}</span>
+    </span>
+  );
+}
+
 export function Avatar({ name, src, size = 36, blur }: { name: string; src?: string | null; size?: number; blur?: boolean }) {
   const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
   const dark = document.documentElement.classList.contains('dark');
   // Facebook profile photo links expire; fall back to initials instead of a broken image.
   const [failed, setFailed] = useState<string | null>(null);
+  const animal = parseAnimal(src);
+  if (animal) return <AnimalAvatar animal={animal.animal} color={animal.color} size={size} />;
   if (src && failed !== src) return <img src={src} alt="" onError={() => setFailed(src)} referrerPolicy="no-referrer" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
   return (
     <div className={`flex shrink-0 items-center justify-center rounded-full text-xs font-medium ${blur ? 'blur-[2px]' : ''}`}

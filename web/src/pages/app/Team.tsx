@@ -1,22 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hash, Hourglass, MoreHorizontal, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
+import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hourglass, MoreHorizontal, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
   LayoutDashboard, Link2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
   Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload, Crop } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, Tabs } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
+import { Cropper, loadPicture } from '../../components/picture';
+import { ANIMALS, ANIMAL_KEYS, COLOR_KEYS, ROLE_COLOR } from '../../components/animals';
 import sampleCustomer from '../../assets/sample-customer.webp';
-import tiger from '../../assets/avatars/tiger.webp';
-import cat from '../../assets/avatars/cat.webp';
-import monkey from '../../assets/avatars/monkey.webp';
-import fox from '../../assets/avatars/fox.webp';
-import rabbit from '../../assets/avatars/rabbit.webp';
-import elephant from '../../assets/avatars/elephant.webp';
-import panda from '../../assets/avatars/panda.webp';
-import dog from '../../assets/avatars/dog.webp';
-import koala from '../../assets/avatars/koala.webp';
-import penguin from '../../assets/avatars/penguin.webp';
 
 export function Employees() {
   const { data, error, reload } = useApi<any>('/api/team/employees');
@@ -41,7 +33,9 @@ export function Employees() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Employees" subtitle={<SeatMeter used={data.seats_used} limit={data.seat_limit} />}
-        actions={<Button onClick={() => setInvite(true)} disabled={full} title={full ? 'Upgrade your plan to add seats' : ''}><UserPlus className="h-4 w-4" />Add employee</Button>} />
+        actions={view === 'roles'
+          ? <Button onClick={() => setRoleEdit({})}><Plus className="h-4 w-4" />New role</Button>
+          : <Button onClick={() => setInvite(true)} disabled={full} title={full ? 'Upgrade your plan to add seats' : ''}><UserPlus className="h-4 w-4" />Add employee</Button>} />
       {full && <p className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"><Armchair className="h-4 w-4 shrink-0" />All seats are used. Upgrade in Billing to add more people.</p>}
       <div className="mb-4">
         <Tabs value={view} onChange={setView} items={[
@@ -61,7 +55,7 @@ export function Employees() {
                 return (
                   <li key={e.id} className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-5 ${paused ? 'bg-stone-50/70 dark:bg-stone-900/40' : ''}`}>
                     <button type="button" onClick={() => setEdit(e)} className="group flex min-w-0 flex-1 basis-56 items-center gap-3 text-left" aria-label={`Edit access for ${e.name || e.email}`}>
-                      <span className={paused ? 'opacity-50 grayscale' : ''}><Avatar name={e.name || e.email} size={40} /></span>
+                      <span className={paused ? 'opacity-50 grayscale' : ''}><Avatar name={e.name || e.email} src={e.avatar} size={40} /></span>
                       <span className="min-w-0">
                         <span className="flex items-center gap-2 font-medium"><span className="truncate group-hover:underline">{e.name || e.email}</span>
                           {e.status === 'invited' && <Pill tone="amber"><Mail />Invited</Pill>}
@@ -243,13 +237,13 @@ const AREAS: Area[] = [
       { id: 'create', label: 'Draft', perms: CREATE, icon: <Pencil /> }, { id: 'send', label: 'Send', perms: SEND, icon: <Send /> }] },
 ];
 const EXTRAS: [string, string, ReactNode][] = [
-  ['view_dashboard', 'Dashboard', <LayoutDashboard />], ['view_pages', 'Pages list', <Building2 />], ['assign_leads', 'Assign chats', <UserPlus />],
+  ['view_dashboard', 'Dashboard', <LayoutDashboard />], ['view_pages', 'Pages list', <Building2 />],
   ['manage_labels', 'Labels', <Tags />], ['manage_templates', 'Templates', <FileText />], ['export_campaign_results', 'Export results', <Download />],
   ['connect_pages', 'Connect Pages', <Plug />], ['view_employee_activity', 'Team activity', <Activity />],
 ];
 
 /** Extra permissions that only make sense with an area turned on, shown under that area. The rest are "General". */
-const AREA_EXTRAS: Record<string, string[]> = { inbox: ['assign_leads'], leads: [], campaigns: ['manage_templates', 'export_campaign_results'] };
+const AREA_EXTRAS: Record<string, string[]> = { inbox: [], leads: [], campaigns: ['manage_templates', 'export_campaign_results'] };
 const GENERAL_EXTRAS = EXTRAS.filter(([k]) => !Object.values(AREA_EXTRAS).flat().includes(k));
 
 function areaLevel(a: Area, s: Setup): string {
@@ -310,7 +304,7 @@ function Choice({ on, onClick, icon, label }: { on: boolean; onClick: () => void
 /** A settings row: an icon and a plain sentence on the left, the control on the right. */
 function Row({ title, icon, children }: { title: string; hint?: string; icon?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5">
       <span className="flex min-w-0 max-w-xl flex-1 items-center gap-3">
         {icon && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400 [&_svg]:h-4 [&_svg]:w-4">{icon}</span>}
         <span className="min-w-0 text-sm font-medium">{title}</span>
@@ -336,25 +330,21 @@ function LevelSlider({ value, levels, onChange, label }: { value: string; levels
     (e.currentTarget.querySelector(`[data-level="${next.id}"]`) as HTMLElement | null)?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={key} className="relative w-full select-none sm:max-w-md">
-      {/* Track, from the middle of the first stop to the middle of the last. */}
-      <div className="absolute top-[15px] h-1.5 rounded-full bg-stone-200 dark:bg-stone-800" style={{ left: `${50 / n}%`, right: `${50 / n}%` }}>
-        <div className="h-full rounded-full bg-brand-600 transition-[width] duration-200" style={{ width: i <= 0 ? '0%' : `${(i / (n - 1)) * 100}%` }} />
-      </div>
-      <div className="relative grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
-        {levels.map((l, k) => {
-          const on = k === i, passed = i >= 0 && k <= i && i > 0;
-          return (
-            <button key={l.id} type="button" role="radio" aria-checked={on} tabIndex={on || (i < 0 && k === 0) ? 0 : -1} data-level={l.id} onClick={() => onChange(l.id)}
-              className="group flex flex-col items-center gap-1.5 rounded-lg pb-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
-              <span className={`grid h-9 w-9 place-items-center rounded-full border-2 transition-all duration-200 [&_svg]:h-4 [&_svg]:w-4 ${on
-                ? (l.id === 'off' ? 'scale-110 border-stone-500 bg-stone-500 text-white dark:border-stone-400 dark:bg-stone-400 dark:text-stone-950' : 'scale-110 border-brand-600 bg-brand-600 text-white shadow-[0_2px_8px_rgb(15_107_92/0.35)] dark:text-stone-950')
-                : passed ? 'border-brand-600 bg-white text-brand-700 dark:bg-stone-950 dark:text-brand-200' : 'border-stone-300 bg-white text-stone-400 group-hover:border-stone-400 group-hover:text-stone-600 dark:border-stone-700 dark:bg-stone-950'}`}>{l.icon}</span>
-              <span className={`text-xs ${on ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-500 dark:text-stone-400'}`}>{l.label}</span>
-            </button>
-          );
-        })}
-      </div>
+    <div role="radiogroup" aria-label={label} onKeyDown={key}
+      className="relative grid h-9 w-full select-none overflow-hidden rounded-full bg-stone-100 p-0.5 sm:max-w-sm dark:bg-stone-800" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+      {/* The fill grows from the left up to the chosen level, like a slider. Off stays empty. */}
+      <span aria-hidden className="absolute inset-y-0.5 left-0.5 rounded-full bg-brand-600 transition-[width] duration-200 ease-out"
+        style={{ width: i <= 0 ? '0px' : `calc(${((i + 1) / n) * 100}% - 4px)` }} />
+      {levels.map((l, k) => {
+        const on = k === i, filled = i > 0 && k <= i;
+        return (
+          <button key={l.id} type="button" role="radio" aria-checked={on} tabIndex={on || (i < 0 && k === 0) ? 0 : -1} data-level={l.id} onClick={() => onChange(l.id)}
+            className={`relative z-10 flex items-center justify-center gap-1 rounded-full text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/40 [&_svg]:h-3.5 [&_svg]:w-3.5 ${filled
+              ? 'text-white dark:text-stone-950' : on ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'} ${on ? 'font-semibold' : ''}`}>
+            {l.icon}<span className={`truncate ${on ? '' : 'hidden sm:inline'}`}>{l.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -367,14 +357,14 @@ function LimitSlider({ k, value, onChange }: { k: (typeof LIMIT_KEYS)[number]; v
   const idx = value == null ? steps.length : steps.indexOf(value);
   const none = value == null;
   return (
-    <div className="py-3.5">
+    <div className="py-2">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-medium">{cfg.label}</span>
         <span className={`text-sm tabular-nums ${none ? 'muted' : 'font-semibold'}`}>{none ? 'No limit' : `${fmt(value!)} ${cfg.unit}`}</span>
       </div>
       <input type="range" min={0} max={steps.length} step={1} value={idx} aria-label={cfg.label} aria-valuetext={none ? 'No limit' : `${value} ${cfg.unit}`}
         onChange={(e) => { const i = Number(e.target.value); onChange(i >= steps.length ? null : steps[i]); }}
-        className="mt-2 h-6 w-full cursor-pointer accent-brand-600" />
+        className="mt-1 h-5 w-full cursor-pointer accent-brand-600" />
       <div className="muted flex justify-between text-[11px]"><span>{fmt(steps[0])}</span><span>No limit</span></div>
     </div>
   );
@@ -479,13 +469,6 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
         navSee, navDo,
       ];
 
-  const roleList = (
-    <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
-      {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
-        <RoleRow key={t.id} t={t} on={current?.id === t.id} onPick={() => apply(t)} />
-      ))}
-    </div>
-  );
   const at = nav.findIndex(([id]) => id === tab);
   const next = at >= 0 && at < nav.length - 1 ? nav[at + 1] : null;
 
@@ -551,7 +534,12 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
 
               {tab === 'role' && (<>
                 <Head title="Role" hint="A role fills in privacy and permissions for you. Pages stay as they are. Pick one, then change anything you like." />
-                {roleList}
+                <div role="radiogroup" aria-label="Role" className="flex flex-wrap gap-2 sm:gap-3">
+                  {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
+                    <PickTile key={t.id} radio on={current?.id === t.id} onClick={() => apply(t)} label={t.name} title={roleHint(t)}
+                      art={<RoleAvatar icon={t.icon} color={t.color} image={t.image} size={56} />} />
+                  ))}
+                </div>
                 {!current && <p className="muted text-sm">{name}’s settings don’t match a role right now. You can still change anything.</p>}
               </>)}
 
@@ -583,19 +571,22 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
 
               {tab === 'do' && (<>
                 <Head title="Permissions" hint="Slide to choose how much they can do in each area. Billing and team settings always stay with you." />
+                <div className="space-y-2">
                 {AREAS.map((a) => {
                   const lvl = areaLevel(a, value);
                   const deps = EXTRAS.filter(([k]) => (AREA_EXTRAS[a.id] ?? []).includes(k));
                   const showDeps = deps.length > 0 && (lvl !== 'off' || deps.some(([k]) => perm(k)));
                   return (
-                    <section key={a.id} className="rounded-2xl border border-stone-200 p-4 sm:p-5 dark:border-stone-800">
-                      <div className="mb-4 flex items-start gap-3">
-                        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl [&_svg]:h-5 [&_svg]:w-5 ${lvl === 'off' ? 'bg-stone-100 text-stone-400 dark:bg-stone-800' : 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200'}`}>{a.icon}</span>
-                        <span className="min-w-0 self-center font-semibold">{a.title}{lvl === 'custom' && <span className="muted ml-2 text-xs font-normal">Custom</span>}</span>
+                    <section key={a.id} className="rounded-xl border border-stone-200 px-3 py-2.5 sm:px-4 dark:border-stone-800">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <div className="flex w-28 shrink-0 items-center gap-2.5 sm:w-36">
+                        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg [&_svg]:h-4 [&_svg]:w-4 ${lvl === 'off' ? 'bg-stone-100 text-stone-400 dark:bg-stone-800' : 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200'}`}>{a.icon}</span>
+                        <span className="min-w-0 text-sm font-semibold">{a.title}{lvl === 'custom' && <span className="muted ml-1.5 text-xs font-normal">Custom</span>}</span>
                       </div>
-                      <LevelSlider label={a.title} value={lvl} levels={a.levels} onChange={(v) => setLevel(a, v)} />
+                      <div className="min-w-0 flex-1"><LevelSlider label={a.title} value={lvl} levels={a.levels} onChange={(v) => setLevel(a, v)} /></div>
+                      </div>
                       {showDeps && (
-                        <div className="mt-4 divide-y divide-stone-100 border-t border-stone-100 dark:divide-stone-800 dark:border-stone-800">
+                        <div className="mt-2 divide-y divide-stone-100 border-t border-stone-100 dark:divide-stone-800 dark:border-stone-800 [&>div]:py-2">
                           {deps.map(([k, l, ic]) => <Row key={k} icon={ic} title={l} hint={EXTRA_HINT[k]}><Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} /></Row>)}
                           {a.id === 'campaigns' && lvl !== 'off' && lvl !== 'results' && (
                             <div className="pt-2">
@@ -608,9 +599,19 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                     </section>
                   );
                 })}
-                <Group title="General" hint="Smaller things, each on or off.">
-                  {GENERAL_EXTRAS.map(([k, l, ic]) => <Row key={k} icon={ic} title={l} hint={EXTRA_HINT[k]}><Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} /></Row>)}
-                </Group>
+                </div>
+                <section>
+                  <h3 className="mb-2 text-base font-semibold">General</h3>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {GENERAL_EXTRAS.map(([k, l, ic]) => (
+                      <label key={k} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 px-3 py-2 dark:border-stone-800">
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400 [&_svg]:h-3.5 [&_svg]:w-3.5">{ic}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{l}</span>
+                        <Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} />
+                      </label>
+                    ))}
+                  </div>
+                </section>
               </>)}
 
               {tab === 'see' && (<>
@@ -687,48 +688,27 @@ function CustomerPreview({ preview }: { preview: any }) {
   }, [sig]);
   return (
     <div>
-      <p className="muted mb-2 flex items-center gap-1.5 text-xs"><Eye className="h-3.5 w-3.5" />A customer looks like this to them</p>
-      <div key={nudge} className={`rounded-2xl border p-4 transition-colors duration-700 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
+    <p className="muted mb-1.5 flex items-center gap-1.5 text-xs"><Eye className="h-3.5 w-3.5" />What they see</p>
+    <div key={nudge} className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors duration-700 dark:bg-stone-900 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
+      <div className="p-4">
         {preview ? (<>
-          <div className="flex items-center gap-3">{preview.photo_mode === 'hide' ? <Avatar name="?" size={40} />
-            : <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full"><img src={sampleCustomer} alt="" className={`h-full w-full object-cover ${preview.photo_mode === 'blur' ? 'scale-110 blur-[3px]' : ''}`} /></span>}
-            <div className="min-w-0"><p className="truncate text-sm font-semibold">{preview.name}</p><p className="muted truncate text-xs">{preview.page_name}</p></div></div>
-          <dl className="mt-3 space-y-1.5 border-t border-stone-100 pt-3 text-xs dark:border-stone-800">
-            {([[<Phone />, preview.phone ?? 'Hidden'], [<Mail />, preview.email ?? 'Hidden'], [<Hash />, preview.psid]] as [ReactNode, string][]).map(([k, v], i) => (
-              <div key={i} className="flex items-center gap-2 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-stone-400">{k}<dd className={`truncate ${v === 'Hidden' ? 'muted' : 'font-mono'}`}>{v}</dd></div>
+          <div className="flex items-center gap-3">{preview.photo_mode === 'hide' ? <Avatar name="?" size={52} />
+            : <span className="h-[52px] w-[52px] shrink-0 overflow-hidden rounded-full ring-2 ring-white shadow dark:ring-stone-900"><img src={sampleCustomer} alt="" className={`h-full w-full object-cover ${preview.photo_mode === 'blur' ? 'scale-110 blur-[3px]' : ''}`} /></span>}
+            <div className="min-w-0"><p className="truncate text-base font-semibold">{preview.name}</p><p className="muted truncate text-sm">{preview.page_name}</p></div></div>
+          <dl className="mt-3 space-y-1 text-sm">
+            {([[<Phone />, preview.phone ?? 'Hidden'], [<Mail />, preview.email ?? 'Hidden']] as [ReactNode, string][]).map(([k, v], i) => (
+              <div key={i} className="flex items-center gap-2 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-stone-400">{k}<dd className={`truncate ${v === 'Hidden' ? 'muted' : 'font-mono text-[13px]'}`}>{v}</dd></div>
             ))}
           </dl>
         </>) : <Spinner />}
       </div>
+    </div>
     </div>
   );
 }
 
 function Head({ title }: { title: string; hint?: string }) {
   return <header><h2 className="text-xl font-semibold tracking-tight">{title}</h2></header>;
-}
-
-/** A role in the Role section: pick it, or delete one of your own after an inline confirm. */
-function RoleRow({ t, on, onPick, onDelete }: { t: Template; on: boolean; onPick: () => void; onDelete?: () => Promise<void> }) {
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className={`flex items-center gap-3 px-4 py-3 transition-colors ${on ? 'bg-brand-50/60 dark:bg-brand-500/10' : ''}`}>
-      <button type="button" aria-pressed={on} onClick={onPick} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-brand-600 bg-brand-600 text-white dark:text-stone-950' : 'border-stone-300 dark:border-stone-600'}`}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
-        <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={40} />
-        <span className="min-w-0 text-sm font-medium">{t.name}</span>
-      </button>
-      {onDelete && (asking ? (
-        <span className="anim-drop flex items-center gap-1.5">
-          <span className="muted hidden text-xs sm:inline">{t.builtin ? "Remove it? You can bring it back." : "Delete this role?"}</span>
-          <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Keep</Button>
-          <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onDelete(); } finally { setBusy(false); setAsking(false); } }}
-            className="h-8 rounded-lg bg-rose-600 px-3 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
-        </span>
-      ) : <IconBtn title={`Delete role ${t.name}`} danger onClick={() => setAsking(true)}><Trash2 /></IconBtn>)}
-    </div>
-  );
 }
 
 function Sum({ icon, label, value, off, warn }: { icon: ReactNode; label: string; value: string; off?: boolean; warn?: boolean }) {
@@ -825,26 +805,6 @@ const ROLE_ICON: Record<string, ReactNode> = {
   chat: <MessagesSquare />, megaphone: <Megaphone />, ban: <Ban />, bookmark: <Bookmark />, headset: <Headset />, star: <Star />, shield: <Shield />, user: <User />,
   users: <Users />, zap: <Zap />, heart: <Heart />, moon: <Moon />, sun: <Sun />, briefcase: <Briefcase />, crown: <Crown />, rocket: <Rocket />,
 };
-// Literal class names, so Tailwind keeps them.
-const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
-  gray: { soft: 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200', solid: 'bg-stone-200 dark:bg-stone-600' },
-  black: { soft: 'bg-stone-900 text-white', solid: 'bg-stone-950' },
-  white: { soft: 'bg-white text-stone-700 ring-1 ring-inset ring-stone-200', solid: 'bg-white ring-1 ring-inset ring-stone-300' },
-  stone: { soft: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300', solid: 'bg-stone-500' },
-  blue: { soft: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300', solid: 'bg-blue-500' },
-  emerald: { soft: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', solid: 'bg-emerald-500' },
-  amber: { soft: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', solid: 'bg-amber-500' },
-  rose: { soft: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', solid: 'bg-rose-500' },
-  violet: { soft: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', solid: 'bg-violet-500' },
-  cyan: { soft: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300', solid: 'bg-cyan-500' },
-  orange: { soft: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', solid: 'bg-orange-500' },
-  pink: { soft: 'bg-pink-100 text-pink-700 dark:bg-pink-500/15 dark:text-pink-300', solid: 'bg-pink-400' },
-};
-/** The animal avatars a role can use. Older roles may still carry one of the icons above. */
-const ANIMALS: Record<string, string> = { tiger, cat, monkey, fox, rabbit, elephant, panda, dog, koala, penguin };
-const ANIMAL_KEYS = Object.keys(ANIMALS);
-const COLOR_KEYS = Object.keys(ROLE_COLOR);
-
 function RoleAvatar({ icon, color, image, size = 32 }: { icon?: string; color?: string; image?: string | null; size?: number }) {
   const bg = (ROLE_COLOR[color ?? 'stone'] ?? ROLE_COLOR.stone).solid;
   // The chosen color is the background, like a profile picture.
@@ -859,79 +819,6 @@ function RoleAvatar({ icon, color, image, size = 32 }: { icon?: string; color?: 
     <span className={`grid shrink-0 place-items-center rounded-full ${(ROLE_COLOR[color ?? 'stone'] ?? ROLE_COLOR.stone).soft}`} style={{ width: size, height: size }}>
       <span className="grid place-items-center [&_svg]:h-full [&_svg]:w-full" style={{ width: s, height: s }}>{ROLE_ICON[icon ?? 'bookmark'] ?? ROLE_ICON.bookmark}</span>
     </span>
-  );
-}
-
-/** Read a picture and shrink it to at most `max` px on its longest side, so the original can be kept for cropping again later. */
-function loadPicture(file: File, max = 512): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      resolve(toData(c, 0.82));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
-    img.src = url;
-  });
-}
-const toData = (c: HTMLCanvasElement, q: number) => { const w = c.toDataURL('image/webp', q); return w.startsWith('data:image/webp') ? w : c.toDataURL('image/jpeg', q); };
-
-const CROP_BOX = 280;
-/** Drag to move and slide to zoom the picture inside the square, then save a 128px crop. */
-function Cropper({ src, onDone, onCancel }: { src: string; onDone: (dataUrl: string) => void; onCancel: () => void }) {
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [off, setOff] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
-  const cancel = useRef(onCancel); cancel.current = onCancel;
-  useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = src; }, [src]);
-  // Escape closes only the cropper, not the settings screen behind it.
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); } };
-    window.addEventListener('keydown', k, true);
-    return () => window.removeEventListener('keydown', k, true);
-  }, []);
-  const scale = img ? Math.max(CROP_BOX / img.width, CROP_BOX / img.height) * zoom : 1;
-  const w = img ? img.width * scale : 0, h = img ? img.height * scale : 0;
-  // Keep the picture covering the whole square.
-  const clamp = (o: { x: number; y: number }) => ({ x: Math.min((w - CROP_BOX) / 2, Math.max(-(w - CROP_BOX) / 2, o.x)), y: Math.min((h - CROP_BOX) / 2, Math.max(-(h - CROP_BOX) / 2, o.y)) });
-  const o = clamp(off);
-  const left = (CROP_BOX - w) / 2 + o.x, top = (CROP_BOX - h) / 2 + o.y;
-  const done = () => {
-    if (!img) return;
-    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
-    c.getContext('2d')!.drawImage(img, -left / scale, -top / scale, CROP_BOX / scale, CROP_BOX / scale, 0, 0, 128, 128);
-    onDone(toData(c, 0.88));
-  };
-  return (
-    <div className="anim-fade fixed inset-0 z-[60] grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={onCancel}>
-      <div className="card anim-pop w-full max-w-sm p-5" role="dialog" aria-label="Crop picture" onMouseDown={(e) => e.stopPropagation()}>
-        <h2 className="font-medium">Crop picture</h2>
-        <p className="muted mb-4 text-sm">Drag to move it. Use the slider to zoom.</p>
-        <div className="relative mx-auto touch-none select-none overflow-hidden rounded-2xl bg-stone-100 dark:bg-stone-800" style={{ width: CROP_BOX, height: CROP_BOX, cursor: drag.current ? 'grabbing' : 'grab' }}
-          data-testid="crop-box"
-          onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, ox: o.x, oy: o.y }; }}
-          onPointerMove={(e) => { const d = drag.current; if (d) setOff(clamp({ x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y })); }}
-          onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-          onWheel={(e) => setZoom((z) => Math.min(4, Math.max(1, z - e.deltaY / 500)))}>
-          {img ? <img src={src} alt="" draggable={false} className="pointer-events-none absolute max-w-none" style={{ left, top, width: w, height: h }} /> : <div className="grid h-full place-items-center"><Spinner /></div>}
-          {/* Avatars are round: the dimmed corners are cut off. */}
-          <div className="pointer-events-none absolute inset-0 rounded-full shadow-[0_0_0_999px_rgb(0_0_0/0.45)] ring-2 ring-inset ring-white/80" />
-        </div>
-        <label className="mt-4 flex items-center gap-3 text-sm">
-          <span className="muted w-10">Zoom</span>
-          <input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1 accent-brand-600" aria-label="Zoom" />
-        </label>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-          <Button onClick={done} disabled={!img}><Check className="h-4 w-4" />Use picture</Button>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -1077,7 +964,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
 }
 
 /** Every role in one place: create, edit and delete them here. */
-function SavedTemplates({ templates, employees, onNew, onEdit }: { templates: ReturnType<typeof useTemplates>; employees: any[]; onNew: () => void; onEdit: (t: Template) => void }) {
+function SavedTemplates({ templates, onNew, onEdit }: { templates: ReturnType<typeof useTemplates>; employees?: any[]; onNew: () => void; onEdit: (t: Template) => void }) {
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -1091,31 +978,43 @@ function SavedTemplates({ templates, employees, onNew, onEdit }: { templates: Re
   const restore = async (t: Template) => {
     try { await api.post(`/api/team/templates/${t.id}/restore`, {}); templates.reload(); } catch (e: any) { setErr(e.message); }
   };
-  const usedBy = (t: Template) => employees.filter((e) => e.access && matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates)?.id === t.id).length;
   return (
-    <Card pad={false} title="Roles"
-      actions={<Button size="sm" variant="secondary" onClick={onNew}><Plus className="h-3.5 w-3.5" />New role</Button>}>
-      <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-        {all.map((t) => (
-          <li key={t.id} className="flex min-h-[64px] items-center gap-3 px-4 py-2 text-sm sm:px-5">
-            <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={40} />
-            <span className="min-w-0 flex-1"><span className="flex items-center gap-2 font-medium">{t.name}{t.builtin && <span className="muted text-[11px] font-normal">Built in</span>}</span></span>
-            {asking !== t.id && <span className="muted hidden shrink-0 text-xs sm:inline">{usedBy(t) ? `${usedBy(t)} ${usedBy(t) === 1 ? 'person' : 'people'}` : 'Not used'}</span>}
-            {asking === t.id ? (
-              <span className="anim-drop flex items-center gap-2">
-                <span className="muted hidden text-xs sm:inline">{t.builtin ? 'Remove it? You can bring it back.' : 'Delete this role? People keep their access.'}</span>
-                <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Keep</Button>
-                <button type="button" disabled={busy} onClick={() => remove(t)} className="h-8 rounded-lg bg-rose-600 px-3 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
-              </span>
-            ) : (
-              <span className="flex items-center gap-0.5">
-                {!t.builtin && <IconBtn title={`Edit role ${t.name}`} onClick={() => onEdit(t)}><Pencil /></IconBtn>}
-                <IconBtn title={`Delete role ${t.name}`} danger onClick={() => setAsking(t.id)}><Trash2 /></IconBtn>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+    <Card pad={false}>
+      {/* Each role is a big picture with its name underneath. Tap one to edit or delete it. */}
+      <div className="flex flex-wrap gap-x-2 gap-y-4 p-5 sm:gap-x-4">
+        {all.map((t) => {
+          const open = asking === t.id || asking === `menu:${t.id}`;
+          return (
+            <div key={t.id} className="flex w-[84px] flex-col items-center sm:w-[96px]">
+              <button type="button" onClick={() => setAsking(open ? null : `menu:${t.id}`)} aria-expanded={open} title={t.name}
+                className="group flex w-full flex-col items-center gap-2 rounded-xl p-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
+                <span className={`rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${open ? 'ring-2 ring-stone-900 dark:ring-white' : 'group-hover:ring-2 group-hover:ring-stone-300 dark:group-hover:ring-stone-600'}`}>
+                  <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={72} />
+                </span>
+                <span className="line-clamp-2 text-center text-sm font-medium leading-tight">{t.name}</span>
+              </button>
+              {asking === `menu:${t.id}` && (
+                <span className="anim-drop mt-1 flex gap-1">
+                  {!t.builtin && <IconBtn title={`Edit role ${t.name}`} onClick={() => { setAsking(null); onEdit(t); }}><Pencil /></IconBtn>}
+                  <IconBtn title={`Delete role ${t.name}`} danger onClick={() => setAsking(t.id)}><Trash2 /></IconBtn>
+                </span>
+              )}
+              {asking === t.id && (
+                <span className="anim-drop mt-1 flex flex-col items-center gap-1">
+                  <button type="button" disabled={busy} onClick={() => remove(t)} className="h-8 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
+                  <button type="button" onClick={() => setAsking(null)} className="muted text-xs hover:underline">Keep</button>
+                </span>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex w-[84px] flex-col items-center sm:w-[96px]">
+          <button type="button" onClick={onNew} className="group flex w-full flex-col items-center gap-2 rounded-xl p-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
+            <span className="grid h-[72px] w-[72px] place-items-center rounded-full border-2 border-dashed border-stone-300 text-stone-400 transition-colors group-hover:border-brand-600 group-hover:text-brand-600 dark:border-stone-600"><Plus className="h-7 w-7" /></span>
+            <span className="text-sm font-medium text-stone-500 group-hover:text-brand-700 dark:text-stone-400">New</span>
+          </button>
+        </div>
+      </div>
       {hidden.length > 0 && (
         <p className="muted flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-stone-100 px-5 py-3 text-xs dark:border-stone-800">Removed:
           {hidden.map((t) => <button key={t.id} type="button" onClick={() => restore(t)} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline dark:text-brand-200"><Plus className="h-3.5 w-3.5" />Bring back {t.name}</button>)}
