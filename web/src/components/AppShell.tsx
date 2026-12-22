@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bell, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, Megaphone, Moon, Search,
+import { Bell, ChevronRight, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, Megaphone, Moon, Search,
   Sun, Tags, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
@@ -11,6 +11,8 @@ import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
 
 interface Item { to: string; label: string; icon: ReactNode; show?: boolean }
+
+const short = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n ?? 0);
 
 export function AppShell() {
   const { me, can, isAdmin, refresh } = useAuth();
@@ -93,18 +95,24 @@ export function AppShell() {
           </div>
         ))}
       </nav>
-      <div className="flex items-center gap-1 border-t border-stone-200 p-2 dark:border-stone-800">
-        {/* Your picture and name open your profile. */}
+      <div className="border-t border-stone-200 p-3 dark:border-stone-800">
+        {/* Your picture and name open your profile; the meter is the team's messages this cycle. */}
         <NavLink to="/profile" title="Your profile" onClick={() => setMobile(false)}
-          className={({ isActive }) => `flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 transition-colors ${isActive ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-100/70 dark:hover:bg-stone-800/60'}`}>
-          <PremiumFrame on={me.subscription?.status === 'active'} title={`${me.tenant?.plan_name} plan`}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={28} /></PremiumFrame>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{me.user.name || 'You'}</span>
-            {/* Messages used this cycle, shared by the whole team. */}
-            <span className="mt-1 flex items-center gap-2" title={`Messages used this cycle: ${fmt(me.usage.used)} of ${fmt(me.usage.limit)}`}>
-              <span className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
-              <span className="shrink-0 font-mono text-[11px] tabular-nums text-stone-500 dark:text-stone-400">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
+          className={({ isActive }) => `group block rounded-xl border p-3 transition-colors ${isActive ? 'border-stone-300 bg-stone-50 dark:border-stone-700 dark:bg-stone-800/60' : 'border-stone-200 hover:border-stone-300 hover:bg-stone-50 dark:border-stone-800 dark:hover:border-stone-700 dark:hover:bg-stone-800/40'}`}>
+          <span className="flex items-center gap-2.5">
+            <PremiumFrame on={me.subscription?.status === 'active'} title={`${me.tenant?.plan_name} plan`}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={30} /></PremiumFrame>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium leading-tight">{me.user.name || 'You'}</span>
+              <span className="muted block truncate text-xs leading-tight">{me.tenant?.plan_name ? `${me.tenant.plan_name} plan` : me.user.email}</span>
             </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-stone-400 transition-transform group-hover:translate-x-0.5" />
+          </span>
+          <span className="mt-3 block" title={`${fmt(me.usage.used)} of ${fmt(me.usage.limit)} messages used this cycle`}>
+            <span className="flex items-baseline justify-between text-[11px]">
+              <span className="text-stone-500 dark:text-stone-400">Messages</span>
+              <span className="tabular-nums text-stone-600 dark:text-stone-300"><b className="font-medium text-stone-900 dark:text-white">{short(me.usage.used)}</b> / {short(me.usage.limit)}</span>
+            </span>
+            <span className="relative mt-1.5 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : pct > 75 ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${Math.max(pct, me.usage.used ? 2 : 0)}%` }} /></span>
           </span>
         </NavLink>
       </div>
