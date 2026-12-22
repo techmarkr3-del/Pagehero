@@ -133,6 +133,7 @@ export function Dashboard() {
 
 /** Pick one Page, or all of them. A list beside the numbers on wide screens, a dropdown on phones. */
 function PageList({ pages, value, onChange }: { pages: any[]; value: string; onChange: (id: string) => void }) {
+  const { can } = useAuth();
   const [term, setTerm] = useState('');
   const shown = pages.filter((p) => p.name.toLowerCase().includes(term.trim().toLowerCase()));
   const row = (on: boolean) => `flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors ${on ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`;
@@ -144,7 +145,7 @@ function PageList({ pages, value, onChange }: { pages: any[]; value: string; onC
         <option value="">All Pages</option>
         {pages.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === 'revoked' ? ' (disconnected)' : ''}</option>)}
       </select>
-      <Card title="Pages" pad={false} className="hidden lg:block" actions={<Link to="/pages" className="text-xs font-medium text-brand-600">Manage</Link>}>
+      <Card title="Pages" pad={false} className="hidden lg:block" actions={can('view_pages') && <Link to="/pages" className="text-xs font-medium text-brand-600">Manage</Link>}>
         {pages.length > 7 && <label className="relative mx-2 mt-2 block"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-stone-400" /><input className="input !pl-8" placeholder="Find a Page" value={term} onChange={(e) => setTerm(e.target.value)} /></label>}
         <div className="max-h-[420px] space-y-0.5 overflow-y-auto p-2">
           {!term && <button className={row(!value)} aria-pressed={!value} onClick={() => onChange('')}>
