@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, ChevronRight, Layers, Megaphone, Search, Table2 } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, ChevronLeft, ChevronRight, Layers, Megaphone, Search, Table2 } from 'lucide-react';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Card, Empty, Loading, StatusBadge, Tabs, usePageTitle } from '../../components/ui';
@@ -45,18 +45,16 @@ export function Dashboard() {
 
   return (
     <div className="mx-auto max-w-[1400px] pb-10 lg:-m-3 2xl:mx-auto">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-medium tracking-[-0.01em]">Dashboard <span className="muted ml-1 text-sm font-normal tracking-normal">{me?.tenant.name}</span></h1>
-        <Tabs value={range} onChange={setRange} items={(['day', 'week', 'month'] as const).map((r) => ({ value: r, label: RANGE_TEXT[r] }))} />
+      {/* On phones the Pages take their own row below the title. */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 md:flex-nowrap">
+        <h1 className="flex-1 text-xl font-medium tracking-[-0.01em] md:flex-none">Dashboard</h1>
+        {data.pages.length > 0 && <div className="order-last w-full min-w-0 md:order-none md:w-auto md:flex-1"><PageSlider pages={data.pages} value={page} onChange={setPage} /></div>}
+        <div className="shrink-0 md:ml-auto"><Tabs value={range} onChange={setRange} items={(['day', 'week', 'month'] as const).map((r) => ({ value: r, label: RANGE_TEXT[r] }))} /></div>
       </div>
       {data.pages.length === 0 ? (
         <Card><Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body={can('connect_pages') ? 'Connect a Facebook Page to see its numbers here.' : 'Ask your admin to give you a Page.'} action={can('connect_pages') && <Link to="/pages"><Button>Connect a Page</Button></Link>} /></Card>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[272px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-0">
-            <PageList pages={data.pages} value={page} onChange={setPage} />
-          </aside>
-          <div className={`min-w-0 space-y-4 transition-opacity ${stale ? 'opacity-50' : ''}`}>
+        <div className={`min-w-0 space-y-4 transition-opacity ${stale ? 'opacity-50' : ''}`}>
             {current && (
               <div className="flex flex-wrap items-center gap-3">
                 <Avatar name={current.name} src={current.picture_url} size={36} />
@@ -122,45 +120,49 @@ export function Dashboard() {
                 )}
               </div>
             )}
-          </div>
         </div>
       )}
     </div>
   );
 }
 
-/** Pick one Page, or all of them. A list beside the numbers on wide screens, a dropdown on phones. */
-function PageList({ pages, value, onChange }: { pages: any[]; value: string; onChange: (id: string) => void }) {
-  const { can } = useAuth();
+/** Pick one Page, or all of them. The row slides sideways when the Pages don't all fit. */
+function PageSlider({ pages, value, onChange }: { pages: any[]; value: string; onChange: (id: string) => void }) {
   const [term, setTerm] = useState('');
+  const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
   const shown = pages.filter((p) => p.name.toLowerCase().includes(term.trim().toLowerCase()));
-  const row = (on: boolean) => `flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors ${on ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`;
-  const total = pages.reduce((t, p) => t + p.unread, 0);
-  const count = (n: number) => n > 0 && <span title={`${n} unread`} className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold tabular-nums text-white">{n > 99 ? '99+' : n}</span>;
+  const measure = () => { const el = row.current; if (el) setMore({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 }); };
+  useEffect(() => {
+    measure();
+    const seen = new ResizeObserver(measure);
+    if (row.current) seen.observe(row.current);
+    return () => seen.disconnect();
+  }, [shown.length]);
+  useEffect(() => { row.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [value]);
+  const slide = (dir: number) => row.current?.scrollBy({ left: dir * row.current.clientWidth * 0.8, behavior: 'smooth' });
+  const chip = (on: boolean) => `flex h-9 shrink-0 items-center gap-2 rounded-full border pl-1.5 pr-3 text-sm font-medium transition-colors ${on ? 'border-brand-600 bg-brand-50 text-brand-800 dark:bg-brand-500/15 dark:text-brand-200' : 'border-stone-200 bg-white hover:bg-stone-100 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800'}`;
+  const arrow = 'grid h-8 w-8 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200/70 disabled:opacity-30 dark:hover:bg-stone-800';
+  const count = (n: number) => n > 0 && <span title={`${n} unread`} className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose-600 px-1 text-[11px] font-semibold tabular-nums text-white">{n > 99 ? '99+' : n}</span>;
+  const slides = more.left || more.right;
   return (
-    <>
-      <select aria-label="Page" className="input lg:hidden" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">All Pages</option>
-        {pages.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === 'revoked' ? ' (disconnected)' : ''}</option>)}
-      </select>
-      <Card title="Pages" pad={false} className="hidden lg:block" actions={can('view_pages') && <Link to="/pages" className="text-xs font-medium text-brand-600">Manage</Link>}>
-        {pages.length > 7 && <label className="relative mx-2 mt-2 block"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-stone-400" /><input className="input !pl-8" placeholder="Find a Page" value={term} onChange={(e) => setTerm(e.target.value)} /></label>}
-        <div className="max-h-[420px] space-y-0.5 overflow-y-auto p-2">
-          {!term && <button className={row(!value)} aria-pressed={!value} onClick={() => onChange('')}>
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-300"><Layers className="h-4 w-4" /></span>
-            <span className="min-w-0 flex-1"><span className="block text-sm font-medium">All Pages</span><span className="muted block text-xs">{plural(pages.length, 'Page')}</span></span>{count(total)}
-          </button>}
-          {shown.map((p) => (
-            <button key={p.id} className={row(value === p.id)} aria-pressed={value === p.id} onClick={() => onChange(p.id)}>
-              <Avatar name={p.name} src={p.picture_url} size={32} />
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium" title={p.name}>{p.name}</span>
-                <span className="muted block truncate text-xs">{p.status === 'revoked' ? 'Disconnected' : plural(p.leads, 'lead')}</span></span>{count(p.unread)}
-            </button>
-          ))}
-          {shown.length === 0 && <p className="muted p-2 text-sm">No Page with that name.</p>}
-        </div>
-      </Card>
-    </>
+    <div className="flex items-center gap-1">
+      {pages.length > 7 && <label className="relative mr-1 w-28 shrink-0"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-stone-400" /><input aria-label="Find a Page" className="input !py-1.5 !pl-8" placeholder="Find" value={term} onChange={(e) => setTerm(e.target.value)} /></label>}
+      {slides && <button className={arrow} aria-label="Earlier Pages" disabled={!more.left} onClick={() => slide(-1)}><ChevronLeft className="h-4 w-4" /></button>}
+      <div ref={row} onScroll={measure} role="group" aria-label="Page" className="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {!term && <button className={chip(!value)} aria-pressed={!value} onClick={() => onChange('')}>
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-300"><Layers className="h-3.5 w-3.5" /></span>All Pages
+        </button>}
+        {shown.map((p) => (
+          <button key={p.id} className={`${chip(value === p.id)} ${p.status === 'revoked' ? 'opacity-60' : ''}`} aria-pressed={value === p.id} onClick={() => onChange(p.id)}
+            title={`${p.name}: ${p.status === 'revoked' ? 'disconnected' : plural(p.leads, 'lead')}`}>
+            <span className="[&>div]:!text-[10px]"><Avatar name={p.name} src={p.picture_url} size={24} /></span><span className="max-w-44 truncate">{p.name}</span>{count(p.unread)}
+          </button>
+        ))}
+        {shown.length === 0 && <p className="muted self-center text-sm">No Page with that name.</p>}
+      </div>
+      {slides && <button className={arrow} aria-label="More Pages" disabled={!more.right} onClick={() => slide(1)}><ChevronRight className="h-4 w-4" /></button>}
+    </div>
   );
 }
 
