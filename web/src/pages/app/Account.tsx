@@ -170,7 +170,7 @@ function SettingCard({ title, text, action, children }: { title: string; text?: 
     </section>
   );
 }
-const actionClass = 'shrink-0 rounded-lg border border-stone-200 bg-white px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
+const actionClass = 'shrink-0 rounded-lg border border-stone-200 bg-surface px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
 const ActionButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className={actionClass}>{children}</button>;
 
 /** Edit your name and picture: pick an animal avatar on a color, or upload and crop a photo. Nothing is saved until Save. */

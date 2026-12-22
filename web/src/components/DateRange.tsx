@@ -49,11 +49,11 @@ export function DateRange<R extends string>({ value, onChange, range, ranges, on
   return (
     <div className="relative" ref={box}>
       <button onClick={() => (open ? close() : show())} aria-expanded={open} aria-label={`Dates: ${label}`}
-        className="flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium shadow-sm transition-colors hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800">
+        className="flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border border-stone-200 bg-surface px-3 text-sm font-medium shadow-sm transition-colors hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800">
         <CalendarDays className="h-4 w-4 text-stone-400" />{label}<ChevronDown className={`h-4 w-4 text-stone-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {panel.shown && (
-        <div className={`absolute right-0 top-full z-20 mt-2 w-[296px] origin-top-right rounded-2xl border border-stone-200/70 bg-white p-3 shadow-xl shadow-stone-900/10 dark:border-stone-800 dark:bg-stone-900 dark:shadow-black/40 ${panel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
+        <div className={`absolute right-0 top-full z-20 mt-2 w-[296px] origin-top-right rounded-2xl border border-stone-200/70 bg-surface p-3 shadow-xl shadow-stone-900/10 dark:border-stone-800 dark:bg-stone-900 dark:shadow-black/40 ${panel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
           <div className="mb-2 grid grid-cols-3 gap-1.5 border-b border-stone-100 pb-3 dark:border-stone-800">
             {ranges.map((r) => <button key={r.value} aria-pressed={!value && range === r.value} onClick={() => { onRange(r.value); close(); }} className={quick(!value && range === r.value)}>{r.label}</button>)}
             {shortcuts.map(([name, d]) => { const on = value?.from === d.from && value.to === d.to; return <button key={name} aria-pressed={on} onClick={() => choose(d.from, d.to)} className={quick(on)}>{name}</button>; })}

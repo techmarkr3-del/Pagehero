@@ -159,7 +159,7 @@ function MoreMenu({ label, items }: { label: string; items: (MenuItem | false)[]
     <div ref={ref} className="relative">
       <IconBtn title={label} onClick={() => setOpen(!open)}><MoreHorizontal /></IconBtn>
       {open && (
-        <div role="menu" className="anim-drop absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900">
+        <div role="menu" className="anim-drop absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-stone-200 bg-surface p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900">
           {list.map((i) => (
             <button key={i.label} type="button" role="menuitem" onClick={() => { setOpen(false); i.onClick(); }}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 ${i.danger ? 'text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}>
@@ -270,7 +270,7 @@ function Segmented<T extends string>({ value, onChange, options, label }: { valu
     <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-stone-200 bg-stone-100 p-0.5 dark:border-stone-800 dark:bg-stone-900">
       {options.map(([v, l]) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={`h-8 whitespace-nowrap rounded-md px-3 text-sm transition-colors ${value === v ? 'bg-white font-medium text-stone-900 shadow-[0_0_0_1px_rgb(28_25_23/0.08)] dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}`}>{l}</button>
+          className={`h-8 whitespace-nowrap rounded-md px-3 text-sm transition-colors ${value === v ? 'bg-surface font-medium text-stone-900 shadow-[0_0_0_1px_rgb(28_25_23/0.08)] dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}`}>{l}</button>
       ))}
     </div>
   );
@@ -340,7 +340,7 @@ function LevelSlider({ value, levels, onChange, label }: { value: string; levels
         return (
           <button key={l.id} type="button" role="radio" aria-checked={on} tabIndex={on || (i < 0 && k === 0) ? 0 : -1} data-level={l.id} onClick={() => onChange(l.id)}
             className={`relative z-10 flex items-center justify-center gap-1 rounded-full text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/40 [&_svg]:h-3.5 [&_svg]:w-3.5 ${filled
-              ? 'text-white dark:text-stone-950' : on ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'} ${on ? 'font-semibold' : ''}`}>
+              ? 'text-white dark:text-stone-950' : on ? 'bg-surface text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'} ${on ? 'font-semibold' : ''}`}>
             {l.icon}<span className={`truncate ${on ? '' : 'hidden sm:inline'}`}>{l.label}</span>
           </button>
         );
@@ -375,7 +375,7 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
       className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-700'}`}>
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${on ? 'left-[22px]' : 'left-0.5'}`} />
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-[left] ${on ? 'left-[22px]' : 'left-0.5'}`} />
     </button>
   );
 }
@@ -473,7 +473,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   const next = at >= 0 && at < nav.length - 1 ? nav[at + 1] : null;
 
   return (
-    <div className="anim-fade fixed inset-0 z-50 flex flex-col bg-white md:flex-row dark:bg-stone-950" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="anim-fade fixed inset-0 z-50 flex flex-col bg-surface md:flex-row dark:bg-stone-950" role="dialog" aria-modal="true" aria-label={title}>
       {/* Sections */}
       <nav className="shrink-0 border-b border-stone-200 bg-stone-50 md:w-64 md:border-b-0 md:border-r lg:w-72 dark:border-stone-800 dark:bg-stone-900/60">
         <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-4 md:block md:px-5 md:pt-10">
@@ -549,7 +549,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   <div className="overflow-hidden rounded-xl border border-stone-200 dark:border-stone-800">
                     {pages.length > 1 && (
                       <label className="flex cursor-pointer items-center gap-3 border-b border-stone-200 bg-stone-50 px-4 py-3 dark:border-stone-800 dark:bg-stone-900/60">
-                        <span className="grid h-9 w-9 place-items-center rounded-lg bg-white text-stone-500 ring-1 ring-stone-200 dark:bg-stone-800 dark:ring-stone-700"><Building2 className="h-4 w-4" /></span>
+                        <span className="grid h-9 w-9 place-items-center rounded-lg bg-surface text-stone-500 ring-1 ring-stone-200 dark:bg-stone-800 dark:ring-stone-700"><Building2 className="h-4 w-4" /></span>
                         <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">All Pages</span><span className="muted block text-xs">{value.page_ids.length} of {pages.length} turned on</span></span>
                         <Toggle label="All Pages" on={allPages} onChange={() => onChange({ ...value, page_ids: allPages ? [] : pages.map((p) => p.id) })} />
                       </label>
@@ -689,7 +689,7 @@ function CustomerPreview({ preview }: { preview: any }) {
   return (
     <div>
     <p className="muted mb-1.5 flex items-center gap-1.5 text-xs"><Eye className="h-3.5 w-3.5" />What they see</p>
-    <div key={nudge} className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors duration-700 dark:bg-stone-900 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
+    <div key={nudge} className={`overflow-hidden rounded-2xl border bg-surface shadow-sm transition-colors duration-700 dark:bg-stone-900 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
       <div className="p-4">
         {preview ? (<>
           <div className="flex items-center gap-3">{preview.photo_mode === 'hide' ? <Avatar name="?" size={52} />
@@ -723,7 +723,7 @@ function Sum({ icon, label, value, off, warn }: { icon: ReactNode; label: string
 /** The bar at the bottom of the access screen. */
 function SaveBar({ children, note }: { children: ReactNode; note?: ReactNode }) {
   return (
-    <div className="border-t border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:px-10 dark:border-stone-800 dark:bg-stone-950/95">
+    <div className="border-t border-stone-200 bg-surface/95 px-4 py-3 backdrop-blur md:px-10 dark:border-stone-800 dark:bg-stone-950/95">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-end gap-3">
         {note && <span className="mr-auto text-sm">{note}</span>}
         {children}
