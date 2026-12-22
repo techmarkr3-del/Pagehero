@@ -215,9 +215,13 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
     <Modal open onClose={onClose} title="Edit profile">
       <form onSubmit={save} className="space-y-5">
         {/* Live preview of how your team will see you. */}
-        <div className="flex flex-col items-center gap-2 pt-1">
-          <Avatar name={name || me?.user.email || '?'} src={avatar} size={96} />
-          <p className="max-w-full truncate text-sm font-medium">{name.trim() || 'Your name'}</p>
+        <div className="flex items-center gap-4">
+          <Avatar name={name || me?.user.email || '?'} src={avatar} size={80} />
+          <div className="min-w-0 flex-1">
+            <Field label="Your name" hint="Your team sees this name and picture.">
+              <input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
+            </Field>
+          </div>
         </div>
 
         <div role="tablist" className="flex gap-1 rounded-lg bg-stone-100 p-1 dark:bg-stone-800">{tabBtn('avatar', 'Avatar')}{tabBtn('photo', 'Photo')}</div>
@@ -268,9 +272,6 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
         )}
         {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setAvatar(d); setSource(crop); setCrop(null); setTab('photo'); }} />}
 
-        <Field label="Your name" hint="Your team sees this name and picture.">
-          <input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
-        </Field>
         <ErrorNote error={err} />
         <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-4 dark:border-stone-800">
           {avatar ? <button type="button" className="text-sm text-stone-500 hover:text-stone-800 dark:hover:text-stone-200" onClick={() => { setAvatar(null); setSource(null); }}>Use initials</button> : <span />}
