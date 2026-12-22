@@ -12,7 +12,7 @@ import { issueToken, consumeToken, peekToken } from '../lib/tokens.js';
 import { sendEmail } from '../lib/email.js';
 import { config } from '../config.js';
 import { addConnection } from '../lib/realtime.js';
-import { workspaceUsage } from '../lib/quota.js';
+import { SUB_STATUS, workspaceUsage } from '../lib/quota.js';
 import { ADMIN_ONLY, ALL_PERMISSIONS, PERMISSIONS } from '../lib/permissions.js';
 import { accessFromLegacy, accessSchema, cleanPermissions, limitsSchema, saveAccess, saveLimits } from '../lib/access.js';
 import { joinableOwner } from '../lib/invites.js';
@@ -92,7 +92,7 @@ auth.post('/logout', async (req, res) => {
 auth.get('/me', requireUser, async (req, res) => {
   const a = req.actor!;
   const t = await one(`SELECT t.id, t.name, t.status, p.key AS plan_key, p.name AS plan_name FROM tenants t LEFT JOIN plans p ON p.id=t.plan_id WHERE t.id=$1`, [a.tenantId]);
-  const sub = await one(`SELECT status, renews_at FROM subscriptions WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 1`, [a.tenantId]);
+  const sub = await one(`SELECT ${SUB_STATUS} AS status, renews_at FROM subscriptions WHERE tenant_id=$1 ORDER BY created_at DESC LIMIT 1`, [a.tenantId]);
   const u = await one('SELECT email_verified_at, avatar FROM users WHERE id=$1', [a.userId]);
   // Support contact comes from Super Admin > Settings > Support; env vars are only the fallback.
   const support = (await one(`SELECT value FROM platform_settings WHERE key='support'`))?.value as { whatsapp?: string; email?: string } | undefined;

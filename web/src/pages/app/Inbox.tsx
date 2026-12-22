@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, Pause, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
-import { useApi, useRealtime } from '../../lib/hooks';
+import { useApi, useDraft, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { handlesSound } from '../../lib/sounds';
-import { Avatar, Button, Empty, ErrorNote, Modal, Pop, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
-import { ago, renderTemplate } from '../../lib/format';
+import { Avatar, Button, Empty, ErrorNote, Loading, Modal, Pop, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { ago, exampleHint, fmt, renderTemplate, startingValues } from '../../lib/format';
 import { calm, useListMotion } from '../../lib/motion';
 import { clock, EmojiPicker, isEmojiOnly, LiveWaveform, MAX_VOICE_SECONDS, useVoiceRecorder, VoicePreview, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
 
@@ -47,7 +47,42 @@ export function Inbox() {
   });
 
   const select = (id: string) => { setSp({ lead: id }); api.post(`/api/leads/${id}/read`).then(() => list.setData((d: any) => d && { ...d, items: d.items.map((l: any) => (l.id === id ? { ...l, unread_count: 0 } : l)) })); };
-  const current = list.data?.items.find((l: any) => l.id === active);
+  // The open chat may not be in the loaded part of the list: an older one opened by link, or one just read in Unread.
+  const listed = list.data?.items.find((l: any) => l.id === active);
+  const [opened, setOpened] = useState<any>(null);
+  const [openErr, setOpenErr] = useState<string | null>(null);
+  const current = listed ?? (opened?.id === active ? opened : undefined);
+  const latest = useRef(active);
+  latest.current = active;
+  const refreshLead = async (id: string) => {
+    const lead = await api.get(`/api/leads/${id}`);
+    if (latest.current === id) setOpened(lead);
+    list.setData((d: any) => d && { ...d, items: d.items.map((l: any) => (l.id === id ? { ...l, ...lead } : l)) });
+  };
+  useEffect(() => { if (listed) setOpened(listed); }, [listed]);
+  const openMissing = () => { setOpenErr(null); if (active) refreshLead(active).catch((e) => { if (latest.current === active) setOpenErr(e.message); }); };
+  useEffect(() => { setOpenErr(null); if (active && !current && (list.data || list.error)) openMissing(); }, [active, !!current, !!list.data, !!list.error]);
+
+  // More chats load as the list is scrolled. Read chats have left the server's Unread list, so they don't count there.
+  const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const [ended, setEnded] = useState(false);
+  const url = useRef('');
+  url.current = `/api/leads?${qs}`;
+  useEffect(() => { setMore('idle'); setEnded(false); }, [url.current]);
+  const items: any[] = list.data?.items ?? [];
+  const hasMore = !!list.data && !ended && items.length < list.data.total;
+  const loadMore = async () => {
+    if (more === 'loading' || !hasMore) return;
+    const from = url.current;
+    setMore('loading');
+    try {
+      const next = await api.get(`${from}&offset=${view === 'unread' ? items.filter((l) => l.unread_count > 0).length : items.length}`);
+      if (url.current !== from) return;
+      if (next.items.length < 100) setEnded(true);
+      list.setData((d: any) => { const have = new Set(d.items.map((l: any) => l.id)); return { total: next.total, items: [...d.items, ...next.items.filter((l: any) => !have.has(l.id))] }; });
+      setMore('idle');
+    } catch { if (url.current === from) setMore('failed'); }
+  };
   // A chat with a new message glides to the top instead of the whole list jumping.
   const rows = useListMotion<HTMLDivElement>(list.data?.items.map((l: any) => l.id));
 
@@ -73,8 +108,8 @@ export function Inbox() {
             </select>
           </div>
         </div>
-        <div ref={rows} className="relative flex-1 overflow-y-auto">
-          {list.loading && !list.data ? <Spinner /> : !list.data?.items.length ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No chats yet" body="New Messenger chats show up here." /> :
+        <div ref={rows} className="relative flex-1 overflow-y-auto" onScroll={(e) => { const el = e.currentTarget; if (more === 'idle' && el.scrollHeight - el.scrollTop - el.clientHeight < 600) loadMore(); }}>
+          {list.error && !list.data ? <Loading error={list.error} retry={list.reload} /> : list.loading && !list.data ? <Spinner /> : !list.data?.items.length ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No chats yet" body="New Messenger chats show up here." /> :
             list.data.items.map((l: any) => (
               <button key={l.id} data-row={l.id} onClick={() => select(l.id)}
                 className={`flex w-full gap-3 border-b border-stone-100 px-3 py-3 text-left transition-colors dark:border-stone-800 ${l.id === active ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-50 dark:hover:bg-stone-800/50'}`}>
@@ -87,10 +122,15 @@ export function Inbox() {
                 {l.unread_count > 0 && <span key={l.unread_count} title={`${l.unread_count} unread`} aria-label={`${l.unread_count} unread`} className="anim-badge mt-1 grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold tabular-nums text-white">{l.unread_count > 99 ? '99+' : l.unread_count}</span>}
               </button>
             ))}
+          {hasMore && (
+            <button onClick={loadMore} disabled={more === 'loading'} className="muted w-full px-3 py-4 text-center text-xs font-medium hover:text-brand-600">
+              {more === 'loading' ? 'Loading more…' : more === 'failed' ? 'Could not load more. Try again' : `Showing ${fmt(items.length)} of ${fmt(list.data.total)}. Load more`}
+            </button>
+          )}
         </div>
       </aside>
       </div>
-      {current ? <Thread key={current.id} lead={current} onChanged={list.reload} onBack={() => { sp.delete('lead'); setSp(sp); }} listOpen={listOpen} onToggleList={toggleList} /> : (
+      {current ? <Thread key={current.id} lead={current} onChanged={() => refreshLead(current.id).catch(() => {})} onBack={() => { sp.delete('lead'); setSp(sp); }} listOpen={listOpen} onToggleList={toggleList} /> : openErr ? <div className="hidden flex-1 md:block"><Loading error={openErr} retry={openMissing} /></div> : (
         <div className="hidden flex-1 items-center justify-center md:flex"><Empty icon={<MessagesSquare className="h-5 w-5" />} title="Pick a chat" /></div>
       )}
     </div>
@@ -153,7 +193,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const { can, isAdmin } = useAuth();
   const msgs = useApi<any>(`/api/leads/${lead.id}/messages`);
   const canned = useApi<any[]>('/api/canned-replies');
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`reply:${lead.id}`);
   const [err, setErr] = useState<string | null>(null);
   const [needsAgent, setNeedsAgent] = useState(false);
   const [sending, setSending] = useState(false);
@@ -173,6 +213,8 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const box = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const lastTyping = useRef(0);
+  // A reply that was left unfinished may be several lines long.
+  useEffect(() => { const el = box.current; if (el && text) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } }, []);
   const canReply = can('reply_conversations');
   const customer = lead.name || 'Messenger user';
   const emojiRef = useDismiss(emojiOpen, () => setEmojiOpen(false));
@@ -540,8 +582,18 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
   const candidates: any[] = isAdmin ? (team.data?.employees ?? []).filter((e: any) => e.status === 'active') : (assignable.data ?? []).filter((e: any) => e.page_ids.includes(lead.page_id));
   const [assignErr, setAssignErr] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>(lead.labels.map((l: any) => l.id));
-  const [notes, setNotes] = useState(lead.notes ?? '');
+  const [notes, setNotes] = useDraft(`note:${lead.id}`, lead.notes ?? '');
+  const [noteErr, setNoteErr] = useState<string | null>(null);
+  const unsaved = notes !== (lead.notes ?? '');
   const [saved, setSaved] = useState(false);
+  // Labels can change outside this panel, such as when the customer writes STOP.
+  const labelKey = lead.labels.map((l: any) => l.id).join();
+  useEffect(() => {
+    const ids = labelKey ? labelKey.split(',') : [];
+    setSel(ids);
+    if (labels.data && ids.some((id: string) => !labels.data!.some((l) => l.id === id))) labels.reload();
+  }, [labelKey]);
+  const optedOut = !!lead.opted_out_at || lead.labels.some((l: any) => l.name.toLowerCase() === 'opted out');
   const toggle = async (id: string) => {
     const next = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
     setSel(next);
@@ -561,6 +613,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
         <p className="mt-3 font-semibold">{lead.name || 'Messenger user'}</p>
         {lead.name_masked && <p className="muted text-xs">Name hidden</p>}
       </div>
+      {optedOut && <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Opted out. Campaigns skip this customer{lead.opted_out_at ? ' until they write START' : ''}.</p>}
       <div className="mt-5 space-y-2.5">
         <Detail icon={<Building2 />} title="Page">{lead.page_name}</Detail>
         {lead.phone && <Detail icon={<Phone />} title="Phone"><a href={`tel:${lead.phone}`} className="hover:underline">{lead.phone}</a></Detail>}
@@ -581,7 +634,9 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
         <>
           <p className="mb-1.5 mt-6 flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400"><StickyNote className="h-3.5 w-3.5" />Notes</p>
           <textarea className="input" rows={4} value={notes} disabled={!can('add_notes')} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} placeholder="Only your team sees this" />
-          {can('add_notes') && <Button size="sm" variant="secondary" className="mt-2" onClick={async () => { await api.put(`/api/leads/${lead.id}/notes`, { notes }); setSaved(true); }}><Swap id={saved}>{saved ? <><Check className="h-3.5 w-3.5" />Saved</> : 'Save'}</Swap></Button>}
+          {can('add_notes') && <Button size="sm" variant="secondary" className="mt-2" onClick={async () => { setNoteErr(null); try { await api.put(`/api/leads/${lead.id}/notes`, { notes }); sessionStorage.removeItem(`draft:note:${lead.id}`); setSaved(true); onChanged(); } catch (e: any) { setNoteErr(e.message); } }}><Swap id={saved}>{saved ? <><Check className="h-3.5 w-3.5" />Saved</> : 'Save'}</Swap></Button>}
+          {unsaved && !saved && <span className="muted ml-2 text-xs">Not saved yet</span>}
+          <ErrorNote error={noteErr} />
         </>
       )}
       {(isAdmin ? !!team.data : can('assign_leads') && !!assignable.data) && (
@@ -622,16 +677,16 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
   return (
     <Modal open={open} onClose={onClose} title="Send template">
       <div className="space-y-3">
-        <select className="input" value={tid} onChange={(e) => { setTid(e.target.value); const x = options.find((o) => o.id === e.target.value); setVals(x ? [...x.example_values] : []); }}>
+        <select className="input" value={tid} onChange={(e) => { setTid(e.target.value); const x = options.find((o) => o.id === e.target.value); setVals(x ? startingValues(x, lead.name && !lead.name_masked ? lead.name : '{name}') : []); }}>
           <option value="">Choose a template…</option>{options.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.language})</option>)}
         </select>
         {!options.length && <p className="muted text-sm">No approved templates for this Page yet.</p>}
         {t && <>
-          {Array.from({ length: t.variables_count }).map((_, i) => <input key={i} className="input" placeholder={`Value for {{${i + 1}}}`} value={vals[i] ?? ''} onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); }} />)}
-          <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals)}</div>
+          {Array.from({ length: t.variables_count }).map((_, i) => <input key={i} className="input" placeholder={exampleHint(t, i)} aria-label={`Value for {{${i + 1}}}`} value={vals[i] ?? ''} onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); }} />)}
+          <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals.map((v) => v.replace(/\{name\}/g, '[customer’s name]')))}</div>
         </>}
         <ErrorNote error={err} />
-        <div className="flex justify-end"><Button onClick={send} disabled={!t} loading={sending}><Send className="h-4 w-4" />Send</Button></div>
+        <div className="flex justify-end"><Button onClick={send} disabled={!t || vals.some((v) => !v.trim())} loading={sending}><Send className="h-4 w-4" />Send</Button></div>
       </div>
     </Modal>
   );

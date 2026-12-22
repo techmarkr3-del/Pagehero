@@ -5,12 +5,15 @@ import path from 'node:path';
 import { q, one, tx } from '../db.js';
 import { assertPageAccess, leadScope } from '../lib/actor.js';
 import { alerts, dashboard, datesProblem, type DashboardRange } from '../services/dashboard.js';
-import { workspaceUsage } from '../lib/quota.js';
+import { SUB_STATUS, workspaceUsage } from '../lib/quota.js';
+import { REPLY_ALERT_MINUTES } from '../services/replyAlerts.js';
 import { pageQuery, parse, z } from '../lib/validate.js';
 import { ROLE_COLORS } from '../lib/access.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { presentLead, visibilityFor } from '../lib/masking.js';
 import { audit } from '../lib/audit.js';
+import { carriedDays } from '../services/billing.js';
+import { explainLogError } from '../meta/client.js';
 import { issueToken } from '../lib/tokens.js';
 import { sendEmail } from '../lib/email.js';
 import { config } from '../config.js';
@@ -65,15 +68,27 @@ workspace.get('/logs', async (req, res) => {
   let where = 'ml.tenant_id=$1';
   if (a.pageIds) { params.push(a.pageIds); where += ` AND ml.page_id = ANY($${params.length}::uuid[])`; }
   if (a.role === 'employee' && !a.can('view_employee_activity')) { params.push(a.userId); where += ` AND ml.sent_by_user_id=$${params.length}`; }
-  if (req.query.status) { params.push(String(req.query.status)); where += ` AND ml.status=$${params.length}`; }
+  if (req.query.page_id) { const id = String(req.query.page_id); await assertPageAccess(a, id); params.push(id); where += ` AND ml.page_id=$${params.length}`; }
   if (req.query.campaign_id) { params.push(String(req.query.campaign_id)); where += ` AND ml.campaign_id::text=$${params.length}`; }
-  const total = (await one(`SELECT count(*)::int n FROM message_logs ml WHERE ${where}`, params)).n;
-  const rows = await q(`SELECT ml.*, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link, l.name, l.psid, l.profile_pic_url, t.name AS template_name, c.name AS campaign_name
+  // Counted before the status filter, so each status tab can show its own number.
+  const counts = await one(`SELECT count(*)::int AS all, count(*) FILTER (WHERE ml.status='sent')::int AS sent, count(*) FILTER (WHERE ml.status='failed')::int AS failed FROM message_logs ml WHERE ${where}`, params);
+  let total = counts.all;
+  if (req.query.status) {
+    params.push(String(req.query.status)); where += ` AND ml.status=$${params.length}`;
+    total = (await one(`SELECT count(*)::int n FROM message_logs ml WHERE ${where}`, params)).n;
+  }
+  const rows = await q(`SELECT ml.id, ml.page_id, ml.lead_id, ml.campaign_id, ml.kind, ml.status, ml.message_id, ml.error, ml.sent_at,
+                               p.name AS page_name, p.picture_url AS page_picture_url, l.name, l.psid, l.profile_pic_url,
+                               t.name AS template_name, c.name AS campaign_name, u.name AS sent_by
                           FROM message_logs ml LEFT JOIN pages p ON p.id=ml.page_id LEFT JOIN leads l ON l.id=ml.lead_id
-                          LEFT JOIN templates t ON t.id=ml.template_id LEFT JOIN campaigns c ON c.id=ml.campaign_id
+                          LEFT JOIN templates t ON t.id=ml.template_id LEFT JOIN campaigns c ON c.id=ml.campaign_id LEFT JOIN users u ON u.id=ml.sent_by_user_id
                          WHERE ${where} ORDER BY ml.sent_at DESC LIMIT ${limit} OFFSET ${offset}`, params);
   const v = visibilityFor(a);
-  res.json({ total, items: rows.map((r) => { const p = presentLead({ ...r, labels: [], name: r.name ?? '', psid: r.psid ?? '' }, v); return { ...r, lead_name: p.name, psid: p.psid, page_name: p.page_name, profile_pic_url: undefined, page_picture_url: undefined, page_link: undefined }; }) });
+  res.json({ total, counts, items: rows.map((r) => {
+    // The lead's own name is dropped: only the name this viewer may see is sent.
+    const { name, ...p } = presentLead({ ...r, name: r.name ?? '', psid: r.psid ?? '' }, v);
+    return { ...p, lead_name: name, psid: r.psid ? p.psid : null, ...(r.error ? explainLogError(r.error) : {}) };
+  }) });
 });
 
 // ───── Notifications ─────
@@ -88,6 +103,18 @@ workspace.post('/notifications/read', async (req, res) => {
   const a = req.actor!;
   await q(`UPDATE notifications SET read_at=now() WHERE tenant_id=$1 AND (user_id IS NULL OR user_id=$2) AND read_at IS NULL`, [a.tenantId, a.userId]);
   res.json({ ok: true });
+});
+
+/** How long a customer may wait for a reply before this person is told. null is off. */
+workspace.get('/profile/reply-alert', async (req, res) => {
+  const a = req.actor!; a.require('view_inbox');
+  res.json({ minutes: (await one('SELECT reply_alert_minutes AS m FROM users WHERE id=$1', [a.userId])).m });
+});
+workspace.put('/profile/reply-alert', async (req, res) => {
+  const a = req.actor!; a.require('view_inbox');
+  const { minutes } = parse(z.object({ minutes: z.number().refine((m) => REPLY_ALERT_MINUTES.includes(m), 'Pick one of the listed times').nullable() }), req.body);
+  await q(`UPDATE users SET reply_alert_since = CASE WHEN $2::int IS NULL THEN NULL ELSE COALESCE(reply_alert_since, now()) END, reply_alert_minutes=$2 WHERE id=$1`, [a.userId, minutes]);
+  res.json({ minutes });
 });
 
 // ───── Profile ─────
@@ -162,14 +189,16 @@ workspace.get('/referrals', requireCustomerAdmin, async (req, res) => {
 workspace.get('/billing', requireCustomerAdmin, async (req, res) => {
   const a = req.actor!;
   const plans = await q(`SELECT * FROM plans ORDER BY sort`);
-  const sub = await one(`SELECT s.*, p.key, p.name FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.tenant_id=$1 ORDER BY s.created_at DESC LIMIT 1`, [a.tenantId]);
+  const sub = await one(`SELECT s.*, ${SUB_STATUS.replaceAll('status', 's.status')} AS status, p.key, p.name FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.tenant_id=$1 ORDER BY s.created_at DESC LIMIT 1`, [a.tenantId]);
   const payments = await q(`SELECT p.id, p.amount_usd, p.method, p.status, p.review_note, p.created_at, p.reviewed_at, pl.name AS plan_name
                              FROM payments p JOIN plans pl ON pl.id=p.plan_id WHERE p.tenant_id=$1 ORDER BY p.created_at DESC`, [a.tenantId]);
   const settings = Object.fromEntries((await q(`SELECT key, value FROM platform_settings WHERE key IN ('bank','crypto','support')`)).map((r) => [r.key, r.value]));
   const t = await one('SELECT plan_id FROM tenants WHERE id=$1', [a.tenantId]);
   const wallet = (settings as any).crypto?.wallet_address;
   const crypto_qr = wallet ? await QRCode.toDataURL(wallet, { margin: 1, width: 320 }) : null;
-  res.json({ crypto_qr, plans: plans.map((p) => (p.key === 'custom' ? { ...p, price_usd: null, is_current: p.id === t.plan_id } : { ...p, is_current: p.id === t.plan_id })),
+  // What an early payment adds on top of its 30 days, per plan.
+  const carried = Object.fromEntries(await Promise.all(plans.map(async (p) => [p.key, Math.floor(await carriedDays(a.tenantId, p))])));
+  res.json({ crypto_qr, carried_days: carried, plans: plans.map((p) => (p.key === 'custom' ? { ...p, price_usd: null, is_current: p.id === t.plan_id } : { ...p, is_current: p.id === t.plan_id })),
     subscription: sub, payments, usage: await workspaceUsage(a.tenantId), payment_details: settings });
 });
 
@@ -183,12 +212,23 @@ workspace.post('/billing/payments', requireCustomerAdmin, upload.single('receipt
   if (!mime || !['image/png', 'image/jpeg', 'image/webp', 'application/pdf'].includes(mime)) throw badRequest('Receipt must be a PNG, JPEG, WEBP or PDF file');
   if (b.method === 'crypto' && !b.crypto_tx_id) throw badRequest('Enter the transaction ID (TXID) for crypto payments');
   if (await one(`SELECT 1 FROM payments WHERE tenant_id=$1 AND status='pending'`, [a.tenantId])) throw conflict('You already have a payment under review');
+  // One transfer pays once. A rejected payment frees its ID, so a mistake can be corrected.
+  const txid = b.method === 'crypto' ? b.crypto_tx_id!.replace(/^0x/i, '').toLowerCase() : null;
+  const usedTxid = (db?: any) => one(`SELECT 1 FROM payments WHERE regexp_replace(lower(crypto_tx_id), '^0x', '')=$1 AND status<>'rejected'`, [txid], db);
+  if (txid && await usedTxid()) throw conflict('This transaction ID was already used for a payment. Check it, or contact support.');
   const plan = await one('SELECT * FROM plans WHERE key=$1', [b.plan_key]);
   const key = newObjectKey(`receipts/${a.tenantId}`, mime === 'application/pdf' ? '.pdf' : path.extname(`x.${mime.split('/')[1]}`));
   await storage.put(key, req.file.buffer, mime);
-  const p = await one(`INSERT INTO payments (tenant_id, user_id, plan_id, amount_usd, method, receipt_key, receipt_mime, crypto_tx_id)
-                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, status, created_at`,
-    [a.tenantId, a.userId, plan.id, plan.price_usd, b.method, key, mime, b.crypto_tx_id ?? null]);
+  const p = await tx(async (db) => {
+    // Two submissions at the same moment wait for each other here.
+    if (txid) {
+      await q('SELECT pg_advisory_xact_lock(hashtext($1))', [`txid:${txid}`], db);
+      if (await usedTxid(db)) throw conflict('This transaction ID was already used for a payment. Check it, or contact support.');
+    }
+    return one(`INSERT INTO payments (tenant_id, user_id, plan_id, amount_usd, method, receipt_key, receipt_mime, crypto_tx_id)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, status, created_at`,
+      [a.tenantId, a.userId, plan.id, plan.price_usd, b.method, key, mime, txid ? b.crypto_tx_id : null], db);
+  });
   await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'payment.submitted', resourceType: 'payment', resourceId: p.id, metadata: { plan: b.plan_key, method: b.method }, req });
   res.status(201).json(p);
 });

@@ -1,10 +1,10 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { q, one, tx } from '../db.js';
 import { parse, uuid, z, pageQuery } from '../lib/validate.js';
 import { assertPageAccess, type Actor } from '../lib/actor.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
-import { audienceCount, resumeCampaign, scheduleLaunch } from '../services/campaigns.js';
-import { assertCanSend } from '../lib/quota.js';
+import { audienceCount, audienceOf, resumeCampaign, scheduleLaunch } from '../services/campaigns.js';
+import { assertCanSend, assertPlanActive } from '../lib/quota.js';
 import { audit } from '../lib/audit.js';
 import { detectPromotional } from '../lib/templateValidation.js';
 import { config } from '../config.js';
@@ -50,7 +50,8 @@ campaigns.post('/audience-preview', async (req, res) => {
   res.json({ count: await audienceCount(a, spec) });
 });
 
-campaigns.post('/', async (req, res) => {
+/** Creates a campaign, or saves a draft again (and sends it) when `draftId` is given. */
+async function saveCampaign(req: Request, draftId?: string) {
   const a = req.actor!; a.require('create_campaigns');
   const b = parse(audienceBody.extend({
     name: z.string().trim().min(1).max(120), template_id: uuid, variable_values: z.array(z.string().max(300)).max(20).default([]),
@@ -84,13 +85,19 @@ campaigns.post('/', async (req, res) => {
   const needsApproval = b.launch && a.role === 'employee' && (!a.can('run_campaigns') || a.access.campaign_approval);
   const status = !b.launch ? 'draft' : needsApproval ? 'pending_approval' : 'scheduled';
   const c = await tx(async (db) => {
-    const c = await one(`INSERT INTO campaigns (tenant_id, created_by, name, template_id, variable_values, status, scheduled_at, total_recipients)
-                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [a.tenantId, a.userId, b.name, t.id, JSON.stringify(b.variable_values.slice(0, t.variables_count)), status, scheduledAt, count], db);
+    const values = [a.tenantId, a.userId, b.name, t.id, JSON.stringify(b.variable_values.slice(0, t.variables_count)), status, scheduledAt, count, b.include_label_ids.length + b.exclude_label_ids.length];
+    // Whoever saves a draft owns it from then on: the audience was checked with their access. It counts for the day it is sent.
+    const c = draftId
+      ? await one(`UPDATE campaigns SET created_by=$2, name=$3, template_id=$4, variable_values=$5, status=$6, scheduled_at=$7, total_recipients=$8, audience_labels=$9, created_at=now()
+                    WHERE tenant_id=$1 AND id=$10 AND status='draft' RETURNING *`, [...values, draftId], db)
+      : await one(`INSERT INTO campaigns (tenant_id, created_by, name, template_id, variable_values, status, scheduled_at, total_recipients, audience_labels)
+                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, values, db);
+    if (!c) throw badRequest('This campaign is no longer a draft');
+    if (draftId) for (const table of ['campaign_pages', 'campaign_audience_labels']) await q(`DELETE FROM ${table} WHERE campaign_id=$1`, [c.id], db);
     for (const p of b.page_ids) await q('INSERT INTO campaign_pages VALUES ($1,$2)', [c.id, p], db);
     for (const l of b.include_label_ids) await q(`INSERT INTO campaign_audience_labels VALUES ($1,$2,'include')`, [c.id, l], db);
     for (const l of b.exclude_label_ids) await q(`INSERT INTO campaign_audience_labels VALUES ($1,$2,'exclude')`, [c.id, l], db);
-    await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'campaign.created', resourceType: 'campaign', resourceId: c.id, metadata: { status, audience: count }, req }, db);
+    await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: draftId ? 'campaign.draft_saved' : 'campaign.created', resourceType: 'campaign', resourceId: c.id, metadata: { status, audience: count }, req }, db);
     return c;
   });
   if (status === 'scheduled') {
@@ -101,7 +108,30 @@ campaigns.post('/', async (req, res) => {
     const admins = await q(`SELECT id FROM users WHERE tenant_id=$1 AND role='customer_admin' AND status='active'`, [a.tenantId]);
     for (const ad of admins) await notify(a.tenantId, { userId: ad.id, kind: 'campaign_approval', title: `${a.name || a.email} needs approval for “${b.name}”`, link: '/campaigns' });
   }
-  res.status(201).json(c);
+  return c;
+}
+
+campaigns.post('/', async (req, res) => { res.status(201).json(await saveCampaign(req)); });
+
+async function loadDraft(a: Actor, id: string) {
+  a.require('create_campaigns');
+  const c = await loadCampaign(a, id);
+  if (c.status !== 'draft') throw badRequest('This campaign is no longer a draft');
+  return c;
+}
+
+/** Everything the campaign steps need to carry on with a draft. */
+campaigns.get('/:id/draft', async (req, res) => {
+  const c = await loadDraft(req.actor!, req.params.id);
+  const spec = await audienceOf(c.id);
+  res.json({ id: c.id, name: c.name, template_id: c.template_id, variable_values: c.variable_values, scheduled_at: c.scheduled_at,
+    page_ids: spec.pageIds, include_label_ids: spec.includeLabelIds, exclude_label_ids: spec.excludeLabelIds,
+    labels_missing: spec.includeLabelIds.length + spec.excludeLabelIds.length < (c.audience_labels ?? 0) });
+});
+
+campaigns.put('/:id', async (req, res) => {
+  const c = await loadDraft(req.actor!, req.params.id);
+  res.json(await saveCampaign(req, c.id));
 });
 
 /** Customer Admin approval step for create → review → run separation. */
@@ -111,7 +141,7 @@ campaigns.post('/:id/approve', async (req, res) => {
   const c = await loadCampaign(a, req.params.id);
   if (!['pending_approval', 'draft'].includes(c.status)) throw badRequest('Campaign is not awaiting approval');
   if (c.scheduled_at && new Date(c.scheduled_at).getTime() > Date.now() + config.campaignScheduleMaxDays * 86400000) throw badRequest('Schedule is too far ahead');
-  await assertCanSend(a, c.total_recipients, { campaign: true });
+  await assertCanSend(a, c.total_recipients, { campaign: true, campaignId: c.id });
   await q(`UPDATE campaigns SET status='scheduled', approved_by=$2 WHERE id=$1`, [c.id, a.userId]);
   await scheduleLaunch(c.id, c.scheduled_at && new Date(c.scheduled_at) > new Date() ? new Date(c.scheduled_at) : null);
   await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'campaign.launched', resourceType: 'campaign', resourceId: c.id, metadata: { approved: true }, req });
@@ -131,7 +161,7 @@ campaigns.post('/:id/resume', async (req, res) => {
   const a = req.actor!; a.require('run_campaigns');
   const c = await loadCampaign(a, req.params.id);
   if (c.status !== 'paused') throw badRequest('Campaign is not paused');
-  await q(`UPDATE campaigns SET status='sending' WHERE id=$1`, [c.id]);
+  await assertPlanActive(a.tenantId);
   await resumeCampaign(c.id);
   res.json({ ok: true });
 });

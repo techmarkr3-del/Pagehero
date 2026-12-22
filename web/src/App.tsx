@@ -16,7 +16,8 @@ import { Inbox } from './pages/app/Inbox';
 import { Library } from './pages/app/Library';
 import { CampaignDetail, CampaignList, CampaignWizard } from './pages/app/Campaigns';
 import { Logs } from './pages/app/Logs';
-import { Activity, Billing, Profile, Referrals } from './pages/app/Account';
+import { Activity } from './pages/app/Activity';
+import { Billing, Profile, Referrals } from './pages/app/Account';
 import { Employees } from './pages/app/Team';
 import { AdminAccount, AdminAccounts, AdminAudit, AdminLayout, AdminLogin, AdminOverview, AdminPayments, AdminPlans, AdminSettings } from './pages/admin/Admin';
 

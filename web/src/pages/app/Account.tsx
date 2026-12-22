@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Volume2, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, Loader2, MessageSquare, Pencil, Upload, Volume2, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
@@ -53,7 +53,7 @@ export function Profile() {
     <div className="mx-auto max-w-3xl space-y-4 pb-16 lg:pb-0">
       <ProfileHeader />
       <UsageTiles />
-      <div id="account" className="scroll-mt-20 space-y-4"><AccountRows /></div>
+      <div id="account" className="card scroll-mt-20 divide-y divide-stone-100 px-5 py-1 dark:divide-stone-800"><AccountRows /></div>
     </div>
   );
 }
@@ -111,7 +111,7 @@ function UsageTiles() {
   );
 }
 
-/** Email, password and Facebook Pages, one card each, opening in place. */
+/** Email, password, Facebook Pages and sounds: slim rows in one card, opening in place. */
 function AccountRows() {
   const { me, refresh, can } = useAuth();
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
@@ -127,7 +127,7 @@ function AccountRows() {
   const connected = (pages.data ?? []).filter((p) => p.status === 'active').length;
   return (
     <>
-      <SettingCard title="Email" text={me?.user.email} action={open !== 'email' && <ActionButton onClick={() => setOpen('email')}>Change</ActionButton>}>
+      <SettingRow title="Email" text={me?.user.email} action={open !== 'email' && <ActionButton onClick={() => setOpen('email')}>Change</ActionButton>}>
         <Collapse open={open === 'email'}>
           <form onSubmit={run('email', () => api.post('/api/profile/email', { email }), 'Check the new inbox for a confirmation link.')}>
             <div className="flex gap-2"><input className="input" type="email" placeholder="new@email.com" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button></div>
@@ -135,8 +135,8 @@ function AccountRows() {
           </form>
         </Collapse>
         {msg.email && <p className="anim-drop text-sm text-emerald-600">{msg.email}</p>}<ErrorNote error={err.email} />
-      </SettingCard>
-      <SettingCard title="Password" text="Change the password you sign in with." action={open !== 'pw' && <ActionButton onClick={() => setOpen('pw')}>Change</ActionButton>}>
+      </SettingRow>
+      <SettingRow title="Password" text="••••••••" action={open !== 'pw' && <ActionButton onClick={() => setOpen('pw')}>Change</ActionButton>}>
         <Collapse open={open === 'pw'}>
           <form onSubmit={run('pw', () => api.post('/api/profile/password', pw), 'Password updated. Other sessions were signed out.')} className="space-y-2">
             <div className="grid gap-2 sm:grid-cols-2">
@@ -148,17 +148,35 @@ function AccountRows() {
           </form>
         </Collapse>
         {msg.pw && <p className="anim-drop text-sm text-emerald-600">{msg.pw}</p>}<ErrorNote error={err.pw} />
-      </SettingCard>
-      {can('view_pages') && <SettingCard title="Facebook Pages" text={`${connected} ${connected === 1 ? 'Page' : 'Pages'} connected to Page Hero.`}
+      </SettingRow>
+      {can('view_pages') && <SettingRow title="Facebook Pages" text={`${connected} connected`}
         action={<Link to="/pages" className={actionClass}>{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
-      <SettingCard title="Sounds" text="Saved on this device.">
-        <div className="divide-y divide-stone-100 dark:divide-stone-800">
-          <SoundRow kind="message" label="New messages" />
-          <SoundRow kind="notification" label="Notifications" />
-        </div>
-        <p className="muted mt-3 text-xs">Your own sound can be any audio file up to 10 MB. The first {MAX_CLIP_SECONDS} seconds play.</p>
-      </SettingCard>
+      {can('view_inbox') && <ReplyAlertRow />}
+      <SoundRow kind="message" label="Message sound" />
+      <SoundRow kind="notification" label="Notification sound" />
+      <p className="muted py-2.5 text-xs">Sounds are saved on this device. You can upload an audio file up to 10 MB; the first {MAX_CLIP_SECONDS} seconds play.</p>
     </>
+  );
+}
+
+const WAITS = [[5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours']] as const;
+/** Get a notification when a customer waits this long and nobody has replied. */
+function ReplyAlertRow() {
+  const { data, setData, error } = useApi<{ minutes: number | null }>('/api/profile/reply-alert');
+  const [err, setErr] = useState<string | null>(null);
+  const pick = async (minutes: number | null) => {
+    const before = data;
+    setErr(null); setData({ minutes });
+    try { await api.put('/api/profile/reply-alert', { minutes }); } catch (x: any) { setData(before); setErr(x.message); }
+  };
+  return (
+    <SettingRow title="Late reply alert" text="Notify me if no one replies within" action={
+      <select className="input !h-8 !w-28 shrink-0 !py-0 sm:!w-36" aria-label="Notify me if no one replies within" disabled={!data} value={data?.minutes ?? ''} onChange={(e) => pick(e.target.value ? Number(e.target.value) : null)}>
+        <option value="">Off</option>
+        {WAITS.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+      </select>}>
+      <ErrorNote error={err ?? error} />
+    </SettingRow>
   );
 }
 
@@ -176,43 +194,41 @@ function SoundRow({ kind, label }: { kind: SoundKind; label: string }) {
     setErr(null); setBusy(true);
     try { await uploadSound(kind, file); sync(); previewSound(kind, 'custom'); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
-  const linkClass = 'text-xs text-brand-600 hover:underline disabled:opacity-50';
+  const iconClass = 'shrink-0 rounded-lg p-2 text-stone-500 transition-colors hover:bg-stone-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-stone-800';
   return (
-    <div className="py-2.5 last:pb-0">
-      <div className="flex items-center gap-2">
+    <div className="py-2">
+      <div className="flex items-center gap-1.5">
         <div className="min-w-0 flex-1">
-          <label htmlFor={`sound-${kind}`} className="block text-sm">{label}</label>
-          <div className="mt-0.5 flex gap-3">
-            <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} aria-label={`${own ? 'Replace your' : 'Upload your own'} sound for ${label.toLowerCase()}`} className={linkClass}>{busy ? 'Saving…' : own ? 'Replace' : 'Upload your own'}</button>
-            {own && !busy && <button type="button" onClick={() => { setErr(null); removeSound(kind); sync(); }} aria-label={`Remove your sound for ${label.toLowerCase()}`} className={linkClass}>Remove</button>}
-          </div>
-          <input ref={fileRef} type="file" accept="audio/*" hidden aria-label={`Sound file for ${label.toLowerCase()}`} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+          <label htmlFor={`sound-${kind}`} className="block text-sm font-medium">{label}</label>
+          {own && !busy && <button type="button" onClick={() => { setErr(null); removeSound(kind); sync(); }} aria-label={`Remove your ${label.toLowerCase()}`} className="mt-0.5 block text-xs text-brand-600 hover:underline">Remove my sound</button>}
+          <input ref={fileRef} type="file" accept="audio/*" hidden aria-label={`File for ${label.toLowerCase()}`} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
-        <select id={`sound-${kind}`} className="input !w-36 truncate" value={sound} onChange={(e) => pick(e.target.value)}>
+        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} title={own ? 'Replace your sound' : 'Upload your own sound'} aria-label={`${own ? 'Replace your' : 'Upload your own'} ${label.toLowerCase()}`} className={iconClass}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}</button>
+        <select id={`sound-${kind}`} className="input !h-8 !w-28 truncate !py-0 sm:!w-36" value={sound} onChange={(e) => pick(e.target.value)}>
           {own && <option value="custom">{own.name}</option>}
           {SOUNDS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           <option value="none">No sound</option>
         </select>
-        <button type="button" disabled={sound === 'none'} onClick={() => previewSound(kind, sound)} title="Play sound" aria-label={`Play the sound for ${label.toLowerCase()}`}
-          className="rounded-lg p-2 text-stone-500 transition-colors hover:bg-stone-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-stone-800"><Volume2 className="h-4 w-4" /></button>
+        <button type="button" disabled={sound === 'none'} onClick={() => previewSound(kind, sound)} title="Play sound" aria-label={`Play the ${label.toLowerCase()}`} className={iconClass}><Volume2 className="h-4 w-4" /></button>
       </div>
       <ErrorNote error={err} />
     </div>
   );
 }
 
-function SettingCard({ title, text, action, children }: { title: string; text?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+function SettingRow({ title, text, action, children }: { title: string; text?: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
-    <section className="card px-5 py-4">
-      <div className="flex items-center gap-4">
-        <div className="min-w-0 flex-1"><h2 className="font-semibold">{title}</h2>{text && <p className="muted mt-0.5 truncate text-sm">{text}</p>}</div>
+    <section className="py-2">
+      <div className="flex min-h-8 items-center gap-4">
+        <div className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-4"><h2 className="shrink-0 text-sm font-medium sm:w-36">{title}</h2>{text && <p className="muted truncate text-xs sm:text-sm">{text}</p>}</div>
         {action}
       </div>
-      {children && <div className="mt-2 empty:hidden">{children}</div>}
+      {children && <div className="my-2 empty:hidden">{children}</div>}
     </section>
   );
 }
-const actionClass = 'press shrink-0 rounded-lg border border-stone-200 bg-surface px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
+const actionClass = 'press shrink-0 rounded-lg border border-stone-200 bg-surface px-3 py-1 text-sm font-medium transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
 const ActionButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className={actionClass}>{children}</button>;
 
 /** Edit your name and picture: pick an animal avatar on a color, or upload and crop a photo. Nothing is saved until Save. */
@@ -357,12 +373,12 @@ export function Billing() {
             ))}</tbody></table>
         )}
       </Card>
-      <Presence>{plan && <PaymentModal plan={plan} details={data.payment_details} qr={data.crypto_qr} onClose={() => { setPlan(null); reload(); }} />}</Presence>
+      <Presence>{plan && <PaymentModal plan={plan} carried={data.carried_days?.[plan.key] ?? 0} details={data.payment_details} qr={data.crypto_qr} onClose={() => { setPlan(null); reload(); }} />}</Presence>
     </div>
   );
 }
 
-function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any; qr: string; onClose: () => void }) {
+function PaymentModal({ plan, carried, details, qr, onClose }: { plan: any; carried: number; details: any; qr: string; onClose: () => void }) {
   const [method, setMethod] = useState<'bank_transfer' | 'crypto'>('bank_transfer');
   const [file, setFile] = useState<File | null>(null);
   const [txid, setTxid] = useState('');
@@ -386,6 +402,7 @@ function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any;
           {details.support?.whatsapp && <a className="mt-3 inline-block text-sm text-brand-600" href={`https://wa.me/${details.support.whatsapp.replace(/\D/g, '')}`}>Payment stuck? Message support</a>}</div>
       ) : (
         <div className="space-y-4">
+          {carried > 0 && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">The time left on your current plan adds about {carried} {carried === 1 ? 'day' : 'days'} to the new 30 days.</p>}
           <Tabs value={method} onChange={setMethod} items={[{ value: 'bank_transfer', label: <span className="flex items-center gap-1.5"><Landmark className="h-4 w-4" />Bank transfer</span> }, { value: 'crypto', label: <span className="flex items-center gap-1.5"><Wallet className="h-4 w-4" />USDT (TRC20)</span> }]} />
           {method === 'bank_transfer' ? (
             <div key="bank" className="anim-fade"><Row k="Bank" v={bank.bank_name} /><Row k="Account name" v={bank.account_name} /><Row k="Account number" v={bank.account_number} /><Row k="IBAN" v={bank.iban} /><Row k="Amount" v={`${plan.price_usd} USD`} /></div>
@@ -406,22 +423,5 @@ function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any;
         </div>
       )}
     </Modal>
-  );
-}
-
-export function Activity() {
-  const { data, error, reload } = useApi<any[]>('/api/team/audit?limit=200');
-  if (!data) return <Loading error={error} retry={reload} />;
-  return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader title="Activity log" subtitle="Key actions in your workspace." />
-      <Card pad={false}><div className="overflow-x-auto"><table className="w-full">
-        <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">When</th><th className="th">Who</th><th className="th">Action</th><th className="th">Details</th><th className="th">IP</th></tr></thead>
-        <tbody className="divide-y divide-stone-100 text-sm dark:divide-stone-800">{data.map((a) => (
-          <tr key={a.id}><td className="td whitespace-nowrap text-xs">{dt(a.created_at)}</td><td className="td text-xs">{a.actor_name || a.actor_email || a.actor_role}<br /><span className="muted">{a.actor_role.replace('_', ' ')}</span></td>
-            <td className="td font-mono text-xs">{a.action}</td><td className="td max-w-md truncate text-xs muted" title={JSON.stringify(a.metadata_json)}>{Object.keys(a.metadata_json ?? {}).length ? JSON.stringify(a.metadata_json) : ''}</td><td className="td muted text-xs">{a.ip_address}</td></tr>
-        ))}</tbody>
-      </table></div></Card>
-    </div>
   );
 }

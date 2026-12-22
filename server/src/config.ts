@@ -48,8 +48,10 @@ export const config = {
     pass: process.env.SMTP_PASS ?? '',
     from: process.env.SMTP_FROM ?? 'Page Hero <no-reply@pagehero.local>',
   },
-  // Campaign pacing: messages per second per Page. Keep conservative.
+  // Campaign pacing: messages per second per workspace. Keep conservative.
   sendRatePerSecond: Number(process.env.SEND_RATE_PER_SECOND ?? 5),
+  // How many workspaces send at the same time. Each uses a database connection while it sends.
+  sendLanes: Math.max(1, Number(process.env.SEND_LANES ?? 4)),
   workerPollMs: Number(process.env.WORKER_POLL_MS ?? 500),
   campaignScheduleMaxDays: 3,
   trial: { days: 7, messages: 1000, employees: 1 },

@@ -256,3 +256,21 @@ describe('Super Admin accounts', () => {
     expect((await signupAs(email)).r.status).toBe(201);
   });
 });
+
+describe('activity log', () => {
+  it('names who was changed, filters by group and stays inside the workspace', async () => {
+    const A = await signup(), B = await signup();
+    const pages = await connectPages(A.c);
+    const emp = await makeEmployee(A.c, ['view_inbox'], [pages[0].id]);
+    await A.c.put(`/api/team/employees/${emp.id}`).send({ page_ids: [pages[0].id, pages[1].id] });
+    const team = (await A.c.get('/api/team/audit?group=team')).body;
+    expect(team.items.find((i: any) => i.action === 'employee.pages_changed')).toMatchObject({ actor_name: 'Owner', target_name: 'Emp' });
+    expect(team.items.every((i: any) => /^(employee|access_template)\./.test(i.action))).toBe(true);
+    const all = (await A.c.get('/api/team/audit?limit=1')).body;
+    expect(all.items).toHaveLength(1);
+    expect(all.total).toBeGreaterThan(team.total);
+    expect((await A.c.get('/api/team/audit?group=nope')).status).toBe(400);
+    expect((await B.c.get('/api/team/audit?group=team')).body.total).toBe(0);
+    expect((await emp.c.get('/api/team/audit')).status).toBe(403);
+  });
+});

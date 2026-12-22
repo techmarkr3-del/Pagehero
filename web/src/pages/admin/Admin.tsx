@@ -253,6 +253,7 @@ export function AdminPlans() {
   const save = async (p: any) => {
     const e = edits[p.key] ?? {};
     const num = (v: any) => (v === '' ? null : Number(v));
+    if ('price_usd' in e && num(e.price_usd) === 0 && Number(p.price_usd) !== 0 && !confirm(`Set the price of ${p.name} to $0? Customers could take it without paying.`)) return;
     setNote(null);
     try {
     await api.put(`/api/admin/plans/${p.key}`, { ...('name' in e ? { name: e.name } : {}), ...('price_usd' in e ? { price_usd: num(e.price_usd) } : {}), ...('monthly_message_quota' in e ? { monthly_message_quota: num(e.monthly_message_quota) } : {}), ...('employee_seat_limit' in e ? { employee_seat_limit: num(e.employee_seat_limit) } : {}), ...('is_public' in e ? { is_public: e.is_public } : {}) });

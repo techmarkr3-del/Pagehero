@@ -5,12 +5,12 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { useListMotion } from '../../lib/motion';
-import { Button, Card, Empty, ErrorNote, PageHeader, Spinner } from '../../components/ui';
+import { Button, Card, Empty, ErrorNote, Loading, PageHeader, Spinner } from '../../components/ui';
 
 const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#64748b'];
 
 export function Labels() {
-  const { data, loading, reload } = useApi<any[]>('/api/labels');
+  const { data, error, loading, reload } = useApi<any[]>('/api/labels');
   const { can } = useAuth();
   const [name, setName] = useState('');
   const [color, setColor] = useState(COLORS[0]);
@@ -19,7 +19,7 @@ export function Labels() {
   const rows = useListMotion<HTMLUListElement>(data?.map((l) => l.id));
   const add = async () => { setErr(null); try { await api.post('/api/labels', { name, color }); setName(''); reload(); } catch (e: any) { setErr(e.message); } };
   const save = async () => { await api.put(`/api/labels/${edit.id}`, { name: edit.name, color: edit.color }); setEdit(null); reload(); };
-  const remove = async (l: any) => { if (confirm(`Delete label “${l.name}”? It is removed from all leads.`)) { await api.del(`/api/labels/${l.id}`); reload(); } };
+  const remove = async (l: any) => { if (confirm(`Delete label “${l.name}”? It is removed from all leads.`)) { setErr(null); try { await api.del(`/api/labels/${l.id}`); reload(); } catch (e: any) { setErr(e.message); } } };
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Labels" subtitle="Tag leads in chats and use them in campaigns." />
@@ -34,7 +34,7 @@ export function Labels() {
         </Card>
       )}
       <Card pad={false}>
-        {loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Tags className="h-5 w-5" />} title="No labels yet" body="Try “VIP” or “Follow up”." /> : (
+        {error && !data ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Tags className="h-5 w-5" />} title="No labels yet" body="Try “VIP” or “Follow up”." /> : (
           <ul ref={rows} className="divide-y divide-stone-100 dark:divide-stone-800">
             {data.map((l) => (
               <li key={l.id} data-row={l.id} className="flex items-center gap-4 px-5 py-3">

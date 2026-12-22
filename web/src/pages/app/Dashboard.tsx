@@ -178,7 +178,7 @@ function ReplySpeed({ r, before }: { r: any; before: string }) {
 }
 
 /** Pick one Page, or all of them: a button with the current Page that opens a list of pictures and names. */
-function PagePicker({ pages, value, onChange }: { pages: any[]; value: string; onChange: (id: string) => void }) {
+export function PagePicker({ pages, value, onChange }: { pages: any[]; value: string; onChange: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState('');
   const close = () => { setOpen(false); setTerm(''); };
