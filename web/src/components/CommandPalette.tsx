@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { api } from '../lib/api';
 import { Avatar, StatusBadge, usePresence } from './ui';
 import { useAuth } from '../lib/auth';
 
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CommandPalette({ open, instant, onClose }: { open: boolean; instant?: boolean; onClose: () => void }) {
   const [term, setTerm] = useState('');
   const [res, setRes] = useState<any>(null);
   const nav = useNavigate();
@@ -16,17 +16,20 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     return () => clearTimeout(t);
   }, [term]);
   const { shown, closing } = usePresence(open);
+  // People who use the shortcut open this all day, so for them it is simply there, and simply gone.
+  const still = useRef(false);
+  if (open) still.current = !!instant;
   // Clear the search once it has faded out, so the closing panel doesn't change under the eye.
   useEffect(() => { if (!shown) setTerm(''); }, [shown]);
-  if (!shown) return null;
+  if (!shown || (closing && still.current)) return null;
   const go = (to: string) => { nav(to); onClose(); };
   // Only offer screens this person can open.
   const pagesNav = ([['Dashboard', '/dashboard', can('view_dashboard')], ['Inbox', '/inbox', can('view_inbox')], ['Campaigns', '/campaigns', can('create_campaigns') || can('view_campaign_results')],
     ['New campaign', '/campaigns/new', can('create_campaigns')], ['Library', '/library', true], ['Leads', '/leads', can('view_leads')], ['Billing', '/billing', isAdmin]] as [string, string, boolean][])
     .filter(([, , ok]) => ok);
   return (
-    <div className={`fixed inset-0 z-50 flex items-start justify-center bg-stone-950/50 p-4 pt-[12vh] backdrop-blur-sm ${closing ? 'anim-fade-out' : 'anim-fade'}`} onMouseDown={closing ? undefined : onClose}>
-      <div className={`card w-full max-w-xl overflow-hidden ${closing ? 'anim-pop-out' : 'anim-pop'}`} onMouseDown={(e) => e.stopPropagation()}>
+    <div className={`fixed inset-0 z-50 flex items-start justify-center bg-stone-950/50 p-4 pt-[12vh] backdrop-blur-sm ${still.current ? '' : closing ? 'anim-fade-out' : 'anim-fade'}`} onMouseDown={closing ? undefined : onClose}>
+      <div className={`card w-full max-w-xl overflow-hidden ${still.current ? '' : closing ? 'anim-modal-out' : 'anim-modal'}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-3 border-b border-stone-200 px-4 dark:border-stone-800">
           <Search className="h-4 w-4 text-stone-400" />
           <input autoFocus value={term} onChange={(e) => setTerm(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onClose()}

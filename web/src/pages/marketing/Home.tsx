@@ -18,9 +18,9 @@ import dashboardDark from '../../assets/landing/dashboard-dark.webp';
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 const focusOnField = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
-const btnPrimary = `inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-accent px-5 font-medium text-white transition-[background-color,transform] duration-150 ease-out hover:bg-accent-hover active:scale-[0.98] dark:text-paper ${focus}`;
-const btnSecondary = `inline-flex h-12 items-center justify-center rounded-lg border border-hair bg-paper-card px-5 font-medium text-ink transition-colors duration-150 hover:bg-paper-raised ${focus}`;
-const btnOnField = `inline-flex h-14 items-center justify-center gap-2 rounded-lg bg-[#f3f4f6] px-7 text-lg font-medium text-[#0f6b5c] transition-[background-color,transform] duration-150 ease-out hover:bg-white active:scale-[0.98] ${focusOnField}`;
+const btnPrimary = `inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-accent px-5 font-medium text-white transition-[background-color,scale] duration-150 ease-out hover:bg-accent-hover active:scale-[0.97] dark:text-paper ${focus}`;
+const btnSecondary = `inline-flex h-12 items-center justify-center rounded-lg border border-hair bg-paper-card px-5 font-medium text-ink transition-[background-color,scale] duration-150 ease-out hover:bg-paper-raised active:scale-[0.97] ${focus}`;
+const btnOnField = `inline-flex h-14 items-center justify-center gap-2 rounded-lg bg-[#f3f4f6] px-7 text-lg font-medium text-[#0f6b5c] transition-[background-color,scale] duration-150 ease-out hover:bg-white active:scale-[0.97] ${focusOnField}`;
 const h2 = 'text-balance text-[40px] font-medium leading-[1.05] tracking-[-0.03em] sm:text-[64px]';
 const lead = 'mt-4 max-w-xl text-lg leading-7 text-ink-2';
 const shot = 'block w-full rounded-2xl border border-hair shadow-[0_40px_80px_-32px_rgb(7_48_42/0.55)]';
@@ -139,12 +139,12 @@ export function Home() {
               ['Who can receive messages?', 'Only people who have already messaged your Page on Messenger. We never send SMS, email or other channels.'],
               ['Is my data safe with my team?', 'You decide which Pages and leads each employee sees, and can mask customer names, photos and Page details. These rules are enforced on our servers, not just hidden in the screen.'],
               ['What happens to my Facebook connection?', 'We store your Page token encrypted. It can stop working if you change your Facebook password, remove the app, or Meta takes action on the Page. If that happens, reconnect the Page from the Pages screen.']].map(([q, a]) => (
-              <details key={q} className="group">
+              <details key={q} className="faq group">
                 <summary className={`flex cursor-pointer list-none items-center justify-between gap-4 rounded-md py-5 font-medium ${focus} [&::-webkit-details-marker]:hidden`}>
                   {q}
                   <ChevronDown className="h-4 w-4 shrink-0 text-ink-3 transition-transform duration-200 ease-out group-open:rotate-180" strokeWidth={1.75} />
                 </summary>
-                <p className="anim-drop -mt-1 max-w-2xl pb-6 text-sm leading-6 text-ink-2">{a}</p>
+                <p className="-mt-1 max-w-2xl pb-6 text-sm leading-6 text-ink-2">{a}</p>
               </details>
             ))}
           </div>

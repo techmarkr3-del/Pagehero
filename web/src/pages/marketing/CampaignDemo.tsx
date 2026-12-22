@@ -66,7 +66,7 @@ export function CampaignDemo({ heading }: { heading: string }) {
             <p className="mt-5 flex items-center gap-2 text-sm opacity-80"><Tag className="h-4 w-4" strokeWidth={1.75} />People labelled “New order” or “Booking”</p>
             <p key={text} className="anim-msg mt-4 min-h-[5.5rem] rounded-2xl rounded-bl-[4px] bg-[#efe9de] px-5 py-4 text-[#1f1b16]">{text}</p>
             <button onClick={run} disabled={running}
-              className={`mt-5 flex h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-[#4fb39c] text-lg font-medium text-[#161513] transition-[background-color,transform] hover:bg-[#6cc4ae] active:scale-[0.98] disabled:opacity-60 ${focus}`}>
+              className={`mt-5 flex h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-[#4fb39c] text-lg font-medium text-[#161513] transition-[background-color,scale] duration-150 ease-out hover:bg-[#6cc4ae] active:scale-[0.97] disabled:opacity-60 ${focus}`}>
               {done ? <RotateCcw className="h-5 w-5" strokeWidth={2} /> : <Megaphone className={`h-5 w-5 ${running ? 'anim-nudge' : ''}`} strokeWidth={2} />}
               {running ? 'Sending' : done ? 'Run it again' : 'Run campaign'}
             </button>

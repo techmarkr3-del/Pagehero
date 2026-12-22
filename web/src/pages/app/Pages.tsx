@@ -4,7 +4,7 @@ import { Building2, Info, MessageSquarePlus } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, Field, Modal, PageHeader, Spinner, StatusBadge } from '../../components/ui';
+import { Avatar, Button, Card, Empty, ErrorNote, Field, Modal, PageHeader, Presence, Spinner, StatusBadge } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
 
 const errors: Record<string, string> = { state: 'The Facebook sign-in expired or was tampered with. Please try again.', cancelled: 'Facebook connection was cancelled.', exchange: 'Facebook did not return any Pages. Check you granted access and try again.', forbidden: 'You do not have permission to connect Pages.' };
@@ -27,11 +27,11 @@ export function PagesScreen() {
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Facebook Pages" subtitle="Your connected Facebook Pages."
         actions={can('connect_pages') && <Button onClick={connect} loading={busy} className="bg-[#1877F2] hover:bg-[#166fe5]">Connect with Facebook</Button>} />
-      {sp.get('connected') && <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Connected {sp.get('connected')} Page(s). New Messenger conversations will appear in your inbox.</p>}
+      {sp.get('connected') && <p className="anim-drop mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Connected {sp.get('connected')} Page(s). New Messenger conversations will appear in your inbox.</p>}
       {sp.get('error') && <div className="mb-4"><ErrorNote error={errors[sp.get('error')!] ?? 'Could not connect Facebook.'} /></div>}
       {sp.get('welcome') && !data?.length && <p className="mb-4 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">Welcome to Page Hero! Start by connecting your first Facebook Page.</p>}
       <Card pad={false}>
-        {loading ? <Spinner /> : !data?.length ? (
+        {loading && !data ? <Spinner /> : !data?.length ? (
           <Empty icon={<Building2 className="h-5 w-5" />} title="No Pages connected" body="Sign in with Facebook and pick your Pages." />
         ) : (
           <ul className="divide-y divide-stone-100 dark:divide-stone-800">
@@ -50,7 +50,7 @@ export function PagesScreen() {
         )}
       </Card>
       <p className="muted mt-4 flex gap-2 text-xs"><Info className="h-4 w-4 shrink-0" />Page connections use a long-lived token that usually keeps working, but Facebook can invalidate it if you change your password, remove the app, or Meta takes action on the Page. If that happens, the Page shows as revoked. Reconnect it here.</p>
-      <SimulateModal page={sim} onClose={() => setSim(null)} />
+      <Presence>{sim && <SimulateModal page={sim} onClose={() => setSim(null)} />}</Presence>
     </div>
   );
 }
@@ -60,13 +60,12 @@ function SimulateModal({ page, onClose }: { page: any; onClose: () => void }) {
   const [text, setText] = useState('Hi! Can you confirm my booking for Saturday?');
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
-  if (!page) return null;
   const send = async () => {
     setErr(null);
     try { await api.post(`/api/pages/${page.id}/simulate-inbound`, { name, text }); setOk(true); } catch (e: any) { setErr(e.message); }
   };
   return (
-    <Modal open onClose={() => { setOk(false); onClose(); }} title={`Simulate an inbound message to ${page.name}`}>
+    <Modal open onClose={onClose} title={`Simulate an inbound message to ${page.name}`}>
       <p className="muted mb-4 text-sm">Test mode only. Sends a fake message to your chats.</p>
       <div className="space-y-3">
         <Field label="Customer name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>

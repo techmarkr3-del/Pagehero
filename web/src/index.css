@@ -15,6 +15,8 @@
   --color-brand-800: #08453c;
   --color-brand-900: #07302a;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /* App surfaces: cards and panels, and the page behind them */
   --color-surface: #f3f4f6;
   --color-canvas: #e1e4e8;
@@ -83,44 +85,68 @@
   --color-field-ink: var(--field-ink);
 }
 
-/* Motion: one curve, short durations. Each class plays once when its element appears.
-   Entrances use fill-mode "backwards", so nothing (no transform) stays applied after they finish
-   and fixed-position dialogs inside an animated screen still cover the whole window. */
+/* Motion. Entering and leaving use --ease-out, things that move across the screen use --ease-in-out, and app motion
+   stays under 300ms. Panels, menus and dialogs are transitions, so one that is closed while it opens turns around from
+   where it is. The rest are keyframes that play once. Nothing keeps a transform afterwards, so fixed-position dialogs
+   inside an animated screen still cover the whole window. */
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes fade-in { from { opacity: 0; } }
 /* A small side-to-side nudge, used when a setting changes what a preview shows. */
 @keyframes nudge { 0%, 100% { transform: none; } 20% { transform: translateX(-4px) rotate(-0.4deg); } 40% { transform: translateX(4px) rotate(0.4deg); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
 @keyframes page-in { from { opacity: 0; transform: translateY(4px); } }
-@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
-@keyframes slide-in-left { from { transform: translateX(-100%); } }
+@keyframes step-in { from { opacity: 0; transform: translateX(var(--step-from, 16px)); } }
 @keyframes msg-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 @keyframes grow-up { from { transform: scaleY(0); } }
 @keyframes drop-in { from { opacity: 0; transform: translateY(-4px); } }
-@keyframes pop-up { from { opacity: 0; transform: translateY(4px) scale(0.96); } }
-@keyframes badge-in { from { opacity: 0; transform: scale(0.6); } }
-@keyframes fade-out { to { opacity: 0; } }
-@keyframes slide-out-left { to { transform: translateX(-100%); } }
-@keyframes pop-out { to { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes badge-in { from { opacity: 0; transform: scale(0.8); } }
+@keyframes swap-in { from { opacity: 0; transform: scale(0.8); filter: blur(2px); } }
+@keyframes draw { from { stroke-dashoffset: 23; } }
 
 .rise { animation: rise 480ms var(--ease-out) both; }
-.anim-fade { animation: fade-in 160ms ease-out backwards; }
 .anim-nudge { animation: nudge 420ms var(--ease-out); }
 .anim-page { animation: page-in 220ms var(--ease-out) backwards; }
-.anim-pop { animation: pop-in 180ms var(--ease-out) backwards; }
-.anim-drawer { animation: slide-in-left 220ms var(--ease-out) backwards; }
+/* The next step comes in from the right, the one before from the left (--step-from). */
+.anim-step { animation: step-in 240ms var(--ease-out) backwards; }
 .anim-msg { animation: msg-in 220ms var(--ease-out) backwards; }
 .anim-drop { animation: drop-in 180ms var(--ease-out) backwards; }
-.anim-grow { transform-origin: bottom; animation: grow-up 500ms var(--ease-out) backwards; }
-/* Panels that open upward from their button (reaction bar, emoji picker). */
-.anim-pop-up { animation: pop-up 160ms var(--ease-out) backwards; }
-/* Counts and reaction badges as they appear or change. */
-.anim-badge { animation: badge-in 200ms var(--ease-out) backwards; }
-/* Exits: a dialog stays on screen for these few frames after it is closed. Both last 120ms (EXIT_MS in ui.tsx). */
-.anim-fade-out { animation: fade-out 120ms ease-in forwards; pointer-events: none; }
-.anim-pop-out { animation: pop-out 120ms ease-in forwards; }
-.anim-drawer-out { animation: slide-out-left 120ms ease-in forwards; }
+.anim-grow { transform-origin: bottom; animation: grow-up 400ms var(--ease-out) var(--delay, 0ms) backwards; }
+/* Counts, check marks and reaction badges as they appear or change. */
+.anim-badge { animation: badge-in 200ms var(--ease-out) var(--delay, 0ms) backwards; }
+/* One icon or word taking the place of another. The blur hides the seam. */
+.anim-swap { animation: swap-in 180ms var(--ease-out) backwards; }
 /* Spinners wait a moment, so a quick load never flashes one. */
-.anim-wait { animation: fade-in 200ms ease-out 180ms backwards; }
+.anim-wait { animation: fade-in 200ms var(--ease-out) 180ms backwards; }
+/* A check mark that draws itself, for the few moments worth celebrating. */
+.anim-draw path { stroke-dasharray: 23; animation: draw 420ms var(--ease-in-out) 120ms backwards; }
+
+/* Things that open and close. The "-out" class takes over while usePresence (ui.tsx) keeps the element on screen. */
+.anim-fade, .anim-fade-out { transition: opacity 200ms var(--ease-out); }
+.anim-pop, .anim-pop-out { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+.anim-modal, .anim-modal-out { transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out); }
+.anim-screen, .anim-screen-out { transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out); }
+.anim-drawer, .anim-drawer-out { transition: transform 300ms var(--ease-drawer); }
+.anim-open, .anim-open-out { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 200ms var(--ease-out), opacity 200ms var(--ease-out); }
+.anim-fade-out, .anim-pop-out, .anim-modal-out, .anim-screen-out { opacity: 0; pointer-events: none; transition-duration: 150ms; }
+.anim-pop-out { transform: scale(0.97); }
+.anim-modal-out { transform: scale(0.98); }
+.anim-screen-out { transform: translateY(8px); }
+.anim-drawer-out { transform: translateX(-100%); transition-duration: 200ms; }
+.anim-open-out { grid-template-rows: 0fr; opacity: 0; pointer-events: none; transition-duration: 150ms; }
+@starting-style {
+  .anim-fade { opacity: 0; }
+  .anim-pop { opacity: 0; transform: scale(0.95); }
+  .anim-modal { opacity: 0; transform: scale(0.96); }
+  .anim-screen { opacity: 0; transform: translateY(12px); }
+  .anim-drawer { transform: translateX(-100%); }
+  .anim-open { grid-template-rows: 0fr; opacity: 0; }
+}
+
+/* Progress bars slide in from the left inside their clipped track, then glide to each new value. */
+.anim-fill { transform: translateX(calc(var(--pct) * 1% - 100%)); transition: transform 500ms var(--ease-out), background-color 150ms ease; }
+@starting-style { .anim-fill { transform: translateX(-100%); } }
+
+/* The highlight of a tab row slides to the picked tab (SlideTabs in ui.tsx sets the clip). */
+.tab-glide { transition: clip-path 200ms var(--ease-in-out); }
 
 /* Landing page. Headline lines slide up out of a clip; the padding keeps descenders from being cut. */
 @keyframes line-up { from { transform: translateY(105%); } }
@@ -135,6 +161,10 @@
 .wave { animation: wave 1100ms ease-in-out infinite; }
 .reveal { opacity: 0; transform: translateY(28px); transition: opacity 700ms var(--ease-out) var(--reveal-delay, 0ms), transform 700ms var(--ease-out) var(--reveal-delay, 0ms); }
 .reveal-on { opacity: 1; transform: none; }
+/* Questions open to their full height where the browser can animate it, and open at once elsewhere. */
+.faq { interpolate-size: allow-keywords; }
+.faq::details-content { height: 0; overflow: clip; opacity: 0; transition: height 220ms var(--ease-out), opacity 220ms var(--ease-out), content-visibility 220ms allow-discrete; }
+.faq[open]::details-content { height: auto; opacity: 1; }
 /* Tied to the scroll position where the browser supports it. Elsewhere the picture is simply still. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
@@ -142,20 +172,31 @@
   }
 }
 
-/* Every button and link eases its hover and press colors; an element's own transition classes still win. */
+/* Every button and link eases its hover colors, and every button gives a little when pressed. An element's own
+   transition classes still win. */
 @layer base {
   :where(button, a, summary, [role='button']) {
-    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-property: color, background-color, border-color, box-shadow, opacity, scale;
     transition-duration: 150ms;
-    transition-timing-function: ease-out;
+    transition-timing-function: ease;
   }
 }
-/* While the theme flips, nothing eases, so the whole page changes at once instead of in patches. */
-.theme-switching, .theme-switching * { transition: none !important; }
+:is(button, a, label, summary).transition-colors { transition-property: color, background-color, border-color, box-shadow, opacity, outline-color, text-decoration-color, fill, stroke, scale; }
+/* Full-width rows, switches and menu rows are left out: they are pressed all day, and a wide row shrinking looks loose.
+   Links that look like buttons opt in with .press. */
+:where(button:not(:disabled, [role='switch'], [role='menuitem'], [role='option'], .w-full, .flex-1)):active, .press:not(:disabled):active { scale: 0.97; }
 
+/* While the theme flips, nothing eases, so the whole page changes at once instead of in patches.
+   The switch that flips it (.glide) still slides. */
+.theme-switching, .theme-switching *:not(.glide) { transition: none !important; }
+
+/* Less motion: things still fade, so a change is easy to follow, but nothing travels, grows or loops. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
   .animate-spin { animation: spin 1s linear infinite !important; }
+  .anim-page, .anim-step, .anim-msg, .anim-drop, .anim-badge, .anim-swap { animation-name: fade-in !important; animation-duration: 150ms !important; }
+  .anim-fade, .anim-fade-out, .anim-pop, .anim-pop-out, .anim-modal, .anim-modal-out, .anim-screen, .anim-screen-out { transform: none !important; transition-property: opacity !important; transition-duration: 150ms !important; }
+  button:active, .press:active { scale: none !important; }
 }
 
 html, body, #root { height: 100%; }

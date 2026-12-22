@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { fmt } from '../lib/format';
 
 export interface Slot { at: string; received: number; sent: number; failed: number }
@@ -22,7 +22,7 @@ export function MessageChart({ series, step, showReceived, table }: { series: Sl
 
   if (table) {
     return (
-      <div className="h-60 overflow-y-auto"><table className="w-full text-sm tabular-nums">
+      <div className="anim-fade h-60 overflow-y-auto"><table className="w-full text-sm tabular-nums">
         <thead className="sticky top-0 bg-surface dark:bg-stone-900"><tr className="text-right text-xs text-stone-500"><th className="py-1 text-left font-medium">{{ hour: 'Hour', day: 'Day', week: 'Week' }[step]}</th>{showReceived && <th className="font-medium">Received</th>}<th className="font-medium">Sent</th><th className="font-medium">Failed</th></tr></thead>
         <tbody>{[...series].reverse().map((s) => (
           <tr key={s.at} className="border-t border-stone-100 text-right dark:border-stone-800"><td className="py-1.5 text-left">{label(s.at, true)}</td>{showReceived && <td>{fmt(s.received)}</td>}<td>{fmt(s.sent)}</td><td>{fmt(s.failed)}</td></tr>
@@ -42,8 +42,8 @@ export function MessageChart({ series, step, showReceived, table }: { series: Sl
             {series.map((s, i) => (
               <div key={s.at} onMouseEnter={() => setHover(i)} onClick={() => setHover(i)}
                 className={`flex min-w-0 flex-1 items-end justify-center gap-px px-[2px] ${hover === i ? 'bg-stone-500/10' : ''}`}>
-                {showReceived && <Bar n={s.received} top={top} color="var(--chart-in)" />}
-                <Bar n={s.sent} top={top} color="var(--chart-out)" />
+                {showReceived && <Bar n={s.received} top={top} color="var(--chart-in)" delay={(i / series.length) * 200} />}
+                <Bar n={s.sent} top={top} color="var(--chart-out)" delay={(i / series.length) * 200} />
               </div>
             ))}
           </div>
@@ -66,6 +66,6 @@ export function MessageChart({ series, step, showReceived, table }: { series: Sl
   );
 }
 
-function Bar({ n, top, color }: { n: number; top: number; color: string }) {
-  return <div className="anim-grow w-full max-w-5 rounded-t" style={{ height: `${(n / top) * 100}%`, minHeight: n ? 2 : 0, background: color }} />;
+function Bar({ n, top, color, delay }: { n: number; top: number; color: string; delay: number }) {
+  return <div className="anim-grow w-full max-w-5 rounded-t" style={{ height: `${(n / top) * 100}%`, minHeight: n ? 2 : 0, background: color, '--delay': `${delay}ms` } as CSSProperties} />;
 }

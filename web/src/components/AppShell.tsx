@@ -5,7 +5,7 @@ import { Bell, ChevronRight, Crown, LogOut, Settings, UserRound, Building2, Cred
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
-import { Avatar, Logo, PremiumFrame, useDismiss, usePresence } from './ui';
+import { Avatar, Fill, Logo, PremiumFrame, Swap, useDismiss, usePresence } from './ui';
 import { ago, fmt } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
@@ -18,7 +18,8 @@ export function AppShell() {
   const { me, can, isAdmin, logout, refresh } = useAuth();
   const nav = useNavigate();
   const { dark, toggle: toggleTheme } = useTheme();
-  const [palette, setPalette] = useState(false);
+  // Opened with the keyboard, search appears at once; from the button it fades in.
+  const [palette, setPalette] = useState<false | 'key' | 'click'>(false);
   // On wide screens the menu can be hidden for more room; the choice is remembered.
   const [navOpen, setNavOpen] = useState(localStorage.navOpen !== '0');
   const toggleNav = () => { localStorage.navOpen = navOpen ? '0' : '1'; setNavOpen(!navOpen); };
@@ -35,7 +36,7 @@ export function AppShell() {
   const youRef = useDismiss(you, () => setYou(false));
   const youPanel = usePresence(you);
   const bellPanel = usePresence(bell);
-  const drawer = usePresence(mobile);
+  const drawer = usePresence(mobile, 200);
   // A new screen starts at the top, not where the last one was scrolled to.
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [loc.pathname]);
@@ -44,7 +45,7 @@ export function AppShell() {
   useRealtime('campaign', () => refresh());
 
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); } };
+    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette((p) => p || 'key'); } };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
@@ -112,8 +113,8 @@ export function AppShell() {
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-stone-200 bg-surface px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
           <button className="lg:hidden" aria-label="Open menu" title="Open menu" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
           <button className="hidden rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 lg:block dark:hover:bg-stone-800" aria-pressed={navOpen} aria-label={navOpen ? 'Hide menu' : 'Show menu'} title={navOpen ? 'Hide menu' : 'Show menu'} onClick={toggleNav}>
-            {navOpen ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}</button>
-          <button onClick={() => setPalette(true)} className="flex h-8 w-full max-w-sm items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500 transition-colors hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800">
+            <Swap id={navOpen} className="align-middle">{navOpen ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}</Swap></button>
+          <button onClick={() => setPalette('click')} className="flex h-8 w-full max-w-sm items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500 transition-colors hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800">
             <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-surface px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
@@ -155,14 +156,14 @@ export function AppShell() {
                     <Link to={isAdmin ? '/billing' : '#'} onClick={() => isAdmin && setYou(false)} className="block" title={`${fmt(me.usage.used)} of ${fmt(me.usage.limit)} messages used this cycle`}>
                       <span className="flex items-baseline justify-between text-xs"><span className="font-medium">Messages</span>
                         <span className="muted tabular-nums">{short(Math.max(0, me.usage.limit - me.usage.used))} left</span></span>
-                      <span className="relative mt-2 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : pct > 75 ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${Math.max(pct, me.usage.used ? 2 : 0)}%` }} /></span>
+                      <span className="relative mt-2 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={Math.max(pct, me.usage.used ? 2 : 0)} className={pct > 90 ? 'bg-rose-500' : pct > 75 ? 'bg-amber-500' : 'bg-brand-600'} /></span>
                       <span className="muted mt-1.5 block text-[11px] tabular-nums">{fmt(me.usage.used)} of {fmt(me.usage.limit)} used this cycle</span>
                     </Link>
                     {isAdmin && (
                       <div className="mt-3 flex items-center gap-2 border-t border-stone-200 pt-3 dark:border-stone-700">
                         <Crown className="h-4 w-4 shrink-0 text-amber-500" />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{premium ? `${me.tenant.plan_name} plan` : 'Go premium'}</span>
-                        <Link to="/billing" onClick={() => setYou(false)} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${premium ? 'bg-surface text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-200 dark:ring-stone-700' : 'bg-amber-400 text-stone-950 hover:bg-amber-300'}`}>{premium ? 'Manage' : 'Upgrade'}</Link>
+                        <Link to="/billing" onClick={() => setYou(false)} className={`press shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${premium ? 'bg-surface text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-200 dark:ring-stone-700' : 'bg-amber-400 text-stone-950 hover:bg-amber-300'}`}>{premium ? 'Manage' : 'Upgrade'}</Link>
                       </div>
                     )}
                   </div>
@@ -171,7 +172,7 @@ export function AppShell() {
                     <MenuItem to="/settings" icon={<Settings />} onClick={() => setYou(false)}>Settings</MenuItem>
                     <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" onClick={() => setYou(false)} className={menuRow}><Headset />Help and support</a>
                     <button role="switch" aria-checked={dark} onClick={toggleTheme} className={menuRow}><Moon /><span className="flex-1">Dark mode</span>
-                      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${dark ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-600'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-[left] duration-200 ${dark ? 'left-[18px]' : 'left-0.5'}`} /></span></button>
+                      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${dark ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-600'}`}><span className={`glide absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform duration-200 ease-out ${dark ? 'translate-x-4' : ''}`} /></span></button>
                   </nav>
                   <div className="mt-1 border-t border-stone-100 pt-1 dark:border-stone-800">
                     <button onClick={async () => { setYou(false); await logout(); nav('/auth'); }} className={menuRow}><LogOut className="h-4 w-4 text-stone-400" />Sign out</button>
@@ -186,7 +187,7 @@ export function AppShell() {
         <main ref={mainRef} className="flex-1 overflow-y-auto p-4 lg:p-8"><div key={loc.pathname} className="anim-page"><Outlet /></div></main>
       </div>
       <SupportWidget number={me.supportWhatsapp} email={me.supportEmail} />
-      <CommandPalette open={palette} onClose={() => setPalette(false)} />
+      <CommandPalette open={!!palette} instant={palette === 'key'} onClose={() => setPalette(false)} />
     </div>
   );
 }
@@ -196,7 +197,7 @@ function VerifyBanner() {
   return (
     <div className="flex items-center gap-3 bg-amber-50 px-6 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
       <FileText className="h-4 w-4" /> Verify your email.
-      <button className="font-semibold underline" disabled={sent} onClick={() => api.post('/api/auth/resend-verification').then(() => setSent(true))}>{sent ? 'Sent' : 'Resend link'}</button>
+      <button className="font-semibold underline" disabled={sent} onClick={() => api.post('/api/auth/resend-verification').then(() => setSent(true))}><Swap id={sent}>{sent ? 'Sent' : 'Resend link'}</Swap></button>
     </div>
   );
 }
@@ -213,7 +214,7 @@ export function SupportWidget({ number, email }: { number?: string; email?: stri
   if (useLocation().pathname.startsWith('/inbox')) return null;
   return (
     <a href={href} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support"
-      className={`fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600`}>
+      className={`press fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600`}>
       <MessageCircle className="h-5 w-5" />
     </a>
   );

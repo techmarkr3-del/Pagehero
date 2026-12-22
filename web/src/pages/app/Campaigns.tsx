@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Check, Download, Megaphone, Plus } from 'lucide-react';
 import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, PageHeader, Loading, Spinner, Stat, StatusBadge } from '../../components/ui';
+import { Avatar, Button, Card, Collapse, Empty, ErrorNote, Fill, PageHeader, Loading, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
 import { ago, dt, fmt, renderTemplate } from '../../lib/format';
 
 export function CampaignList() {
@@ -28,7 +28,7 @@ export function CampaignList() {
                   <tr key={c.id}>
                     <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted font-mono text-xs">{c.template_name}</p></td>
                     <td className="td"><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</td>
-                    <td className="td w-56"><div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className="h-full bg-brand-600 transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} /></div><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
+                    <td className="td w-56"><div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={pct} /></div><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
                     <td className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
                     <td className="td muted text-xs">{ago(c.created_at)}<br />{c.created_by_name}</td>
                     <td className="td text-right">
@@ -59,6 +59,9 @@ export function CampaignWizard() {
   const labels = useApi<any[]>('/api/labels');
   const templates = useApi<any[]>('/api/templates?status=approved');
   const [step, setStep] = useState(0);
+  // Steps slide the way the person is going: on from the right, back from the left.
+  const [back, setBack] = useState(false);
+  const goTo = (n: number) => { setBack(n < step); setStep(n); };
   const [pageIds, setPageIds] = useState<string[]>([]);
   const [include, setInclude] = useState<string[]>([]);
   const [exclude, setExclude] = useState<string[]>([]);
@@ -107,17 +110,17 @@ export function CampaignWizard() {
       <PageHeader title="New campaign" />
       <ol className="mb-6 grid grid-cols-4 gap-2">
         {STEPS.map((s, i) => (
-          <li key={s} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${i === step ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 dark:border-stone-800'}`}>
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-stone-200 dark:bg-stone-700'}`}>{i < step ? <Check className="h-3 w-3" /> : i + 1}</span>{s}
+          <li key={s} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors duration-200 ${i === step ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 dark:border-stone-800'}`}>
+            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] transition-colors duration-200 ${i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-stone-200 dark:bg-stone-700'}`}><Swap id={i < step}>{i < step ? <Check className="h-3 w-3" /> : i + 1}</Swap></span>{s}
           </li>
         ))}
       </ol>
       <Card>
-        <div key={step} className="anim-page">
+        <div key={step} className="anim-step" style={{ '--step-from': back ? '-16px' : '16px' } as CSSProperties}>
         {step === 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
             {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
-              <label key={p.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 ${pageIds.includes(p.id) ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
+              <label key={p.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors ${pageIds.includes(p.id) ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
                 <input type="checkbox" checked={pageIds.includes(p.id)} onChange={() => togg(pageIds, setPageIds, p.id)} />
                 <Avatar name={p.name} src={p.picture_url} size={32} /><div><p className="font-medium">{p.name}</p><p className="muted text-xs">{fmt(p.lead_count)} leads</p></div>
               </label>
@@ -138,14 +141,14 @@ export function CampaignWizard() {
             {usable.length === 0 && <p className="muted text-sm">No template is approved on every selected Page. <Link to="/library" className="text-brand-600">Add one in the Library.</Link></p>}
             <div className="grid gap-3 md:grid-cols-2">
               {usable.map(([k, ts]) => (
-                <label key={k} className={`cursor-pointer rounded-xl border p-4 ${tplName === k ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
+                <label key={k} className={`cursor-pointer rounded-xl border p-4 transition-colors ${tplName === k ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
                   <input type="radio" className="hidden" checked={tplName === k} onChange={() => { setTplName(k); setValues(ts[0].example_values.map((v: string) => (v === 'Alex' ? '{name}' : v))); }} />
                   <p className="font-mono text-sm font-semibold">{ts[0].name} <span className="muted font-sans text-xs">{ts[0].language}</span></p><p className="muted mt-1 text-sm">{ts[0].body_text}</p>
                 </label>
               ))}
             </div>
             {chosen && (
-              <div className="space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
+              <div key={tplName} className="anim-drop space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
                 <p className="label">Values <span className="font-normal">: type <code>{'{name}'}</code> to insert each lead’s name</span></p>
                 {Array.from({ length: chosen.variables_count }).map((_, i) => <input key={i} className="input" placeholder={`{{${i + 1}}}`} value={values[i] ?? ''} onChange={(e) => { const v = [...values]; v[i] = e.target.value; setValues(v); }} />)}
                 <div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{renderTemplate(chosen.body_text, values.map((v) => v.replace(/\{name\}/g, 'Alex')))}</div>
@@ -163,7 +166,7 @@ export function CampaignWizard() {
             {can('schedule_campaigns') && (
               <div>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={schedule} onChange={(e) => setSchedule(e.target.checked)} />Schedule for later (up to 3 days ahead)</label>
-                {schedule && <input type="datetime-local" className="input mt-2 max-w-xs" min={new Date().toISOString().slice(0, 16)} max={maxDate} value={when} onChange={(e) => setWhen(e.target.value)} />}
+                <Collapse open={schedule}><input type="datetime-local" className="input mt-1 max-w-xs" min={new Date().toISOString().slice(0, 16)} max={maxDate} value={when} onChange={(e) => setWhen(e.target.value)} /></Collapse>
               </div>
             )}
             <label className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
@@ -176,8 +179,8 @@ export function CampaignWizard() {
         )}
         </div>
         <div className="mt-6 flex justify-between border-t border-stone-200 pt-4 dark:border-stone-800">
-          <Button variant="ghost" onClick={() => (step ? setStep(step - 1) : nav('/campaigns'))}>{step ? 'Back' : 'Cancel'}</Button>
-          {step < 3 ? <Button disabled={!canNext} onClick={() => setStep(step + 1)}>Next</Button> : (
+          <Button variant="ghost" onClick={() => (step ? goTo(step - 1) : nav('/campaigns'))}>{step ? 'Back' : 'Cancel'}</Button>
+          {step < 3 ? <Button disabled={!canNext} onClick={() => goTo(step + 1)}>Next</Button> : (
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => submit(false)} loading={busy} disabled={!agree}>Save draft</Button>
               <Button onClick={() => submit(true)} loading={busy} disabled={!agree || (schedule && !when)}>{needsApproval ? 'Submit for approval' : schedule ? 'Schedule' : `Send to ${fmt(count)}`}</Button>
