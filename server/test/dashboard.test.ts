@@ -117,6 +117,37 @@ describe('dashboard', () => {
       expect((await A.c.get(`/api/dashboard?${qs}`)).status, qs).toBe(400);
   });
 
+  it('sends bell alerts only for what each person can act on', async () => {
+    const A = await workspace();
+    // Sam wrote 21 hours ago on the first Page, Kim on the second: both chats are about to pass 24 hours.
+    await q(`UPDATE leads SET last_inbound_at = now() - interval '21 hours' WHERE id = ANY($1::uuid[])`, [[A.open, A.other]]);
+    await q(`UPDATE messages SET created_at = now() - interval '21 hours' WHERE lead_id = ANY($1::uuid[])`, [[A.open, A.other]]);
+    await q(`UPDATE pages SET status='revoked' WHERE id=$1`, [A.pages[0].id]);
+    const owner = (await A.c.get('/api/alerts')).body;
+    expect(owner).toEqual(expect.arrayContaining([{ kind: 'closing_chats', count: 2 }, { kind: 'lost_pages', count: 1 }]));
+
+    const emp = await makeEmployee(A.c, ['view_inbox'], [A.pages[1].id]);
+    const mine = (await emp.c.get('/api/alerts')).body;
+    expect(mine).toEqual([{ kind: 'closing_chats', count: 1 }]);
+  });
+
+  it('shows how fast customers get an answer, and how fast each person replies', async () => {
+    const A = await workspace();
+    // The owner answered Jordan 30 minutes after Jordan wrote.
+    await q(`UPDATE messages SET created_at = created_at - interval '30 minutes' WHERE lead_id=$1 AND direction='in'`, [A.answered]);
+    const d = await dash(A.c);
+    expect(d.stats.replies).toMatchObject({ asked: 3, answered: 1, within_5m: 0, within_1h: 1, within_24h: 0, later: 0 });
+    expect(d.stats.replies.average_seconds).toBeGreaterThan(1700);
+    expect(d.stats.replies.by_user).toBeUndefined();
+    const owner = d.team.find((u: any) => u.answered === 1);
+    expect(owner.average_seconds).toBeGreaterThan(1700);
+    expect(owner.within_1h).toBe(1);
+
+    const emp = await makeEmployee(A.c, ['view_dashboard', 'view_inbox', 'view_employee_activity'], [A.pages[0].id]);
+    const mine = await dash(emp.c);
+    expect(mine.team).toBeNull();
+  });
+
   it('days follow the viewer’s clock', () => {
     // 22 Dec 01:00 in Karachi is still 21 Dec in UTC.
     const now = Date.parse('2026-12-21T20:00:00Z');
