@@ -5,6 +5,7 @@ import path from 'node:path';
 import { q, one, tx } from '../db.js';
 import { assertPageAccess, leadScope } from '../lib/actor.js';
 import { alerts, dashboard, datesProblem, type DashboardRange } from '../services/dashboard.js';
+import { REPLY_ALERT_MINUTES } from '../services/replyAlerts.js';
 import { workspaceUsage } from '../lib/quota.js';
 import { pageQuery, parse, z } from '../lib/validate.js';
 import { ROLE_COLORS } from '../lib/access.js';
@@ -88,6 +89,18 @@ workspace.post('/notifications/read', async (req, res) => {
   const a = req.actor!;
   await q(`UPDATE notifications SET read_at=now() WHERE tenant_id=$1 AND (user_id IS NULL OR user_id=$2) AND read_at IS NULL`, [a.tenantId, a.userId]);
   res.json({ ok: true });
+});
+
+/** How long a customer may wait for a reply before this person is told. null is off. */
+workspace.get('/profile/reply-alert', async (req, res) => {
+  const a = req.actor!; a.require('view_inbox');
+  res.json({ minutes: (await one('SELECT reply_alert_minutes AS m FROM users WHERE id=$1', [a.userId])).m });
+});
+workspace.put('/profile/reply-alert', async (req, res) => {
+  const a = req.actor!; a.require('view_inbox');
+  const { minutes } = parse(z.object({ minutes: z.number().refine((m) => REPLY_ALERT_MINUTES.includes(m), 'Pick one of the listed times').nullable() }), req.body);
+  await q(`UPDATE users SET reply_alert_since = CASE WHEN $2::int IS NULL THEN NULL ELSE COALESCE(reply_alert_since, now()) END, reply_alert_minutes=$2 WHERE id=$1`, [a.userId, minutes]);
+  res.json({ minutes });
 });
 
 // ───── Profile ─────
