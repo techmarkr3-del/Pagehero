@@ -4,12 +4,12 @@ import { meta, MOCK_LIBRARY } from '../meta/client.js';
 import { parse, uuid, z } from '../lib/validate.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { extractPlaceholders, renderTemplate, validateUtilityTemplate } from '../lib/templateValidation.js';
+import { PERSON_SAMPLES, PERSON_TAGS } from '../lib/personTags.js';
 import { assertPageAccess, pageScope } from '../lib/actor.js';
 import { decryptSecret } from '../lib/crypto.js';
 import { pageName, visibilityFor } from '../lib/masking.js';
 import { audit } from '../lib/audit.js';
-import { enqueue } from '../lib/queue.js';
-import { config } from '../config.js';
+import { freeName, insertTemplates, MAX_MESSAGES, metaName, submitAll, variantName, type NewMessage } from '../services/templates.js';
 
 export const templates = Router();
 
@@ -18,12 +18,13 @@ const TABS: Record<string, string> = { general: `t.source='general_library'`, im
 templates.get('/', async (req, res) => {
   const a = req.actor!;
   const params: unknown[] = [a.tenantId];
-  let where = 't.tenant_id=$1';
+  // A removed template a campaign still points at is kept for its results, out of sight.
+  let where = `t.tenant_id=$1 AND t.rejection_reason IS DISTINCT FROM 'Archived'`;
   if (TABS[String(req.query.tab)]) where += ` AND ${TABS[String(req.query.tab)]}`;
   if (req.query.status) { params.push(String(req.query.status)); where += ` AND t.meta_status=$${params.length}`; }
   // Employees only see templates for their assigned Pages (plus unattached drafts).
   if (a.pageIds) { params.push(a.pageIds); where += ` AND (t.page_id IS NULL OR t.page_id = ANY($${params.length}::uuid[]))`; }
-  const rows = await q(`SELECT t.*, p.name AS page_name FROM templates t LEFT JOIN pages p ON p.id=t.page_id WHERE ${where} ORDER BY t.created_at DESC`, params);
+  const rows = await q(`SELECT t.*, p.name AS page_name FROM templates t LEFT JOIN pages p ON p.id=t.page_id WHERE ${where} ORDER BY t.created_at DESC, t.name, p.name`, params);
   const v = visibilityFor(a);
   res.json(rows.map((t) => ({ ...t, page_name: t.page_id ? pageName(t.page_name, t.page_id, v) : t.page_name })));
 });
@@ -54,42 +55,47 @@ async function resolvePages(a: any, pageIds: string[]) {
   return rows;
 }
 
-async function submitToMeta(tenantId: string, templateId: string, page: any, t: any, libraryTemplateName?: string) {
-  try {
-    const r = await meta.createTemplate(page.fb_page_id, decryptSecret(page.access_token_encrypted), {
-      name: t.name, language: t.language, body: t.body_text, examples: t.example_values, header: t.header_text, buttons: t.buttons, libraryTemplateName });
-    const status = r.status.toLowerCase();
-    await q(`UPDATE templates SET meta_template_id=$2, meta_status=$3 WHERE id=$1`, [templateId, r.id, status]);
-    if (config.meta.mode === 'mock' && status === 'pending')
-      await enqueue('mock_template_review', { metaTemplateId: r.id, event: 'APPROVED' }, { runAt: new Date(Date.now() + 8000) });
-  } catch (e) {
-    await q(`UPDATE templates SET meta_status='rejected', rejection_reason=$2 WHERE id=$1`, [templateId, (e as Error).message]);
-  }
+/** The chosen Pages, or with none chosen every connected Page this person can use. */
+async function targetPages(a: any, pageIds: string[]) {
+  if (pageIds.length) return resolvePages(a, pageIds);
+  const params: unknown[] = [];
+  const rows = await q(`SELECT p.* FROM pages p WHERE ${pageScope(a, params)} AND p.status='active' ORDER BY p.created_at`, params);
+  if (!rows.length) throw badRequest('Connect a Facebook Page first. Meta approves templates for each Page.');
+  return rows;
 }
 
-/** Clone one of Meta's pre-approved library templates onto one or more Pages. */
+/** Someone limited to certain Pages can't decide what later Pages get. */
+const forEveryPage = (a: any, pageIds: string[]) => !pageIds.length && !a.pageIds;
+
+/** Clone one of Meta's pre-approved library templates onto the chosen Pages, or onto all of them. */
 templates.post('/clone', async (req, res) => {
   const a = req.actor!; a.require('manage_templates');
-  const b = parse(z.object({ library_name: z.string().max(512), language: z.string().max(10), page_ids: z.array(uuid).min(1).max(50), examples: z.array(z.string().max(200)).max(20).default([]) }), req.body);
+  const b = parse(z.object({ library_name: z.string().max(512), language: z.string().max(10), page_ids: z.array(uuid).max(50).default([]), examples: z.array(z.string().max(200)).max(20).default([]) }), req.body);
   const lib = (await meta.searchLibrary(b.library_name, b.language, await libraryToken(a.tenantId))).find((t) => t.name === b.library_name && t.language === b.language);
   if (!lib) throw notFound('Library template not found');
-  const pages = await resolvePages(a, b.page_ids);
-  const examples = b.examples.length ? b.examples : lib.example;
-  const out: string[] = [];
-  for (const page of pages) {
-    const row = await one(`INSERT INTO templates (tenant_id, page_id, name, language, source, library_template_name, meta_status, body_text, example_values, variables_count, created_by)
-                           VALUES ($1,$2,$3,$4,'general_library',$5,'pending',$6,$7,$8,$9) RETURNING *`,
-      [a.tenantId, page.id, lib.name, lib.language, lib.name, lib.body, JSON.stringify(examples), new Set(extractPlaceholders(lib.body)).size, a.userId]);
-    await submitToMeta(a.tenantId, row.id, page, row, lib.name);
-    out.push(row.id);
+  let pages = await targetPages(a, b.page_ids);
+  if (!b.page_ids.length) {
+    const have = new Set((await q(`SELECT page_id FROM templates WHERE tenant_id=$1 AND name=$2 AND language=$3 AND meta_status IN ('approved','pending')`, [a.tenantId, lib.name, lib.language])).map((r) => r.page_id));
+    pages = pages.filter((p) => !have.has(p.id));
+    if (!pages.length) throw badRequest('This template is already in your Library');
   }
-  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'template.cloned', metadata: { name: lib.name, pages: b.page_ids.length }, req });
-  res.status(201).json({ ids: out });
+  const vars = new Set(extractPlaceholders(lib.body)).size;
+  const rows = await insertTemplates({ tenantId: a.tenantId, userId: a.userId, title: null, language: lib.language, source: 'general_library', libraryName: lib.name, allPages: forEveryPage(a, b.page_ids),
+    messages: [{ name: lib.name, body: lib.body, examples: b.examples.length ? b.examples : lib.example, tags: [], variables: vars, variant: null }] }, pages.map((p) => p.id));
+  await submitAll(rows, pages);
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'template.cloned', metadata: { name: lib.name, pages: pages.length }, req });
+  res.status(201).json({ ids: rows.map((r) => r.id) });
 });
 
-const createBody = z.object({
-  name: z.string().trim().max(512), language: z.string().max(10).default('en_US'), body: z.string().max(1024),
-  examples: z.array(z.string().max(200)).max(20).default([]), header: z.string().max(60).nullish(),
+const messageBody = z.object({
+  body: z.string().max(1024), examples: z.array(z.string().max(200)).max(20).default([]), tags: z.array(z.enum(PERSON_TAGS).nullable()).max(20).default([]),
+});
+const createBody = messageBody.partial({ body: true }).extend({
+  /** What the team calls it. Meta's own name is made from it unless `name` is given. */
+  title: z.string().trim().min(1).max(100).nullish(),
+  name: z.string().trim().max(512).optional(), language: z.string().max(10).default('en_US'), header: z.string().max(60).nullish(),
+  /** Two or more to compare; otherwise `body` on its own is enough. */
+  messages: z.array(messageBody).min(1).max(MAX_MESSAGES).optional(),
   buttons: z.array(z.object({ type: z.enum(['URL', 'POSTBACK']), text: z.string().min(1).max(25), url: z.string().url().optional(), payload: z.string().max(200).optional() })).max(3).default([]),
   page_ids: z.array(uuid).max(50).default([]), submit: z.boolean().default(false),
 });
@@ -98,45 +104,72 @@ const createBody = z.object({
 templates.post('/', async (req, res) => {
   const a = req.actor!; a.require('manage_templates');
   const b = parse(createBody, req.body);
-  const issues = validateUtilityTemplate({ name: b.name, body: b.body, examples: b.examples, header: b.header });
-  if (issues.length) throw badRequest(issues.map((i) => i.message).join('; '), { issues });
-  if (b.submit && !b.page_ids.length) throw badRequest('Pick at least one Page to submit this template to');
-  const vars = new Set(extractPlaceholders(b.body)).size;
-  const pages = b.submit ? await resolvePages(a, b.page_ids) : [];
-  const ids: string[] = [];
-  if (!b.submit) {
-    const row = await one(`INSERT INTO templates (tenant_id, name, language, source, meta_status, header_text, body_text, example_values, buttons, variables_count, created_by)
-                           VALUES ($1,$2,$3,'draft','draft',$4,$5,$6,$7,$8,$9) RETURNING id`,
-      [a.tenantId, b.name, b.language, b.header ?? null, b.body, JSON.stringify(b.examples.slice(0, vars)), JSON.stringify(b.buttons), vars, a.userId]);
-    ids.push(row.id);
-  }
-  for (const page of pages) {
-    const row = await one(`INSERT INTO templates (tenant_id, page_id, name, language, source, meta_status, header_text, body_text, example_values, buttons, variables_count, created_by)
-                           VALUES ($1,$2,$3,$4,'page_owned','pending',$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [a.tenantId, page.id, b.name, b.language, b.header ?? null, b.body, JSON.stringify(b.examples.slice(0, vars)), JSON.stringify(b.buttons), vars, a.userId]);
-    await submitToMeta(a.tenantId, row.id, page, row);
-    ids.push(row.id);
-  }
-  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: b.submit ? 'template.submitted' : 'template.drafted', metadata: { name: b.name }, req });
-  res.status(201).json({ ids });
+  const base = b.name ?? (b.title ? await freeName(a.tenantId, metaName(b.title)) : '');
+  const given = b.messages ?? [{ body: b.body ?? '', examples: b.examples, tags: b.tags }];
+  const messages: NewMessage[] = given.map((m, i) => {
+    const variables = new Set(extractPlaceholders(m.body)).size;
+    const tags = Array.from({ length: variables }, (_, n) => m.tags[n] ?? null);
+    // Meta wants a sample for every placeholder. For a name we have one, so nobody has to type it.
+    const examples = tags.map((t, n) => m.examples[n]?.trim() || (t ? PERSON_SAMPLES[t] : ''));
+    return { name: variantName(base, i), body: m.body, examples, tags, variables, variant: given.length > 1 ? 'ABCD'[i] : null };
+  });
+  const issues = messages.flatMap((m, i) => validateUtilityTemplate({ name: m.name, body: m.body, examples: m.examples, header: b.header }).map((x) => ({ ...x, message_index: i })));
+  if (issues.length) throw badRequest([...new Set(issues.map((i) => i.message))].join('; '), { issues });
+  // The campaign fills in one set of values, so the other messages can only use what each customer brings along.
+  if (messages.length > 1 && messages.some((m) => m.tags.includes(null))) throw badRequest('Messages you compare can only use name tags');
+  const pages = b.submit ? await targetPages(a, b.page_ids) : [];
+  const rows = await insertTemplates({ tenantId: a.tenantId, userId: a.userId, title: b.title ?? null, language: b.language, source: b.submit ? 'page_owned' : 'draft', header: b.header, buttons: b.buttons,
+    allPages: b.submit && forEveryPage(a, b.page_ids), messages }, b.submit ? pages.map((p) => p.id) : [null]);
+  if (b.submit) await submitAll(rows, pages);
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: b.submit ? 'template.submitted' : 'template.drafted', metadata: { name: b.title ?? base }, req });
+  res.status(201).json({ ids: rows.map((r) => r.id) });
 });
 
-/** Submit an existing draft to Meta for one or more Pages. */
+/** One template as the Library shows it: the same text on several Pages, and every message it compares. */
+async function family(a: any, id: string) {
+  const t = await one(`SELECT * FROM templates WHERE id::text=$1 AND tenant_id=$2`, [id, a.tenantId]);
+  if (!t) throw notFound();
+  if (t.page_id) await assertPageAccess(a, t.page_id);
+  const params: unknown[] = [a.tenantId, t.id, t.variant_group, t.name, t.language];
+  let where = `tenant_id=$1 AND (id=$2 OR variant_group=$3::uuid OR ($3::uuid IS NULL AND variant_group IS NULL AND $6 AND source<>'draft' AND name=$4 AND language=$5))`;
+  params.push(t.source !== 'draft');
+  if (a.pageIds) { params.push(a.pageIds); where += ` AND (page_id IS NULL OR page_id = ANY($7::uuid[]))`; }
+  return { t, rows: await q(`SELECT * FROM templates WHERE ${where} ORDER BY variant, created_at`, params) };
+}
+
+/** Its messages, once each. */
+function messagesOf(rows: any[]) {
+  const seen = new Map<string, any>();
+  for (const r of rows) if (!seen.has(r.variant ?? '')) seen.set(r.variant ?? '', r);
+  return [...seen.values()];
+}
+
+/** Save a copy as a draft, to send to Meta later. */
+templates.post('/:id/duplicate', async (req, res) => {
+  const a = req.actor!; a.require('manage_templates');
+  const { t, rows } = await family(a, req.params.id);
+  const title = `${(t.title ?? t.name.replace(/_/g, ' ')).slice(0, 95)} copy`;
+  const base = await freeName(a.tenantId, metaName(title));
+  const from = messagesOf(rows);
+  const out = await insertTemplates({ tenantId: a.tenantId, userId: a.userId, title, language: t.language, source: 'draft', header: t.header_text, buttons: t.buttons,
+    messages: from.map((m, i) => ({ name: variantName(base, i), body: m.body_text, examples: m.example_values, tags: m.variable_tags, variables: m.variables_count, variant: from.length > 1 ? 'ABCD'[i] : null })) }, [null]);
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'template.drafted', metadata: { name: title }, req });
+  res.status(201).json({ ids: out.map((r) => r.id) });
+});
+
+/** Submit an existing draft to Meta, for the chosen Pages or for all of them. */
 templates.post('/:id/submit', async (req, res) => {
   const a = req.actor!; a.require('manage_templates');
-  const b = parse(z.object({ page_ids: z.array(uuid).min(1).max(50) }), req.body);
-  const t = await one(`SELECT * FROM templates WHERE id::text=$1 AND tenant_id=$2 AND source='draft'`, [req.params.id, a.tenantId]);
-  if (!t) throw notFound();
-  const issues = validateUtilityTemplate({ name: t.name, body: t.body_text, examples: t.example_values, header: t.header_text });
-  if (issues.length) throw badRequest(issues.map((i) => i.message).join('; '));
-  const pages = await resolvePages(a, b.page_ids);
-  for (const page of pages) {
-    const row = await one(`INSERT INTO templates (tenant_id, page_id, name, language, source, meta_status, header_text, body_text, example_values, buttons, variables_count, created_by)
-                           SELECT tenant_id, $2, name, language, 'page_owned', 'pending', header_text, body_text, example_values, buttons, variables_count, $3 FROM templates WHERE id=$1 RETURNING *`,
-      [t.id, page.id, a.userId]);
-    await submitToMeta(a.tenantId, row.id, page, row);
-  }
-  await q('DELETE FROM templates WHERE id=$1', [t.id]);
+  const b = parse(z.object({ page_ids: z.array(uuid).max(50).default([]) }), req.body ?? {});
+  const { t, rows: drafts } = await family(a, req.params.id);
+  if (t.source !== 'draft') throw notFound();
+  const issues = drafts.flatMap((d) => validateUtilityTemplate({ name: d.name, body: d.body_text, examples: d.example_values, header: d.header_text }));
+  if (issues.length) throw badRequest([...new Set(issues.map((i) => i.message))].join('; '));
+  const pages = await targetPages(a, b.page_ids);
+  const rows = await insertTemplates({ tenantId: a.tenantId, userId: a.userId, title: t.title, language: t.language, source: 'page_owned', header: t.header_text, buttons: t.buttons, allPages: forEveryPage(a, b.page_ids),
+    messages: drafts.map((d) => ({ name: d.name, body: d.body_text, examples: d.example_values, tags: d.variable_tags, variables: d.variables_count, variant: d.variant })) }, pages.map((p) => p.id));
+  await q('DELETE FROM templates WHERE id = ANY($1::uuid[])', [drafts.map((d) => d.id)]);
+  await submitAll(rows, pages);
   res.json({ ok: true });
 });
 
@@ -158,24 +191,17 @@ templates.post('/import', async (req, res) => {
   res.json({ imported: n });
 });
 
+/** Removes one Page's copy, or with ?all=1 the template from every Page this person can use. */
 templates.delete('/:id', async (req, res) => {
   const a = req.actor!; a.require('manage_templates');
-  const owned = await one(`SELECT page_id FROM templates WHERE id::text=$1 AND tenant_id=$2`, [req.params.id, a.tenantId]);
-  if (!owned) throw notFound();
-  // Employees may only remove templates on their assigned Pages (unattached drafts are shared).
-  if (owned.page_id) await assertPageAccess(a, owned.page_id);
-  const inUse = await one(`SELECT 1 FROM campaigns WHERE template_id::text=$1 AND tenant_id=$2 AND status IN ('scheduled','sending','paused','pending_approval')`, [req.params.id, a.tenantId]);
+  const { t, rows } = await family(a, req.params.id);
+  const ids: string[] = req.query.all ? rows.map((r) => r.id) : [t.id];
+  const inUse = await one(`SELECT 1 FROM campaigns c WHERE c.tenant_id=$2 AND c.status IN ('scheduled','sending','paused','pending_approval')
+                              AND (c.template_id = ANY($1::uuid[]) OR EXISTS (SELECT 1 FROM campaign_recipients cr WHERE cr.campaign_id=c.id AND cr.status='queued' AND cr.template_id = ANY($1::uuid[])))`, [ids, a.tenantId]);
   if (inUse) throw badRequest('This template is used by an active campaign');
-  const r = await tx(async (db) => {
-    const t = await one(`SELECT id FROM templates WHERE id::text=$1 AND tenant_id=$2`, [req.params.id, a.tenantId], db);
-    if (!t) return null;
-    if (await one('SELECT 1 FROM campaigns WHERE template_id=$1', [t.id], db)) {
-      await q(`UPDATE templates SET meta_status='rejected', rejection_reason='Archived' WHERE id=$1`, [t.id], db);
-    } else await q('DELETE FROM templates WHERE id=$1', [t.id], db);
-    return t;
+  await tx(async (db) => {
+    await q(`UPDATE templates SET meta_status='rejected', rejection_reason='Archived', all_pages=false WHERE id = ANY($1::uuid[]) AND EXISTS (SELECT 1 FROM campaigns c WHERE c.template_id=templates.id)`, [ids], db);
+    await q(`DELETE FROM templates WHERE id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.template_id=templates.id)`, [ids], db);
   });
-  if (!r) throw notFound();
   res.json({ ok: true });
 });
-
-export { pageScope };

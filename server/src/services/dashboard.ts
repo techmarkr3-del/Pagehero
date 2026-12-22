@@ -190,7 +190,7 @@ export async function dashboard(a: Actor, range: DashboardRange, pageId: string 
       out.approvals = (await one(`SELECT count(*)::int n FROM campaigns c WHERE c.tenant_id=$1 AND c.status='pending_approval'${page}`, params)).n;
     }
     if (a.can('manage_templates')) {
-      const params: unknown[] = [a.tenantId]; let where = `t.tenant_id=$1 AND t.meta_status='rejected'` + onPage('t.page_id', params);
+      const params: unknown[] = [a.tenantId]; let where = `t.tenant_id=$1 AND t.meta_status='rejected' AND t.rejection_reason IS DISTINCT FROM 'Archived'` + onPage('t.page_id', params);
       if (a.pageIds) { params.push(a.pageIds); where += ` AND t.page_id = ANY($${params.length}::uuid[])`; }
       out.rejected_templates = (await one(`SELECT count(*)::int n FROM templates t WHERE ${where}`, params)).n;
     }
@@ -255,7 +255,7 @@ export async function alerts(a: Actor) {
     })(),
     (async () => {
       if (!a.can('manage_templates')) return;
-      const params: unknown[] = [a.tenantId]; let where = `tenant_id=$1 AND meta_status='rejected'`;
+      const params: unknown[] = [a.tenantId]; let where = `tenant_id=$1 AND meta_status='rejected' AND rejection_reason IS DISTINCT FROM 'Archived'`;
       if (a.pageIds) { params.push(a.pageIds); where += ` AND page_id = ANY($${params.length}::uuid[])`; }
       add('rejected_templates', (await one(`SELECT count(*)::int n FROM templates WHERE ${where}`, params)).n);
     })(),
