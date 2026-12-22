@@ -3,9 +3,9 @@
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
 const OUT = path.join(__dirname, '../assets/ui'); const B = 'http://localhost:5173';
 (async () => {
-  const b = await chromium.launch(); const x = await b.newContext({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2 }); const p = await x.newPage();
+  const b = await chromium.launch(); const x = await b.newContext({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 3 }); const p = await x.newPage();
   await p.addInitScript(() => { localStorage.theme = 'light'; addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*{caret-color:transparent!important} a[href*="wa.me"],.fixed.bottom-6.right-6,.fixed.bottom-5.right-5{display:none!important}'; document.head.append(s); }); });
-  const meta = {}; const shot = async (n, o = {}) => { await p.evaluate(() => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) if (w.currentNode.data.startsWith('m_mock_')) w.currentNode.data = 'm_' + w.currentNode.data.slice(7); }); return p.screenshot({ path: `${OUT}/${n}.jpg`, type: 'jpeg', quality: 93, ...o }); };
+  const meta = {}; const shot = async (n, o = {}) => { await p.evaluate(() => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) if (w.currentNode.data.startsWith('m_mock_')) w.currentNode.data = 'm_' + w.currentNode.data.slice(7); }); return p.screenshot({ path: `${OUT}/${n}.jpg`, type: 'jpeg', quality: 90, ...o }); };
   const box = async (l) => { const r = await l.boundingBox(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10); };
   await p.goto(B + '/auth'); await p.waitForSelector('input[type=email]');
   await p.fill('input[type=email]', 'owner@demo.pagehero.test'); await p.fill('input[type=password]', 'demo12345'); await p.keyboard.press('Enter'); await p.waitForURL(/dashboard|inbox|app/); await p.waitForTimeout(1500);
@@ -26,13 +26,5 @@ const OUT = path.join(__dirname, '../assets/ui'); const B = 'http://localhost:51
 
   await p.goto(B + '/dashboard'); await p.waitForSelector('text=Messages over time'); await p.waitForTimeout(2000); await shot('dashboard');
 
-  const id = await p.evaluate(async () => {
-    const pages = await (await fetch('/api/pages')).json(), t = await (await fetch('/api/templates')).json(); const P = pages.pages || pages, T = t.templates || t;
-    const pid = P.find((q) => q.name.startsWith('North')).id;
-    return (await (await fetch('/api/campaigns', { method: 'POST', headers: { 'x-requested-with': 'pagehero', 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Order updates', page_ids: [pid], template_id: T.find((q) => q.name === 'shipping_update' && q.page_id === pid).id, variable_values: ['{name}', '#10482', 'Friday'], compliance_confirmed: true, launch: true }) })).json()).id;
-  });
-  await p.goto(B + '/campaigns/' + id); await p.waitForSelector('text=Recipients'); let n = 0; meta.campaign = [];
-  for (let i = 0; i < 70; i++) { const st = await p.evaluate(() => document.querySelector('main').innerText); const pct = +(st.match(/(\d+)%/) || [])[1]; if (!meta.campaign.length || meta.campaign.at(-1) !== pct) { await shot('campaign-' + String(n++).padStart(2, '0')); meta.campaign.push(pct); } if (pct === 100) break; await p.waitForTimeout(120); }
-  await p.waitForTimeout(700); await shot('campaign-' + String(n - 1).padStart(2, '0'));
   fs.writeFileSync(OUT + '/meta.js', 'window.UI_META=' + JSON.stringify(meta)); console.log(meta); await b.close();
 })();
