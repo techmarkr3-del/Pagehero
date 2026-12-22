@@ -42,6 +42,9 @@
   --accent: #0f6b5c;
   --accent-hover: #0b594c;
   --accent-soft: #e3efea;
+  /* Full-width teal areas on the landing page, and the text on them */
+  --field: #0f6b5c;
+  --field-ink: #f3f4f6;
   /* Chart pair: checked for color blindness on each theme's card color */
   --chart-in: #c9702a;
   --chart-out: #128a72;
@@ -60,6 +63,7 @@
   --accent: #4fb39c;
   --accent-hover: #6cc4ae;
   --accent-soft: #1f2f2a;
+  --field: #08453c;
   --chart-in: #c4702c;
   --chart-out: #2f9f88;
 }
@@ -75,6 +79,8 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
+  --color-field: var(--field);
+  --color-field-ink: var(--field-ink);
 }
 
 /* Motion: one curve, short durations. Each class plays once when its element appears.
