@@ -89,6 +89,34 @@ describe('dashboard', () => {
     expect(d.stats.received).toEqual({ now: 2, before: 1 });
   });
 
+  it('shows only the chosen dates', async () => {
+    const A = await workspace();
+    await q(`UPDATE messages SET created_at = '2026-03-10T21:00:00Z' WHERE lead_id=$1`, [A.other]);
+    const day = (d: string, tz = 0) => dash(A.c, `from=${d}&to=${d}&tz_offset=${tz}`);
+    const utc = await day('2026-03-10');
+    expect(utc).toMatchObject({ range: 'custom', step: 'hour', past: true, waiting: null });
+    expect(utc.stats.received.now).toBe(1);
+    expect(utc.stats.sent.now).toBe(0);
+    expect(utc.stats.replies).toMatchObject({ asked: 1, answered: 0 });
+    expect(utc.series).toHaveLength(24);
+    expect(total(utc, 'received')).toBe(1);
+    // 21:00 UTC is already the next day in Karachi.
+    expect((await day('2026-03-10', 300)).stats.received.now).toBe(0);
+    const next = await day('2026-03-11', 300);
+    expect(next.stats.received.now).toBe(1);
+    // The day after compares with it.
+    expect((await day('2026-03-11')).stats.received).toEqual({ now: 0, before: 1 });
+    const year = await dash(A.c, 'from=2026-01-01&to=2026-06-30');
+    expect(year.step).toBe('week');
+    expect(total(year, 'received')).toBe(1);
+  });
+
+  it('refuses dates that make no sense', async () => {
+    const A = await signup();
+    for (const qs of ['from=2026-02-30&to=2026-03-01', 'from=2026-03-02&to=2026-03-01', 'from=2026-03-01', 'from=2024-01-01&to=2026-01-01', 'from=2999-01-01&to=2999-01-02'])
+      expect((await A.c.get(`/api/dashboard?${qs}`)).status, qs).toBe(400);
+  });
+
   it('days follow the viewer’s clock', () => {
     // 22 Dec 01:00 in Karachi is still 21 Dec in UTC.
     const now = Date.parse('2026-12-21T20:00:00Z');

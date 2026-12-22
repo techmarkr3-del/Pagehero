@@ -4,7 +4,7 @@ import multer from 'multer';
 import path from 'node:path';
 import { q, one, tx } from '../db.js';
 import { assertPageAccess, leadScope } from '../lib/actor.js';
-import { dashboard } from '../services/dashboard.js';
+import { dashboard, datesProblem, type DashboardRange } from '../services/dashboard.js';
 import { workspaceUsage } from '../lib/quota.js';
 import { pageQuery, parse, z } from '../lib/validate.js';
 import { ROLE_COLORS } from '../lib/access.js';
@@ -24,11 +24,18 @@ export const workspace = Router();
 // ───── Dashboard ─────
 workspace.get('/dashboard', async (req, res) => {
   const a = req.actor!; a.require('view_dashboard');
-  const range = (['day', 'week', 'month'] as const).find((r) => r === req.query.range) ?? 'month';
   const pageId = req.query.page_id ? String(req.query.page_id) : null;
   if (pageId) await assertPageAccess(a, pageId);
-  const offset = Math.trunc(Number(req.query.tz_offset));
-  res.json(await dashboard(a, range, pageId, Math.abs(offset) <= 14 * 60 ? offset : 0));
+  const given = Math.trunc(Number(req.query.tz_offset));
+  const offset = Math.abs(given) <= 14 * 60 ? given : 0;
+  let range: DashboardRange = (['day', 'week', 'month'] as const).find((r) => r === req.query.range) ?? 'month';
+  if (req.query.from || req.query.to) {
+    const from = String(req.query.from ?? ''), to = String(req.query.to ?? '');
+    const problem = datesProblem(from, to, offset);
+    if (problem) throw badRequest(problem);
+    range = { from, to };
+  }
+  res.json(await dashboard(a, range, pageId, offset));
 });
 
 workspace.get('/search', async (req, res) => {

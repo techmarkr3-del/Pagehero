@@ -11,18 +11,19 @@ function axisTop(max: number) {
 }
 
 /** Messages received and sent, side by side for each hour or day. */
-export function MessageChart({ series, hourly, showReceived, table }: { series: Slot[]; hourly: boolean; showReceived: boolean; table: boolean }) {
+export function MessageChart({ series, step, showReceived, table }: { series: Slot[]; step: 'hour' | 'day' | 'week'; showReceived: boolean; table: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
-  const label = (at: string, long = false) => new Date(at).toLocaleString(undefined, hourly
+  const hourly = step === 'hour';
+  const label = (at: string, long = false) => (long && step === 'week' ? 'Week of ' : '') + new Date(at).toLocaleString(undefined, hourly
     ? { hour: 'numeric', ...(long ? { minute: '2-digit', weekday: 'short' } as const : {}) }
-    : { day: 'numeric', month: 'short', ...(long ? { weekday: 'short' } as const : {}) });
+    : { day: 'numeric', month: 'short', ...(long && step === 'day' ? { weekday: 'short' } as const : {}) });
   const top = axisTop(Math.max(0, ...series.map((s) => Math.max(s.received, s.sent))));
   const every = Math.ceil(series.length / 7);
 
   if (table) {
     return (
       <div className="h-60 overflow-y-auto"><table className="w-full text-sm tabular-nums">
-        <thead className="sticky top-0 bg-white dark:bg-stone-900"><tr className="text-right text-xs text-stone-500"><th className="py-1 text-left font-medium">{hourly ? 'Hour' : 'Day'}</th>{showReceived && <th className="font-medium">Received</th>}<th className="font-medium">Sent</th><th className="font-medium">Failed</th></tr></thead>
+        <thead className="sticky top-0 bg-white dark:bg-stone-900"><tr className="text-right text-xs text-stone-500"><th className="py-1 text-left font-medium">{{ hour: 'Hour', day: 'Day', week: 'Week' }[step]}</th>{showReceived && <th className="font-medium">Received</th>}<th className="font-medium">Sent</th><th className="font-medium">Failed</th></tr></thead>
         <tbody>{[...series].reverse().map((s) => (
           <tr key={s.at} className="border-t border-stone-100 text-right dark:border-stone-800"><td className="py-1.5 text-left">{label(s.at, true)}</td>{showReceived && <td>{fmt(s.received)}</td>}<td>{fmt(s.sent)}</td><td>{fmt(s.failed)}</td></tr>
         ))}</tbody>
@@ -47,6 +48,7 @@ export function MessageChart({ series, hourly, showReceived, table }: { series: 
             ))}
           </div>
         </div>
+        {series.every((s) => !s.received && !s.sent) && <p className="pointer-events-none absolute inset-x-0 top-[38%] text-center text-sm">No messages in this period.</p>}
         <div className="absolute inset-x-0 bottom-0 flex h-4" aria-hidden>
           {series.map((s, i) => <span key={s.at} className="relative min-w-0 flex-1">{(series.length - 1 - i) % every === 0 && <span className={`absolute whitespace-nowrap leading-4 ${i === series.length - 1 ? 'right-0' : 'left-1/2 -translate-x-1/2'}`}>{label(s.at)}</span>}</span>)}
         </div>

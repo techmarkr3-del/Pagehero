@@ -5,20 +5,27 @@ import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Card, Empty, Loading, StatusBadge, Tabs, useDismiss, usePageTitle, usePresence } from '../../components/ui';
 import { MessageChart } from '../../components/MessageChart';
+import { DateRange, fromYmd, type Dates } from '../../components/DateRange';
 import { ago, fmt } from '../../lib/format';
 
 type Range = 'day' | 'week' | 'month';
 const RANGE_TEXT: Record<Range, string> = { day: '24 hours', week: '7 days', month: '30 days' };
+const RANGE_SHORT: Record<Range, string> = { day: '24h', week: '7d', month: '30d' };
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 const duration = (s: number) => (s < 60 ? 'under 1 min' : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${(s / 3600).toFixed(1).replace('.0', '')} h` : `${(s / 86400).toFixed(1).replace('.0', '')} days`);
 
 export function Dashboard() {
   const [sp, setSp] = useSearchParams();
   const page = sp.get('page') ?? '';
-  const setPage = (id: string) => setSp(id ? { page: id } : {}, { replace: true });
+  const from = sp.get('from'), to = sp.get('to');
+  const dates: Dates | null = from && to ? { from, to } : null;
+  // The Page and the chosen dates live in the address, so a refresh or a shared link keeps them.
+  const go = (id: string, d: Dates | null) => setSp({ ...(id ? { page: id } : {}), ...(d ?? {}) }, { replace: true });
+  const setPage = (id: string) => go(id, dates);
+  const setDates = (d: Dates | null) => go(page, d);
   const [range, setRange] = useState<Range>('month');
   const [table, setTable] = useState(false);
-  const { data, error, loading, reload } = useApi<any>(`/api/dashboard?range=${range}&tz_offset=${-new Date().getTimezoneOffset()}${page ? `&page_id=${encodeURIComponent(page)}` : ''}`);
+  const { data, error, loading, reload } = useApi<any>(`/api/dashboard?${dates ? `from=${encodeURIComponent(dates.from)}&to=${encodeURIComponent(dates.to)}` : `range=${range}`}&tz_offset=${-((dates && fromYmd(dates.from).getTimezoneOffset()) || new Date().getTimezoneOffset())}${page ? `&page_id=${encodeURIComponent(page)}` : ''}`);
   const { isAdmin, me, can } = useAuth();
   const nav = useNavigate();
   usePageTitle('Dashboard');
@@ -31,8 +38,8 @@ export function Dashboard() {
   useRealtime('message', soon);
   useRealtime('campaign', soon);
 
-  const stale = !!data && (data.range !== range || (data.page_id ?? '') !== page);
-  if (!data || (stale && error && !loading)) return <Loading error={loading ? null : error} retry={page ? () => setPage('') : reload} />;
+  const stale = !!data && (data.range !== (dates ? 'custom' : range) || (data.from ?? null) !== (dates?.from ?? null) || (data.to ?? null) !== (dates?.to ?? null) || (data.page_id ?? '') !== page);
+  if (!data || (stale && error && !loading)) return <Loading error={loading ? null : error} retry={page || dates ? () => go('', null) : reload} />;
 
   const current = data.pages.find((p: any) => p.id === data.page_id);
   const { stats, waiting, campaigns, team } = data;
@@ -41,31 +48,35 @@ export function Dashboard() {
     if (id) localStorage.chatPage = id; else localStorage.removeItem('chatPage');
     nav('/inbox');
   };
+  const span = data.from ? Math.round((fromYmd(data.to).getTime() - fromYmd(data.from).getTime()) / 86400_000) + 1 : 0;
+  const before = `in the ${data.from ? (span === 1 ? 'day' : `${span} days`) : RANGE_TEXT[data.range as Range]} before`;
   const lower = [campaigns, team].filter(Boolean).length;
 
   return (
     <div className="mx-auto max-w-[1400px] pb-10 lg:-m-3 2xl:mx-auto">
       {/* On phones the Page picker takes its own row below the title. */}
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <h1 className="flex-1 text-xl font-medium tracking-[-0.01em] md:flex-none">Dashboard</h1>
+        <h1 className="flex-1 text-xl font-medium tracking-[-0.01em] xl:flex-none">Dashboard</h1>
         {data.pages.length > 0 && (
-          <div className="order-last flex w-full min-w-0 items-center gap-2 md:order-none md:w-auto md:flex-1">
+          <div className="order-last w-full min-w-0 xl:order-none xl:w-auto xl:flex-1">
             <PagePicker pages={data.pages} value={page} onChange={setPage} />
-            {current && can('view_inbox') && <Button variant="secondary" onClick={() => openChats(current.id)}>Chats</Button>}
-            {current && can('view_leads') && <Link to={`/leads?page_id=${current.id}`}><Button variant="secondary">Leads</Button></Link>}
           </div>
         )}
-        <Tabs value={range} onChange={setRange} items={(['day', 'week', 'month'] as const).map((r) => ({ value: r, label: RANGE_TEXT[r] }))} />
+        <div className="flex items-center gap-2">
+          <Tabs value={dates ? '' : range} onChange={(r) => { if (!r) return; setRange(r); if (dates) setDates(null); }}
+            items={(['day', 'week', 'month'] as const).map((r) => ({ value: r, label: <><span className="sm:hidden">{RANGE_SHORT[r]}</span><span className="hidden sm:inline">{RANGE_TEXT[r]}</span></> }))} />
+          <DateRange value={dates} onChange={setDates} />
+        </div>
       </div>
       {data.pages.length === 0 ? (
         <Card><Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body={can('connect_pages') ? 'Connect a Facebook Page to see its numbers here.' : 'Ask your admin to give you a Page.'} action={can('connect_pages') && <Link to="/pages"><Button>Connect a Page</Button></Link>} /></Card>
       ) : (
         <div className={`min-w-0 space-y-4 transition-opacity ${stale ? 'opacity-50' : ''}`}>
-            <Attention data={data} openChats={() => openChats(data.page_id ?? undefined)} renewsAt={isAdmin ? me?.subscription?.renews_at : null} />
+            {!data.past && <Attention data={data} openChats={() => openChats(data.page_id ?? undefined)} renewsAt={isAdmin ? me?.subscription?.renews_at : null} />}
             <div className={`grid grid-cols-2 gap-3 ${stats.received ? 'xl:grid-cols-4' : ''}`}>
-              {stats.received && <Tile label="Messages received" value={fmt(stats.received.now)} change={stats.received} range={range} />}
-              <Tile label={data.own_only ? 'Messages you sent' : 'Messages sent'} value={fmt(stats.sent.now)} change={stats.sent} range={range} note={stats.sent.failed > 0 && `${fmt(stats.sent.failed)} failed`} />
-              <Tile label="New leads" value={fmt(stats.new_leads.now)} change={stats.new_leads} range={range} note={`${fmt(stats.new_leads.total)} in total`} />
+              {stats.received && <Tile label="Messages received" value={fmt(stats.received.now)} change={stats.received} before={before} />}
+              <Tile label={data.own_only ? 'Messages you sent' : 'Messages sent'} value={fmt(stats.sent.now)} change={stats.sent} before={before} note={stats.sent.failed > 0 && `${fmt(stats.sent.failed)} failed`} />
+              <Tile label="New leads" value={fmt(stats.new_leads.now)} change={stats.new_leads} before={before} note={`${fmt(stats.new_leads.total)} in total`} />
               {stats.replies && <Tile label="Reply rate" value={asked ? `${Math.round((stats.replies.answered / asked) * 100)}%` : '—'}
                 note={!asked ? 'No customer messages yet' : stats.replies.median_seconds == null ? 'None answered yet' : `Usually answered in ${duration(stats.replies.median_seconds)}`} />}
             </div>
@@ -74,7 +85,7 @@ export function Dashboard() {
                 {stats.received && <Key color="var(--chart-in)">Received</Key>}<Key color="var(--chart-out)">Sent</Key>
                 <button onClick={() => setTable(!table)} aria-pressed={table} title={table ? 'Show chart' : 'Show as table'} aria-label={table ? 'Show chart' : 'Show as table'} className={`rounded p-1 hover:bg-stone-100 dark:hover:bg-stone-800 ${table ? 'text-brand-600' : 'text-stone-400'}`}><Table2 className="h-4 w-4" /></button>
               </div>}>
-                <MessageChart series={data.series} hourly={data.range === 'day'} showReceived={!!stats.received} table={table} />
+                <MessageChart series={data.series} step={data.step} showReceived={!!stats.received} table={table} />
               </Card>
               {/* With nobody waiting, the chart gets the whole row. */}
               {waiting?.total > 0 && (
@@ -95,9 +106,9 @@ export function Dashboard() {
             {lower > 0 && (
               <div className={`grid items-start gap-4 ${lower > 1 ? 'xl:grid-cols-2' : ''}`}>
                 {campaigns && (
-                  <Card title="Latest campaigns" pad={false} actions={<Link to="/campaigns" className="text-xs font-medium text-brand-600">All campaigns</Link>}>
+                  <Card title={dates ? 'Campaigns created in this period' : 'Latest campaigns'} pad={false} actions={<Link to="/campaigns" className="text-xs font-medium text-brand-600">All campaigns</Link>}>
                     {campaigns.length === 0 ? (
-                      <p className="flex items-center gap-3 px-5 py-4 text-sm"><Megaphone className="h-4 w-4 text-stone-400" /><span className="muted flex-1">No campaigns yet.</span>{can('create_campaigns') && <Link to="/campaigns/new" className="font-medium text-brand-600">Create one</Link>}</p>
+                      <p className="flex items-center gap-3 px-5 py-4 text-sm"><Megaphone className="h-4 w-4 text-stone-400" /><span className="muted flex-1">{dates ? 'No campaigns in this period.' : 'No campaigns yet.'}</span>{can('create_campaigns') && <Link to="/campaigns/new" className="font-medium text-brand-600">Create one</Link>}</p>
                     ) : (
                       <ul className="divide-y divide-stone-100 dark:divide-stone-800">{campaigns.map((c: any) => <CampaignRow key={c.id} c={c} />)}</ul>
                     )}
@@ -142,7 +153,7 @@ function PagePicker({ pages, value, onChange }: { pages: any[]; value: string; o
     </button>
   );
   return (
-    <div className="relative min-w-0 flex-1 md:max-w-72" ref={box}>
+    <div className="relative min-w-0 md:max-w-72" ref={box}>
       <button onClick={() => (open ? close() : setOpen(true))} aria-expanded={open} aria-label={`Page: ${current?.name ?? 'All Pages'}`}
         className="flex h-10 w-full items-center gap-2.5 rounded-xl border border-stone-200 bg-white pl-1.5 pr-3 text-left text-sm font-medium shadow-sm transition-colors hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800">
         {current ? <Avatar name={current.name} src={current.picture_url} size={28} /> : all('h-7 w-7')}
@@ -163,14 +174,14 @@ function PagePicker({ pages, value, onChange }: { pages: any[]; value: string; o
   );
 }
 
-function Tile({ label, value, change, range, note }: { label: string; value: ReactNode; change?: { now: number; before: number }; range?: Range; note?: ReactNode }) {
+function Tile({ label, value, change, before, note }: { label: string; value: ReactNode; change?: { now: number; before: number }; before?: string; note?: ReactNode }) {
   const pct = change?.before ? Math.round(((change.now - change.before) / change.before) * 100) : null;
   return (
     <div className="card px-4 py-3.5">
       <p className="muted text-sm">{label}</p>
       <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2"><span className="text-2xl font-medium leading-none tracking-[-0.01em]">{value}</span>
-        {pct !== null && <span className="muted inline-flex items-center text-xs" title={`${fmt(change!.before)} in the ${RANGE_TEXT[range!]} before`}>{pct > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : pct < 0 ? <ArrowDownRight className="h-3.5 w-3.5" /> : null}{pct === 0 ? 'No change' : `${Math.abs(pct)}%`}</span>}</p>
-      <p className="muted mt-2 min-h-4 text-xs">{note || (pct !== null ? `${fmt(change!.before)} in the ${RANGE_TEXT[range!]} before` : null)}</p>
+        {pct !== null && <span className="muted inline-flex items-center text-xs" title={`${fmt(change!.before)} ${before}`}>{pct > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : pct < 0 ? <ArrowDownRight className="h-3.5 w-3.5" /> : null}{pct === 0 ? 'No change' : `${Math.abs(pct)}%`}</span>}</p>
+      <p className="muted mt-2 min-h-4 text-xs">{note || (pct !== null ? `${fmt(change!.before)} ${before}` : null)}</p>
     </div>
   );
 }

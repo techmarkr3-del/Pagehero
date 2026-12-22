@@ -5,18 +5,42 @@ import { presentLead, presentPage, visibilityFor } from '../lib/masking.js';
 import { workspaceUsage } from '../lib/quota.js';
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
-const RANGES = { day: { n: 24, unit: HOUR }, week: { n: 7, unit: DAY }, month: { n: 30, unit: DAY } } as const;
-export type DashboardRange = keyof typeof RANGES;
+const UNITS = { hour: HOUR, day: DAY, week: 7 * DAY } as const;
+const RANGES = { day: { n: 24, step: 'hour' }, week: { n: 7, step: 'day' }, month: { n: 30, step: 'day' } } as const;
+/** One of the fixed ranges up to now, or chosen dates (YYYY-MM-DD, both included). */
+export type DashboardRange = keyof typeof RANGES | { from: string; to: string };
+export const MAX_DAYS = 366;
+
+/** Checks chosen dates. Returns what is wrong with them, or null. */
+export function datesProblem(from: string, to: string, offsetMin: number, now = Date.now()): string | null {
+  const real = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
+  if (!real(from) || !real(to)) return 'Choose a first and a last day';
+  if (from > to) return 'The first day must come before the last day';
+  if (Date.parse(from) > now + offsetMin * 60_000) return 'Choose dates in the past';
+  if ((Date.parse(to) - Date.parse(from)) / DAY >= MAX_DAYS) return 'Choose at most one year';
+  return null;
+}
 
 /**
- * The period on screen, in whole hours or days of the viewer's own clock (offset in minutes east of UTC),
- * and the same stretch just before it to compare against.
+ * The period on screen, in whole hours, days or weeks of the viewer's own clock (offset in minutes east of UTC),
+ * and the same stretch just before it to compare against. A period that is still running is compared up to the same point.
  */
 export function period(range: DashboardRange, offsetMin: number, now = Date.now()) {
-  const { n, unit } = RANGES[range];
   const off = offsetMin * 60_000;
-  const start = Math.floor((now + off) / unit) * unit - off - (n - 1) * unit;
-  return { n, unit, start, prevStart: start - n * unit, prevEnd: now - n * unit };
+  let start: number, end: number, step: keyof typeof UNITS;
+  if (typeof range === 'string') {
+    step = RANGES[range].step;
+    const unit = UNITS[step], n = RANGES[range].n;
+    start = Math.floor((now + off) / unit) * unit - off - (n - 1) * unit;
+    end = start + n * unit;
+  } else {
+    start = Date.parse(range.from) - off;
+    end = Date.parse(range.to) + DAY - off;
+    const days = (end - start) / DAY;
+    step = days === 1 ? 'hour' : days <= 92 ? 'day' : 'week';
+  }
+  const unit = UNITS[step], length = end - start;
+  return { n: Math.ceil(length / unit), unit, step, start, end, prevStart: start - length, prevEnd: Math.min(now, end) - length };
 }
 
 interface Row { page_id: string | null; i: number; n: number; status?: string }
@@ -24,6 +48,9 @@ interface Row { page_id: string | null; i: number; n: number; status?: string }
 /** Everything on the dashboard, for all the Pages this person may see or for one of them. The caller checks access to `pageId`. */
 export async function dashboard(a: Actor, range: DashboardRange, pageId: string | null, offsetMin: number) {
   const p = period(range, offsetMin);
+  const chosen = typeof range === 'string' ? null : range;
+  /** Dates that are over: what needs doing right now doesn't belong with them. */
+  const past = p.end <= Date.now();
   const v = visibilityFor(a);
   const inbox = a.can('view_inbox');
   const seesCampaigns = a.can('view_campaign_results') || a.can('create_campaigns');
@@ -31,11 +58,11 @@ export async function dashboard(a: Actor, range: DashboardRange, pageId: string 
 
   /** Counts per Page and time slot. Slots below 0 belong to the period before. */
   const slots = (col: string, params: unknown[]) => {
-    params.push(new Date(p.start), p.unit / 1000, new Date(p.prevStart), new Date(p.prevEnd));
+    params.push(new Date(p.start), p.unit / 1000, new Date(p.prevStart), new Date(p.prevEnd), new Date(p.end));
     const k = params.length;
     return {
-      i: `floor(extract(epoch FROM ${col} - $${k - 3}::timestamptz) / $${k - 2}::int)::int`,
-      where: `${col} >= $${k - 1}::timestamptz AND (${col} >= $${k - 3}::timestamptz OR ${col} < $${k}::timestamptz)`,
+      i: `floor(extract(epoch FROM ${col} - $${k - 4}::timestamptz) / $${k - 3}::int)::int`,
+      where: `${col} >= $${k - 2}::timestamptz AND ${col} < $${k}::timestamptz AND (${col} >= $${k - 4}::timestamptz OR ${col} < $${k - 1}::timestamptz)`,
     };
   };
   const onPage = (col: string, params: unknown[]) => { if (!pageId) return ''; params.push(pageId); return ` AND ${col} = $${params.length}::uuid`; };
@@ -75,21 +102,21 @@ export async function dashboard(a: Actor, range: DashboardRange, pageId: string 
   const replies = async () => {
     if (!inbox) return null;
     const params: unknown[] = []; const scope = leadScope(a, params) + onPage('l.page_id', params);
-    params.push(new Date(p.start));
+    params.push(new Date(p.start), new Date(p.end));
     return one(`WITH m AS (
         SELECT m.direction, m.created_at, lag(m.direction) OVER w AS before,
                min(m.created_at) FILTER (WHERE m.direction='out') OVER (w ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS answered_at
           FROM messages m JOIN leads l ON l.id=m.lead_id
-         WHERE ${scope} AND m.tenant_id=$1 AND m.created_at >= $${params.length}::timestamptz AND (m.direction='in' OR m.kind <> 'template')
+         WHERE ${scope} AND m.tenant_id=$1 AND m.created_at >= $${params.length - 1}::timestamptz AND (m.direction='in' OR m.kind <> 'template')
         WINDOW w AS (PARTITION BY m.lead_id ORDER BY m.created_at, m.direction))
       SELECT count(*)::int AS asked, count(answered_at)::int AS answered,
              (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM answered_at - created_at)))::float AS median_seconds
-        FROM m WHERE direction='in' AND before IS DISTINCT FROM 'in'`, params);
+        FROM m WHERE direction='in' AND before IS DISTINCT FROM 'in' AND created_at < $${params.length}::timestamptz`, params);
   };
 
   /** Chats where the customer wrote last and Meta still allows a reply (7 days). The ones about to pass 24 hours come first. */
   const waiting = async () => {
-    if (!inbox) return null;
+    if (!inbox || past) return null;
     const params: unknown[] = []; const scope = leadScope(a, params) + onPage('l.page_id', params);
     const rows = await q(`WITH w AS (
         SELECT l.id, l.page_id, l.psid, l.name, l.profile_pic_url, l.last_inbound_at, l.last_message_preview, l.unread_count, l.last_inbound_at > now() - interval '24 hours' AS open
@@ -110,6 +137,7 @@ export async function dashboard(a: Actor, range: DashboardRange, pageId: string 
   const recentCampaigns = async () => {
     if (!seesCampaigns) return null;
     const params: unknown[] = []; let where = campaignScope(a, params);
+    if (chosen) { params.push(new Date(p.start), new Date(p.end)); where += ` AND c.created_at >= $${params.length - 1} AND c.created_at < $${params.length}`; }
     let counts = 'c.sent_count, c.failed_count, c.total_recipients';
     if (pageId) {
       params.push(pageId); const k = `$${params.length}::uuid`;
@@ -123,9 +151,9 @@ export async function dashboard(a: Actor, range: DashboardRange, pageId: string 
 
   const team = async () => {
     if (a.role !== 'customer_admin') return null;
-    const params: unknown[] = [a.tenantId, new Date(p.start)]; const page = onPage('ml.page_id', params);
+    const params: unknown[] = [a.tenantId, new Date(p.start), new Date(p.end)]; const page = onPage('ml.page_id', params);
     return q(`SELECT u.id, u.name, u.email, u.avatar, u.role, count(ml.id)::int AS replies, count(DISTINCT ml.lead_id)::int AS chats
-                FROM users u LEFT JOIN message_logs ml ON ml.sent_by_user_id=u.id AND ml.tenant_id=$1 AND ml.status='sent' AND ml.kind='reply' AND ml.sent_at >= $2${page}
+                FROM users u LEFT JOIN message_logs ml ON ml.sent_by_user_id=u.id AND ml.tenant_id=$1 AND ml.status='sent' AND ml.kind='reply' AND ml.sent_at >= $2 AND ml.sent_at < $3${page}
                WHERE u.tenant_id=$1 AND u.status='active' GROUP BY u.id ORDER BY replies DESC, u.created_at LIMIT 5`, params);
   };
 
@@ -157,7 +185,7 @@ export async function dashboard(a: Actor, range: DashboardRange, pageId: string 
   const perPage = (rows: Row[]) => { const m = new Map<string | null, number>(); for (const r of rows) if (r.i >= 0) m.set(r.page_id, (m.get(r.page_id) ?? 0) + r.n); return m; };
   const recBy = perPage(rec), sentBy = perPage(ok), totalBy = new Map(totals.map((t) => [t.page_id, t]));
   return {
-    range, page_id: pageId, own_only: ownOnly, usage,
+    range: chosen ? 'custom' : range, from: chosen?.from ?? null, to: chosen?.to ?? null, step: p.step, past, page_id: pageId, own_only: ownOnly, usage,
     stats: {
       received: inbox ? { now: sum(rec, true), before: sum(rec, false) } : null,
       sent: { now: sum(ok, true), before: sum(ok, false), failed: sum(failed, true) },
