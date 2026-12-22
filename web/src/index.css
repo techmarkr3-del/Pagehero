@@ -31,13 +31,14 @@
 
 /* Warm paper ramp for the marketing site. Values switch with the theme. */
 :root {
-  --paper: #f7f4ee;
-  --paper-card: #fdfbf7;
-  --paper-raised: #efe9df;
+  /* Soft silver, like the app, instead of bright white */
+  --paper: #e6e9ec;
+  --paper-card: #f3f4f6;
+  --paper-raised: #dde1e5;
   --ink: #1f1b16;
   --ink-2: #5e554a;
-  --ink-3: #736a5e;
-  --hair: rgb(31 27 22 / 0.09);
+  --ink-3: #655d52;
+  --hair: rgb(31 27 22 / 0.1);
   --accent: #0f6b5c;
   --accent-hover: #0b594c;
   --accent-soft: #e3efea;
