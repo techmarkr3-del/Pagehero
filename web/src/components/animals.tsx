@@ -1,13 +1,13 @@
-import tiger from '../assets/avatars/tiger.webp';
-import cat from '../assets/avatars/cat.webp';
-import monkey from '../assets/avatars/monkey.webp';
-import fox from '../assets/avatars/fox.webp';
-import rabbit from '../assets/avatars/rabbit.webp';
-import elephant from '../assets/avatars/elephant.webp';
-import panda from '../assets/avatars/panda.webp';
-import dog from '../assets/avatars/dog.webp';
-import koala from '../assets/avatars/koala.webp';
-import penguin from '../assets/avatars/penguin.webp';
+import tiger from '../assets/avatars/tiger.svg';
+import cat from '../assets/avatars/cat.svg';
+import monkey from '../assets/avatars/monkey.svg';
+import fox from '../assets/avatars/fox.svg';
+import rabbit from '../assets/avatars/rabbit.svg';
+import elephant from '../assets/avatars/elephant.svg';
+import panda from '../assets/avatars/panda.svg';
+import dog from '../assets/avatars/dog.svg';
+import koala from '../assets/avatars/koala.svg';
+import penguin from '../assets/avatars/penguin.svg';
 
 // Literal class names, so Tailwind keeps them.
 export const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
