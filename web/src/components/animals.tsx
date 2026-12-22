@@ -11,7 +11,7 @@ import penguin from '../assets/avatars/penguin.webp';
 
 // Literal class names, so Tailwind keeps them.
 export const ROLE_COLOR: Record<string, { soft: string; solid: string }> = {
-  gray: { soft: 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200', solid: 'bg-stone-200 dark:bg-stone-600' },
+  gray: { soft: 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200', solid: 'bg-stone-200' },
   black: { soft: 'bg-stone-900 text-white', solid: 'bg-stone-950' },
   white: { soft: 'bg-white text-stone-700 ring-1 ring-inset ring-stone-200', solid: 'bg-white ring-1 ring-inset ring-stone-300' },
   stone: { soft: 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300', solid: 'bg-stone-500' },
