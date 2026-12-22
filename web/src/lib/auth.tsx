@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
-import { connectRealtime, disconnectRealtime } from './hooks';
+import { clearDrafts, connectRealtime, disconnectRealtime } from './hooks';
 
 export interface Me {
   user: { id: string; email: string; name: string; role: 'customer_admin' | 'employee'; email_verified: boolean; avatar?: string | null };
@@ -22,8 +22,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try { setMe(await api.get<Me>('/api/auth/me')); } catch { setMe(null); } finally { setLoading(false); }
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
+  // Signed out in another tab, or by an admin: leave the screen instead of showing it empty.
+  useEffect(() => {
+    const check = () => { api.get<Me>('/api/auth/me').catch((e) => { if (e.status === 401) setMe(null); }); };
+    window.addEventListener('maybe-signed-out', check);
+    return () => window.removeEventListener('maybe-signed-out', check);
+  }, []);
   useEffect(() => { if (me) connectRealtime(); else disconnectRealtime(); }, [!!me]);
-  const logout = async () => { await api.post('/api/auth/logout'); setMe(null); };
+  const logout = async () => { await api.post('/api/auth/logout'); clearDrafts(); setMe(null); };
   const can = (p: string) => !!me && (me.user.role === 'customer_admin' || me.permissions.includes(p));
   return <Ctx.Provider value={{ me, loading, refresh, can, isAdmin: me?.user.role === 'customer_admin', logout }}>{children}</Ctx.Provider>;
 }

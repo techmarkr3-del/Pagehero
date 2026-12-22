@@ -4,13 +4,13 @@ import { Building2, Info, MessageSquarePlus } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, Field, Modal, PageHeader, Presence, Spinner, StatusBadge } from '../../components/ui';
+import { Avatar, Button, Card, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Presence, Spinner, StatusBadge } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
 
 const errors: Record<string, string> = { state: 'The Facebook sign-in expired or was tampered with. Please try again.', cancelled: 'Facebook connection was cancelled.', exchange: 'Facebook did not return any Pages. Check you granted access and try again.', forbidden: 'You do not have permission to connect Pages.' };
 
 export function PagesScreen() {
-  const { data, loading, reload } = useApi<any[]>('/api/pages');
+  const { data, error, loading, reload } = useApi<any[]>('/api/pages');
   const { can } = useAuth();
   const [sp] = useSearchParams();
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export function PagesScreen() {
       {sp.get('error') && <div className="mb-4"><ErrorNote error={errors[sp.get('error')!] ?? 'Could not connect Facebook.'} /></div>}
       {sp.get('welcome') && !data?.length && <p className="mb-4 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">Welcome to Page Hero! Start by connecting your first Facebook Page.</p>}
       <Card pad={false}>
-        {loading && !data ? <Spinner /> : !data?.length ? (
+        {error && !data ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.length ? (
           <Empty icon={<Building2 className="h-5 w-5" />} title="No Pages connected" body="Sign in with Facebook and pick your Pages." />
         ) : (
           <ul className="divide-y divide-stone-100 dark:divide-stone-800">

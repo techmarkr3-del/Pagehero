@@ -13,15 +13,21 @@ function checkBuild(res: Response) {
   if (served && served !== __BUILD_ID__) newBuildAvailable = true;
 }
 
+/** fetch, with a message people understand when the server can't be reached. */
+async function reach(url: string, init: RequestInit) {
+  try { return await fetch(url, init); } catch { throw new ApiError(0, 'Could not reach Page Hero. Check your internet connection.'); }
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
-  const res = await fetch(url, {
+  const res = await reach(url, {
     method,
     credentials: 'include',
     headers: { 'x-requested-with': 'pagehero', ...(body && !isForm ? { 'content-type': 'application/json' } : {}) },
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
   checkBuild(res);
+  if (res.status === 401 && !url.startsWith('/api/admin') && url !== '/api/auth/me') window.dispatchEvent(new Event('maybe-signed-out'));
   const text = await res.text();
   // A screen from an older build calling an endpoint that no longer exists: load the new version instead of showing "Not found".
   if (newBuildAvailable && (res.status === 404 || res.status === 410) && method === 'GET') { window.location.reload(); return new Promise<T>(() => {}); }
@@ -32,7 +38,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 
 /** Downloads a file from the API; a refusal throws ApiError instead of opening a raw JSON page. */
 export async function download(url: string, filename: string) {
-  const res = await fetch(url, { credentials: 'include' });
+  const res = await reach(url, { credentials: 'include' });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     throw new ApiError(res.status, data?.error ?? `Download failed (${res.status})`);

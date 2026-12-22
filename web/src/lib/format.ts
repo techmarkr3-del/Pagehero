@@ -14,6 +14,14 @@ export const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2
 export const renderTemplate = (body: string, values: string[]) => body.replace(/\{\{(\d+)\}\}/g, (_, n) => values[Number(n) - 1] || `{{${n}}}`);
 export const placeholderCount = (body: string) => new Set([...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1])).size;
 
+/**
+ * What to start a template's values with. Example values never go out: a name becomes {name}, which is each
+ * customer's own name, and the rest stays empty until someone fills it in.
+ */
+export const startingValues = (t: { body_text: string; example_values: string[]; variables_count: number }, name = '{name}') =>
+  Array.from({ length: t.variables_count }, (_, i) =>
+    t.example_values?.[i] === 'Alex' || new RegExp(`\\b(hi|hello|hey|dear|hola|bonjour|salam)\\s+\\{\\{${i + 1}\\}\\}`, 'i').test(t.body_text) ? name : '');
+export const exampleHint = (t: { example_values: string[] }, i: number) => (t.example_values?.[i] ? `e.g. ${t.example_values[i]}` : `Value for {{${i + 1}}}`);
 /** "Today", "Yesterday" or the date, for the heading above each day's rows. */
 function dayLabel(d: Date) {
   const now = new Date();

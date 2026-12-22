@@ -4,14 +4,14 @@ import { Download, LibraryBig, Plus, Search } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Button, Empty, ErrorNote, Field, Modal, PageHeader, Presence, Spinner, StatusBadge, Tabs } from '../../components/ui';
+import { Button, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Presence, Spinner, StatusBadge, Tabs } from '../../components/ui';
 import { placeholderCount, renderTemplate } from '../../lib/format';
 
 type Tab = 'all' | 'general' | 'imported' | 'new';
 
 export function Library() {
   const [tab, setTab] = useState<Tab>('all');
-  const { data, loading, reload } = useApi<any[]>(`/api/templates${tab === 'all' ? '' : `?tab=${tab}`}`);
+  const { data, error, loading, reload } = useApi<any[]>(`/api/templates${tab === 'all' ? '' : `?tab=${tab}`}`);
   const { can } = useAuth();
   const [browse, setBrowse] = useState(false);
   const [create, setCreate] = useState(false);
@@ -30,7 +30,7 @@ export function Library() {
           <Button onClick={() => setCreate(true)}><Plus className="h-4 w-4" />New template</Button>
         </>} />
       <div className="mb-5"><Tabs value={tab} onChange={setTab} items={[{ value: 'all', label: 'All' }, { value: 'general', label: 'General' }, { value: 'imported', label: 'Imported' }, { value: 'new', label: 'New' }]} /></div>
-      {loading && !data ? <Spinner /> : !data?.length ? (
+      {error && !data ? <div className="card"><Loading error={error} retry={reload} /></div> : loading && !data ? <Spinner /> : !data?.length ? (
         <div className="card"><Empty icon={<LibraryBig className="h-5 w-5" />} title="No templates here yet" body="Start from a Meta template. Usually approved instantly." action={can('manage_templates') && <Button onClick={() => setBrowse(true)}>Browse Meta library</Button>} /></div>
       ) : (
         <div key={tab} className="anim-fade grid gap-4 md:grid-cols-2 lg:grid-cols-3">
