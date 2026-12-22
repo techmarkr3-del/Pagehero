@@ -19,6 +19,17 @@ export function metaErrorHint(e: MetaApiError, tag?: string): string {
     return 'Meta has cut Page Hero off from the Facebook account that connected this Page. Reconnect the Page on the Pages screen with an account that manages it. If it still fails, check the app’s alerts on developers.facebook.com.';
   return e.message;
 }
+
+/**
+ * A saved message_logs error in plain words. Failures are stored as "[TAG] Meta's text (code 200/123) trace ABC", so this
+ * takes that apart again. `reconnect` is true when connecting the Page again is what fixes it.
+ */
+export function explainLogError(error: string): { reason: string; reconnect: boolean } {
+  const [, tag, message, code, subcode] = /^(?:\[(\w+)\] )?([\s\S]*?)(?: \(code (\d+)(?:\/(\d+))?\))?(?: trace \S+)?$/.exec(error)!;
+  const hint = metaErrorHint(new MetaApiError(message, code ? Number(code) : undefined, subcode ? Number(subcode) : undefined), tag);
+  const reason = hint.replace(/^\(#\d+\)\s*/, '');
+  return { reason, reconnect: Number(code) === 190 || /reconnect the page|page disconnected/i.test(reason) };
+}
 export interface LibraryTemplate { name: string; language: string; category: 'UTILITY'; topic: string; body: string; example: string[]; buttons?: { type: 'URL' | 'POSTBACK'; text: string }[] }
 
 /** The boundary to Meta's Graph API. Swap implementations via META_MODE. */

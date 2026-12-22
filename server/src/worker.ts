@@ -2,6 +2,7 @@ import { claimBulk, claimSingles, complete, fail, type Job } from './lib/queue.j
 import { config } from './config.js';
 import { launchCampaign, sendCampaignRecipient } from './services/campaigns.js';
 import { applyTemplateStatus } from './services/webhooks.js';
+import { sendReplyAlerts } from './services/replyAlerts.js';
 
 const handlers: Record<string, (p: any) => Promise<void>> = {
   launch_campaign: (p) => launchCampaign(p.campaignId),
@@ -11,6 +12,7 @@ const handlers: Record<string, (p: any) => Promise<void>> = {
 };
 
 let running = false;
+const REPLY_ALERT_EVERY_MS = 30_000;
 
 export async function runOnce(): Promise<number> {
   const singles = await claimSingles(10);
@@ -49,6 +51,13 @@ export function startWorker() {
     }
   };
   loop();
+  const alertLoop = async () => {
+    while (running) {
+      try { await sendReplyAlerts(); } catch (e) { console.error('[reply alerts]', (e as Error).message); }
+      await new Promise((r) => setTimeout(r, REPLY_ALERT_EVERY_MS));
+    }
+  };
+  alertLoop();
   console.log(`[worker] started (rate ${config.sendRatePerSecond}/s)`);
 }
 

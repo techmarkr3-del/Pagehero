@@ -22,3 +22,20 @@ export const startingValues = (t: { body_text: string; example_values: string[];
   Array.from({ length: t.variables_count }, (_, i) =>
     t.example_values?.[i] === 'Alex' || new RegExp(`\\b(hi|hello|hey|dear|hola|bonjour|salam)\\s+\\{\\{${i + 1}\\}\\}`, 'i').test(t.body_text) ? name : '');
 export const exampleHint = (t: { example_values: string[] }, i: number) => (t.example_values?.[i] ? `e.g. ${t.example_values[i]}` : `Value for {{${i + 1}}}`);
+/** "Today", "Yesterday" or the date, for the heading above each day's rows. */
+function dayLabel(d: Date) {
+  const now = new Date();
+  const back = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n).toDateString();
+  if (d.toDateString() === back(0)) return 'Today';
+  if (d.toDateString() === back(1)) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } as const : {}) });
+}
+/** Splits rows that are already in time order into days. */
+export function byDay<T>(items: T[], at: (item: T) => string) {
+  const days: { label: string; items: T[] }[] = [];
+  for (const i of items) {
+    const label = dayLabel(new Date(at(i)));
+    if (days.at(-1)?.label === label) days.at(-1)!.items.push(i); else days.push({ label, items: [i] });
+  }
+  return days;
+}

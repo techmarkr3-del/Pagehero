@@ -132,6 +132,39 @@ describe('Meta error hints', () => {
   });
 });
 
+describe('message logs', () => {
+  it('counts each status, filters by Page and explains failures in plain words', async () => {
+    const { MetaApiError } = await import('../src/meta/client.js');
+    const { A, pages, lead } = await chat();
+    await A.c.post(`/api/leads/${lead}/reply`).send({ text: 'Hi' });
+    const spy = vi.spyOn(meta, 'sendText')
+      .mockRejectedValueOnce(new MetaApiError('Cannot call API for app 1 on behalf of user 2', 200, undefined, 'TRACE1'))
+      .mockRejectedValueOnce(new MetaApiError('(#551) This person isn\'t available right now.', 551, 1545041));
+    await A.c.post(`/api/leads/${lead}/reply`).send({ text: 'Hi' });
+    await A.c.post(`/api/leads/${lead}/reply`).send({ text: 'Hi' });
+    spy.mockRestore();
+    const failed = (await A.c.get('/api/logs?status=failed')).body;
+    expect(failed.total).toBe(2);
+    expect(failed.counts).toEqual({ all: 3, sent: 1, failed: 2 });
+    expect(failed.items[0]).toMatchObject({ reason: 'This person isn\'t available right now.', reconnect: false, sent_by: 'Owner' });
+    expect(failed.items[1]).toMatchObject({ reason: expect.stringMatching(/Reconnect the Page/), reconnect: true, error: expect.stringContaining('TRACE1') });
+    expect((await A.c.get(`/api/logs?page_id=${pages[0].id}`)).body.total).toBe(3);
+    expect((await A.c.get(`/api/logs?page_id=${pages[1].id}`)).body.counts.all).toBe(0);
+  });
+
+  it('never sends a hidden customer name, ID or Page to an employee', async () => {
+    const { A, pages, lead } = await chat();
+    const emp = await makeEmployee(A.c, ['view_inbox', 'view_conversation_history', 'reply_conversations', 'view_logs'], [pages[0].id]);
+    await setAccess(A.c, emp.id, { customer_name: 'mask', show_psid: false, page_name: 'hide' });
+    expect((await emp.c.post(`/api/leads/${lead}/reply`).send({ text: 'Hi' })).status).toBe(200);
+    const { psid } = (await one('SELECT psid FROM leads WHERE id=$1', [lead]))!;
+    const r = await emp.c.get('/api/logs');
+    expect(r.body.total).toBe(1);
+    for (const secret of ['Garcia', psid, pages[0].name]) expect(JSON.stringify(r.body)).not.toContain(secret);
+    expect((await emp.c.get(`/api/logs?page_id=${pages[1].id}`)).status).toBe(403);
+  });
+});
+
 describe('videos and voice messages', () => {
   const MP4 = Buffer.concat([Buffer.from('0000001866747970', 'hex'), Buffer.from('isom'), Buffer.alloc(64)]);
   const MOV = Buffer.concat([Buffer.from('0000001466747970', 'hex'), Buffer.from('qt  '), Buffer.alloc(64)]);

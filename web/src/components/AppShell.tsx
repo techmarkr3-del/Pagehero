@@ -42,8 +42,7 @@ export function AppShell() {
   const unreadChats = useApi<any>(can('view_inbox') ? '/api/leads?unread=true&limit=1' : null);
   const loc = useLocation();
   useEffect(unlockSounds, []);
-  // Every session in the workspace hears about a notification, so ring only for one meant for this person.
-  useRealtime('notification', (n) => { notes.reload(); refresh(); if (!n.user_id || n.user_id === me?.user.id) ring('notification'); });
+  useRealtime('notification', () => { notes.reload(); refresh(); ring('notification'); });
   useRealtime('message', ({ lead, message }) => {
     unreadChats.reload(); alertsApi.reload();
     // No sound for the chat already being read.
