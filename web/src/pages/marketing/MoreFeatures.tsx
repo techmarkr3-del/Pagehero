@@ -117,8 +117,8 @@ function Tile({ icon: Icon, title, body, scene: Scene }: (typeof tiles)[number])
 /** Everyday tools, each shown by a small looping example that runs only while it is on screen. */
 export function MoreFeatures({ heading }: { heading: string }) {
   return (
-    <section className="mx-auto max-w-[1280px] px-6 py-20 sm:py-32">
-      <Reveal><h2 className={heading}>More tools for every chat</h2></Reveal>
+    <section className="mx-auto max-w-[1240px] px-4 pt-24 sm:px-6 sm:pt-36">
+      <Reveal><h2 className={`text-center ${heading}`}>More tools for every chat</h2></Reveal>
       <div className="mt-10 grid gap-4 sm:mt-14 sm:grid-cols-2 lg:grid-cols-12">
         {tiles.map((t, i) => <Reveal key={t.title} delay={(i % 3) * 90} className={t.at}><Tile {...t} /></Reveal>)}
       </div>

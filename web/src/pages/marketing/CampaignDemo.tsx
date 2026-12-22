@@ -47,10 +47,10 @@ export function CampaignDemo({ heading }: { heading: string }) {
   const feed = done ? [] : Array.from({ length: Math.min(4, at) }, (_, i) => at - i);
 
   return (
-    <section id="campaigns" className="border-y border-hair bg-[#1f1b16] text-[#efe9de]">
-      <div className="mx-auto max-w-[1280px] px-6 py-20 sm:py-32">
-        <Reveal><h2 className={`max-w-4xl ${heading}`}>Run one campaign on several Pages</h2></Reveal>
-        <div className="mt-12 grid gap-10 sm:mt-16 lg:grid-cols-[5fr_7fr] lg:gap-16">
+    <section id="campaigns" className="mx-auto max-w-[1600px] rounded-[36px] bg-[#1f1b16] text-[#efe9de] ring-1 ring-hair sm:rounded-[48px]">
+      <div className="mx-auto max-w-[1240px] px-5 py-16 sm:px-10 sm:py-24">
+        <Reveal><h2 className={`mx-auto max-w-3xl text-center ${heading}`}>Run one campaign on several Pages</h2></Reveal>
+        <div className="mt-10 grid gap-10 sm:mt-14 lg:grid-cols-[5fr_7fr] lg:gap-16">
           {/* Setup */}
           <div className="rounded-[28px] bg-[#2b2620] p-5 sm:p-7">
             <div role="group" aria-label="Pages to send from" className="space-y-2">
@@ -77,7 +77,7 @@ export function CampaignDemo({ heading }: { heading: string }) {
           <div ref={ref} className="flex flex-col justify-between gap-10">
             <div>
               <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-                <span className="text-[clamp(5rem,14vw,12.5rem)] font-medium leading-[0.8] tracking-[-0.06em]">{fmt(sent)}</span>
+                <span className="text-[clamp(4.5rem,11.5vw,10.5rem)] font-medium leading-[0.8] tracking-[-0.06em]">{fmt(sent)}</span>
                 <span className="text-xl opacity-70 sm:text-2xl">of {fmt(total)} sent</span>
               </div>
               <div className="mt-10 h-6 overflow-hidden rounded-full bg-white/10 sm:h-8">
@@ -86,7 +86,7 @@ export function CampaignDemo({ heading }: { heading: string }) {
             </div>
             <div className="h-[13.5rem] overflow-hidden" aria-hidden={!done}>
               {done ? (
-                <div className="anim-page grid gap-3 sm:grid-cols-2">
+                <div className="anim-page grid h-full grid-cols-2 gap-3">
                   <p className="rounded-2xl bg-white/5 p-5"><CircleCheck className="h-7 w-7 text-[#4fb39c]" strokeWidth={1.5} /><span className="mt-4 block text-3xl font-medium tracking-[-0.03em]">{fmt(sent)}</span><span className="opacity-70">messages sent</span></p>
                   <p className="rounded-2xl bg-white/5 p-5"><ListChecks className="h-7 w-7 text-[#e59a5c]" strokeWidth={1.5} /><span className="mt-4 block text-3xl font-medium tracking-[-0.03em]">{fmt(failed)}</span><span className="opacity-70">failed, with Meta’s reason for each</span></p>
                 </div>
