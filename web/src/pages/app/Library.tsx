@@ -59,7 +59,7 @@ export function Library() {
       {preview && (
         <Modal open onClose={() => setPreview(null)} title={`Preview · ${preview.name}`}>
           <div className="mx-auto max-w-xs rounded-3xl bg-stone-100 p-4 dark:bg-stone-800">
-            <div className="rounded-2xl bg-white p-3 text-sm shadow dark:bg-stone-900">
+            <div className="rounded-2xl bg-surface p-3 text-sm shadow dark:bg-stone-900">
               {preview.header_text && <p className="mb-1 font-semibold">{preview.header_text}</p>}
               {renderTemplate(preview.body_text, preview.example_values ?? [])}
               {(preview.buttons ?? []).map((b: any) => <div key={b.text} className="mt-2 rounded-lg border border-stone-200 py-1.5 text-center text-xs font-semibold text-brand-600 dark:border-stone-700">{b.text}</div>)}

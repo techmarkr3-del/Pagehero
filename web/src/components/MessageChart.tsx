@@ -23,7 +23,7 @@ export function MessageChart({ series, step, showReceived, table }: { series: Sl
   if (table) {
     return (
       <div className="h-60 overflow-y-auto"><table className="w-full text-sm tabular-nums">
-        <thead className="sticky top-0 bg-white dark:bg-stone-900"><tr className="text-right text-xs text-stone-500"><th className="py-1 text-left font-medium">{{ hour: 'Hour', day: 'Day', week: 'Week' }[step]}</th>{showReceived && <th className="font-medium">Received</th>}<th className="font-medium">Sent</th><th className="font-medium">Failed</th></tr></thead>
+        <thead className="sticky top-0 bg-surface dark:bg-stone-900"><tr className="text-right text-xs text-stone-500"><th className="py-1 text-left font-medium">{{ hour: 'Hour', day: 'Day', week: 'Week' }[step]}</th>{showReceived && <th className="font-medium">Received</th>}<th className="font-medium">Sent</th><th className="font-medium">Failed</th></tr></thead>
         <tbody>{[...series].reverse().map((s) => (
           <tr key={s.at} className="border-t border-stone-100 text-right dark:border-stone-800"><td className="py-1.5 text-left">{label(s.at, true)}</td>{showReceived && <td>{fmt(s.received)}</td>}<td>{fmt(s.sent)}</td><td>{fmt(s.failed)}</td></tr>
         ))}</tbody>

@@ -222,7 +222,7 @@ export function CampaignDetail() {
       {can('view_campaign_recipients') && (
         <Card title="Recipients" className="mt-6" pad={false}>
           <div className="max-h-[60vh] overflow-auto"><table className="w-full">
-            <thead className="sticky top-0 border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900"><tr><th className="th">Lead</th><th className="th">Status</th><th className="th">Message ID</th><th className="th">Error</th><th className="th">Sent</th></tr></thead>
+            <thead className="sticky top-0 border-b border-stone-200 bg-surface dark:border-stone-800 dark:bg-stone-900"><tr><th className="th">Lead</th><th className="th">Status</th><th className="th">Message ID</th><th className="th">Error</th><th className="th">Sent</th></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.recipients.map((r: any) => (
                 <tr key={r.id}><td className="td"><span className="flex items-center gap-2"><Avatar name={r.name || '?'} src={r.profile_pic_url} size={24} />{r.name}</span></td><td className="td"><StatusBadge status={r.status} /></td>

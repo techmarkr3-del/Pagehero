@@ -7,7 +7,7 @@ import { AnimalAvatar, parseAnimal } from './animals';
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 const variants: Record<Variant, string> = {
   primary: 'bg-brand-600 text-white hover:bg-brand-700 dark:text-stone-950',
-  secondary: 'border border-stone-300 bg-white hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800',
+  secondary: 'border border-stone-300 bg-surface hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800',
   ghost: 'hover:bg-stone-100 dark:hover:bg-stone-800',
   danger: 'bg-rose-600 text-white hover:bg-rose-700',
 };
@@ -158,7 +158,7 @@ export function PremiumFrame({ on, children, title }: { on?: boolean; children: 
   if (!on) return <>{children}</>;
   return (
     <span title={title} className="inline-flex shrink-0 rounded-full bg-gradient-to-br from-amber-300 via-amber-500 to-orange-500 p-[2px]">
-      <span className="inline-flex rounded-full bg-white p-[2px] dark:bg-stone-900">{children}</span>
+      <span className="inline-flex rounded-full bg-surface p-[2px] dark:bg-stone-900">{children}</span>
     </span>
   );
 }
@@ -194,7 +194,7 @@ export function Toggle({ checked, onChange, label, hint, disabled }: { checked: 
       <span><span className="text-sm font-medium">{label}</span>{hint && <span className="muted block text-xs">{hint}</span>}</span>
       <button type="button" disabled={disabled} onClick={() => onChange(!checked)} role="switch" aria-checked={checked}
         className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-700'}`}>
-        <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ${checked ? 'translate-x-4' : ''}`} />
+        <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform duration-150 ${checked ? 'translate-x-4' : ''}`} />
       </button>
     </label>
   );
@@ -205,7 +205,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
     <div className="inline-flex rounded-lg border border-stone-200 bg-stone-100 p-0.5 dark:border-stone-800 dark:bg-stone-900">
       {items.map((i) => (
         <button key={i.value} onClick={() => onChange(i.value)}
-          className={`h-8 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors ${value === i.value ? 'bg-white text-stone-900 shadow-[0_0_0_1px_rgb(28_25_23/0.08)] dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}`}>{i.label}</button>
+          className={`h-8 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors ${value === i.value ? 'bg-surface text-stone-900 shadow-[0_0_0_1px_rgb(28_25_23/0.08)] dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}`}>{i.label}</button>
       ))}
     </div>
   );

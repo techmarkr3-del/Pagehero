@@ -24,7 +24,7 @@ export function EmojiPicker({ onPick, height = 400, width = 340 }: { onPick: (em
 /** Messenger's reaction bar: six quick reactions and a plus for every other emoji. Picking the current reaction removes it. */
 export function ReactionBar({ current, onPick, onMore, align }: { current?: string | null; onPick: (emoji: string | null) => void; onMore: () => void; align: 'left' | 'right' }) {
   return (
-    <div role="menu" aria-label="React" className={`absolute bottom-full z-30 mb-1.5 flex items-center gap-0.5 rounded-full border border-stone-200 bg-white p-1 shadow-lg dark:border-stone-700 dark:bg-stone-800 ${align === 'right' ? 'right-0' : 'left-0'}`}>
+    <div role="menu" aria-label="React" className={`absolute bottom-full z-30 mb-1.5 flex items-center gap-0.5 rounded-full border border-stone-200 bg-surface p-1 shadow-lg dark:border-stone-700 dark:bg-stone-800 ${align === 'right' ? 'right-0' : 'left-0'}`}>
       {QUICK_REACTIONS.map((e) => (
         <button key={e} role="menuitem" onClick={() => onPick(current === e ? null : e)} title={current === e ? 'Remove reaction' : `React ${e}`} aria-label={current === e ? 'Remove reaction' : `React ${e}`}
           className={`grid h-9 w-9 place-items-center rounded-full text-[22px] leading-none transition-transform hover:scale-125 ${current === e ? 'bg-stone-200 dark:bg-stone-700' : ''}`}>{e}</button>
@@ -42,7 +42,7 @@ export function ReactionBadges({ customer, page, customerName, align, onRemoveMi
   return (
     <div className={`relative z-10 -mt-2.5 flex ${align === 'right' ? 'justify-end pr-2' : 'pl-2'}`}>
       <button key={`${customer ?? ''}|${page ?? ''}`} type="button" onClick={page ? onRemoveMine : undefined} disabled={!page || !onRemoveMine} title={page && onRemoveMine ? `${title}\nPress to remove yours` : title}
-        className="anim-badge flex h-6 items-center gap-0.5 rounded-full border border-stone-200 bg-white px-1.5 text-sm leading-none shadow-sm enabled:hover:bg-stone-50 disabled:cursor-default dark:border-stone-700 dark:bg-stone-800">
+        className="anim-badge flex h-6 items-center gap-0.5 rounded-full border border-stone-200 bg-surface px-1.5 text-sm leading-none shadow-sm enabled:hover:bg-stone-50 disabled:cursor-default dark:border-stone-700 dark:bg-stone-800">
         {same ? <>{customer}<span className="ml-0.5 text-[11px] text-stone-500">2</span></> : <>{customer && <span>{customer}</span>}{page && <span>{page}</span>}</>}
       </button>
     </div>
