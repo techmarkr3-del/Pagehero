@@ -76,7 +76,7 @@ export function AppShell() {
   const pct = me.usage.limit ? Math.min(100, Math.round((me.usage.used / me.usage.limit) * 100)) : 0;
 
   const sidebar = (
-    <aside className="flex h-full w-64 flex-col border-r border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
+    <aside className="flex h-full w-64 flex-col border-r border-stone-200 bg-surface dark:border-stone-800 dark:bg-stone-900">
       <Link to="/app" className="flex h-14 items-center px-5"><Logo /></Link>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
         {can('view_inbox') && (
@@ -109,12 +109,12 @@ export function AppShell() {
       <div inert={!navOpen} className={`hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out lg:block ${navOpen ? 'w-64' : 'w-0'}`}>{sidebar}</div>
       {drawer.shown && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div className={drawer.closing ? 'anim-drawer-out' : 'anim-drawer'} onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className={`flex-1 bg-stone-950/40 ${drawer.closing ? 'anim-fade-out' : 'anim-fade'}`} /></div>}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-stone-200 bg-surface px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
           <button className="lg:hidden" aria-label="Open menu" title="Open menu" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
           <button className="hidden rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 lg:block dark:hover:bg-stone-800" aria-pressed={navOpen} aria-label={navOpen ? 'Hide menu' : 'Show menu'} title={navOpen ? 'Hide menu' : 'Show menu'} onClick={toggleNav}>
             {navOpen ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}</button>
           <button onClick={() => setPalette(true)} className="flex h-8 w-full max-w-sm items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500 transition-colors hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800">
-            <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-white px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
+            <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-surface px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
             {loc.pathname.startsWith('/inbox') && <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support" className="rounded-lg p-2 text-emerald-600 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"><Headset className="h-4 w-4" /></a>}
@@ -162,7 +162,7 @@ export function AppShell() {
                       <div className="mt-3 flex items-center gap-2 border-t border-stone-200 pt-3 dark:border-stone-700">
                         <Crown className="h-4 w-4 shrink-0 text-amber-500" />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{premium ? `${me.tenant.plan_name} plan` : 'Go premium'}</span>
-                        <Link to="/billing" onClick={() => setYou(false)} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${premium ? 'bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-200 dark:ring-stone-700' : 'bg-amber-400 text-stone-950 hover:bg-amber-300'}`}>{premium ? 'Manage' : 'Upgrade'}</Link>
+                        <Link to="/billing" onClick={() => setYou(false)} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${premium ? 'bg-surface text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-200 dark:ring-stone-700' : 'bg-amber-400 text-stone-950 hover:bg-amber-300'}`}>{premium ? 'Manage' : 'Upgrade'}</Link>
                       </div>
                     )}
                   </div>
@@ -171,7 +171,7 @@ export function AppShell() {
                     <MenuItem to="/settings" icon={<Settings />} onClick={() => setYou(false)}>Settings</MenuItem>
                     <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" onClick={() => setYou(false)} className={menuRow}><Headset />Help and support</a>
                     <button role="switch" aria-checked={dark} onClick={toggleTheme} className={menuRow}><Moon /><span className="flex-1">Dark mode</span>
-                      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${dark ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-600'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-[left] duration-200 ${dark ? 'left-[18px]' : 'left-0.5'}`} /></span></button>
+                      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${dark ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-600'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-[left] duration-200 ${dark ? 'left-[18px]' : 'left-0.5'}`} /></span></button>
                   </nav>
                   <div className="mt-1 border-t border-stone-100 pt-1 dark:border-stone-800">
                     <button onClick={async () => { setYou(false); await logout(); nav('/auth'); }} className={menuRow}><LogOut className="h-4 w-4 text-stone-400" />Sign out</button>
