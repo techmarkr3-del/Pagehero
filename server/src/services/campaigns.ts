@@ -12,9 +12,12 @@ import { assertCanSend } from '../lib/quota.js';
 
 export interface AudienceSpec { pageIds: string[]; includeLabelIds: string[]; excludeLabelIds: string[] }
 
-/** Audience = leads on chosen Pages (within the actor's scope), narrowed by include labels, minus exclude labels. */
+/** Customers who wrote STOP or carry the "Opted out" label. No campaign reaches them. `l` is the lead. */
+export const OPTED_OUT = `(l.opted_out_at IS NOT NULL OR EXISTS (SELECT 1 FROM lead_labels oll JOIN labels olb ON olb.id=oll.label_id WHERE oll.lead_id=l.id AND lower(olb.name)='opted out'))`;
+
+/** Audience = leads on chosen Pages (within the actor's scope) who didn't opt out, narrowed by include labels, minus exclude labels. */
 export function audienceSql(actor: Actor, a: AudienceSpec, params: unknown[]) {
-  let sql = `SELECT l.id, l.page_id FROM leads l JOIN pages p ON p.id=l.page_id AND p.status='active' WHERE ${leadScope(actor, params)}`;
+  let sql = `SELECT l.id, l.page_id FROM leads l JOIN pages p ON p.id=l.page_id AND p.status='active' WHERE ${leadScope(actor, params)} AND NOT ${OPTED_OUT}`;
   params.push(a.pageIds); sql += ` AND l.page_id = ANY($${params.length}::uuid[])`;
   if (a.includeLabelIds.length) {
     params.push(a.includeLabelIds);
@@ -49,17 +52,21 @@ export async function audienceOf(campaignId: string, db: Queryable = pool): Prom
  */
 export async function launchCampaign(campaignId: string) {
   const c = await one('SELECT * FROM campaigns WHERE id=$1', [campaignId]);
-  if (!c || !['scheduled', 'sending'].includes(c.status)) return;
+  if (!c || c.status !== 'scheduled') return;
   const t = await one('SELECT status FROM tenants WHERE id=$1', [c.tenant_id]);
   if (t.status !== 'active') { await q(`UPDATE campaigns SET status='failed' WHERE id=$1`, [campaignId]); return; }
   const creator = c.created_by ? await loadActor(c.created_by) : null;
   if (!creator) { await q(`UPDATE campaigns SET status='failed' WHERE id=$1`, [campaignId]); return; }
   try {
-    await tx(async (db) => {
+    const started = await tx(async (db) => {
+      // Only one start wins, and a pause or cancel that got in first is respected.
+      if (!(await one(`SELECT 1 FROM campaigns WHERE id=$1 AND status='scheduled' FOR UPDATE`, [campaignId], db))) return false;
       const a = await audienceOf(campaignId, db);
+      // A label deleted since would widen the audience, up to everyone. Better to send nothing.
+      if (a.includeLabelIds.length + a.excludeLabelIds.length < (c.audience_labels ?? 0)) throw new Error('A label it uses was deleted, so nothing was sent. Create it again with the right audience.');
       const params: unknown[] = [];
       const ids = await q(audienceSql(creator, a, params), params, db);
-      await assertCanSend(creator, ids.length, { campaign: true }, db);
+      await assertCanSend(creator, ids.length, { campaign: true, campaignId }, db);
       await q(`INSERT INTO campaign_recipients (campaign_id, lead_id, page_id)
                SELECT $1, x.lead, x.page FROM unnest($2::uuid[], $3::uuid[]) AS x(lead, page) ON CONFLICT DO NOTHING`,
         [campaignId, ids.map((r) => r.id), ids.map((r) => r.page_id)], db);
@@ -67,9 +74,11 @@ export async function launchCampaign(campaignId: string) {
       await q(`UPDATE campaigns SET status='sending', started_at=COALESCE(started_at, now()), total_recipients=$2 WHERE id=$1`, [campaignId, recips.length], db);
       // Steady pacing: spread sends at SEND_RATE_PER_SECOND so we stay well under Meta rate limits.
       const start = Date.now();
-      await enqueueMany('send_campaign_message', recips.map((r) => ({ recipientId: r.id })),
+      await enqueueMany('send_campaign_message', c.tenant_id, recips.map((r) => ({ recipientId: r.id })),
         recips.map((_, i) => new Date(start + Math.floor((i / config.sendRatePerSecond) * 1000))), db);
+      return true;
     });
+    if (!started) return;
   } catch (e: any) {
     await q(`UPDATE campaigns SET status='failed' WHERE id=$1`, [campaignId]);
     await notify(c.tenant_id, { userId: c.created_by, kind: 'campaign_failed', title: `Campaign “${c.name}” could not start`, body: e.message, link: '/campaigns' });
@@ -83,7 +92,7 @@ const TRANSIENT = new Set([1, 2, 4, 17, 32, 613]);
 
 export async function sendCampaignRecipient(recipientId: string) {
   const r = await one(`SELECT cr.*, c.tenant_id, c.status AS campaign_status, c.template_id, c.variable_values, c.created_by, c.name AS campaign_name,
-                              l.psid, l.name AS lead_name, p.fb_page_id, p.access_token_encrypted, p.status AS page_status,
+                              l.psid, l.name AS lead_name, ${OPTED_OUT} AS opted_out, p.fb_page_id, p.access_token_encrypted, p.status AS page_status,
                               t.meta_template_id, t.name AS template_name, t.language, t.body_text, t.meta_status, tn.status AS tenant_status
                          FROM campaign_recipients cr JOIN campaigns c ON c.id=cr.campaign_id JOIN leads l ON l.id=cr.lead_id
                          JOIN pages p ON p.id=cr.page_id JOIN templates t ON t.id=c.template_id JOIN tenants tn ON tn.id=c.tenant_id
@@ -99,9 +108,12 @@ export async function sendCampaignRecipient(recipientId: string) {
              VALUES ($1,$2,$3,$4,$5,$6,'failed',$7)`, [r.tenant_id, r.page_id, r.lead_id, r.template_id, r.campaign_id, r.created_by, error]);
   };
 
-  if (r.tenant_status !== 'active') return failRecipient('Workspace suspended');
-  if (r.page_status !== 'active') return failRecipient('Page disconnected or token revoked');
-  if (r.meta_status !== 'approved') return failRecipient('Template is not approved');
+  if (r.tenant_status !== 'active') { await failRecipient('Workspace suspended'); return finishIfDone(r.campaign_id); }
+  if (r.page_status !== 'active') { await failRecipient('Page disconnected or token revoked'); return finishIfDone(r.campaign_id); }
+  if (r.meta_status !== 'approved') { await failRecipient('Template is not approved'); return finishIfDone(r.campaign_id); }
+
+  // Wrote STOP after the campaign started.
+  if (r.opted_out) { await failRecipient('Customer opted out'); return finishIfDone(r.campaign_id); }
 
   // Reserve one message from the shared workspace quota atomically.
   const reserved = await one(`UPDATE tenants SET messages_used = messages_used + 1
@@ -147,9 +159,16 @@ export async function finishIfDone(campaignId: string) {
 }
 
 export async function resumeCampaign(campaignId: string) {
+  const c = await one('SELECT tenant_id, started_at, scheduled_at FROM campaigns WHERE id=$1', [campaignId]);
+  if (!c.started_at) {
+    // Paused by a suspension before it ever started: start it now, or at its time if that is still ahead.
+    await q(`UPDATE campaigns SET status='scheduled' WHERE id=$1 AND status='paused'`, [campaignId]);
+    return scheduleLaunch(campaignId, c.scheduled_at && new Date(c.scheduled_at) > new Date() ? new Date(c.scheduled_at) : null);
+  }
+  await q(`UPDATE campaigns SET status='sending' WHERE id=$1 AND status='paused'`, [campaignId]);
   const recips = await q(`SELECT id FROM campaign_recipients WHERE campaign_id=$1 AND status='queued'`, [campaignId]);
   const start = Date.now();
-  await enqueueMany('send_campaign_message', recips.map((r) => ({ recipientId: r.id })),
+  await enqueueMany('send_campaign_message', c.tenant_id, recips.map((r) => ({ recipientId: r.id })),
     recips.map((_, i) => new Date(start + Math.floor((i / config.sendRatePerSecond) * 1000))));
 }
 

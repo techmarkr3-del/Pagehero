@@ -120,7 +120,25 @@ async function handleMessaging(fbPageId: string, ev: any) {
       await q(`UPDATE leads SET last_message_at=$2, last_inbound_at=$2, last_message_preview=$3, unread_count=unread_count+1 WHERE id=$1`,
         [lead.id, at, text.slice(0, 140)]);
     }
+    if (!isEcho && kind === 'text') await noteOptOut(page.tenant_id, lead.id, text, at);
     await publishLeadEvent(page.tenant_id, lead.id, 'message', { message: msg });
+  }
+}
+
+// Only a message that says nothing else counts, so "please stop by at 5" stays an ordinary message.
+const STOP = /^\s*(stop|stop all|stopall|unsubscribe|opt ?out|stop messag(es|ing)( me)?)\s*[.!]*\s*$/i;
+const START = /^\s*(start|unstop|subscribe)\s*[.!]*\s*$/i;
+
+/** STOP takes the customer out of all campaigns and labels them "Opted out", so the team sees it. START undoes both. */
+async function noteOptOut(tenantId: string, leadId: string, text: string, at: Date) {
+  if (STOP.test(text)) {
+    await q('UPDATE leads SET opted_out_at=$2 WHERE id=$1', [leadId, at]);
+    await q(`INSERT INTO labels (tenant_id, name, color) SELECT $1,'Opted out','#64748b'
+              WHERE NOT EXISTS (SELECT 1 FROM labels WHERE tenant_id=$1 AND lower(name)='opted out') ON CONFLICT DO NOTHING`, [tenantId]);
+    await q(`INSERT INTO lead_labels (lead_id, label_id) SELECT $2, id FROM labels WHERE tenant_id=$1 AND lower(name)='opted out' ON CONFLICT DO NOTHING`, [tenantId, leadId]);
+  } else if (START.test(text)) {
+    const was = await one('UPDATE leads SET opted_out_at=NULL WHERE id=$1 AND opted_out_at IS NOT NULL RETURNING id', [leadId]);
+    if (was) await q(`DELETE FROM lead_labels WHERE lead_id=$2 AND label_id IN (SELECT id FROM labels WHERE tenant_id=$1 AND lower(name)='opted out')`, [tenantId, leadId]);
   }
 }
 

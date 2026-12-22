@@ -18,7 +18,7 @@ import { ingestWebhook } from '../services/webhooks.js';
 export const leads = Router();
 
 const LEAD_COLS = `l.id, l.page_id, l.psid, l.name, l.profile_pic_url, l.phone, l.email, l.notes, l.last_message_at, l.last_inbound_at,
-  l.last_message_preview, l.unread_count, l.created_at, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link,
+  l.last_message_preview, l.unread_count, l.created_at, l.opted_out_at, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link,
   COALESCE((SELECT json_agg(json_build_object('id', lb.id, 'name', lb.name, 'color', lb.color) ORDER BY lb.name)
               FROM lead_labels ll JOIN labels lb ON lb.id=ll.label_id WHERE ll.lead_id=l.id), '[]') AS labels,
   (SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'avatar', u.avatar)) FROM employee_leads el JOIN users u ON u.id=el.user_id WHERE el.lead_id=l.id) AS assignees`;
@@ -53,7 +53,7 @@ leads.get('/', async (req, res) => {
   const where = buildLeadQuery(req, params);
   const total = (await one(`SELECT count(*)::int n FROM leads l WHERE ${where}`, params)).n;
   const rows = await q(`SELECT ${LEAD_COLS} FROM leads l JOIN pages p ON p.id=l.page_id WHERE ${where}
-                        ORDER BY l.last_message_at DESC NULLS LAST LIMIT ${limit} OFFSET ${offset}`, params);
+                        ORDER BY l.last_message_at DESC NULLS LAST, l.id LIMIT ${limit} OFFSET ${offset}`, params);
   const v = visibilityFor(a);
   res.json({ total, items: rows.map((r) => presentLead(r, v)) });
 });
@@ -300,14 +300,16 @@ leads.post('/:id/send-template', async (req, res) => {
   const t = await one(`SELECT * FROM templates WHERE id=$1 AND tenant_id=$2`, [b.template_id, a.tenantId]);
   if (!t) throw notFound('Template not found');
   if (t.meta_status !== 'approved') throw badRequest('Template is not approved yet');
-  if (b.values.length < t.variables_count) throw badRequest(`This template needs ${t.variables_count} values`);
+  // {name} stands for the customer's name, for people who may not see it themselves.
+  const values = b.values.slice(0, t.variables_count).map((v) => v.trim().replace(/\{name\}/g, lead.name || 'there'));
+  if (values.length < t.variables_count || values.some((v) => !v)) throw badRequest(t.variables_count === 1 ? 'Fill in the template value' : `Fill in all ${t.variables_count} template values`);
   if (lead.page_status !== 'active') throw badRequest('Page is disconnected');
   await assertCanSend(a, 1);
   const used = await one(`UPDATE tenants SET messages_used=messages_used+1 WHERE id=$1 AND messages_used < message_quota + bonus_message_quota RETURNING id`, [a.tenantId]);
   if (!used) throw badRequest('Message quota exhausted');
   try {
-    const r = await meta.sendUtilityTemplate(lead.fb_page_id, decryptSecret(lead.access_token_encrypted), lead.psid, { name: t.name, language: t.language, values: b.values });
-    const body = renderTemplate(t.body_text, b.values);
+    const r = await meta.sendUtilityTemplate(lead.fb_page_id, decryptSecret(lead.access_token_encrypted), lead.psid, { name: t.name, language: t.language, values });
+    const body = renderTemplate(t.body_text, values);
     const m = await one(`INSERT INTO messages (tenant_id, lead_id, page_id, direction, kind, body, mid, sent_by_user_id) VALUES ($1,$2,$3,'out','template',$4,$5,$6) RETURNING *`,
       [a.tenantId, lead.id, lead.page_id, body, r.message_id, a.userId]);
     await q(`INSERT INTO message_logs (tenant_id, page_id, lead_id, template_id, sent_by_user_id, status, message_id) VALUES ($1,$2,$3,$4,$5,'sent',$6)`,
@@ -399,6 +401,10 @@ labels.put('/:id', async (req, res) => {
 });
 labels.delete('/:id', async (req, res) => {
   const a = req.actor!; a.require('manage_labels');
+  // A waiting campaign would lose this label from its audience and could go to people it wasn't meant for.
+  const used = await one(`SELECT c.name FROM campaigns c JOIN campaign_audience_labels al ON al.campaign_id=c.id
+                           WHERE al.label_id::text=$1 AND c.tenant_id=$2 AND (c.status IN ('scheduled','pending_approval') OR (c.status='paused' AND c.started_at IS NULL)) LIMIT 1`, [req.params.id, a.tenantId]);
+  if (used) throw badRequest(`The campaign “${used.name}” is waiting to send and uses this label. Cancel the campaign first.`);
   const r = await one(`DELETE FROM labels WHERE id::text=$1 AND tenant_id=$2 RETURNING id`, [req.params.id, a.tenantId]);
   if (!r) throw notFound();
   res.json({ ok: true });

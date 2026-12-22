@@ -15,6 +15,8 @@ import { closeTenantConnections } from '../lib/realtime.js';
 import { config } from '../config.js';
 import { issueToken } from '../lib/tokens.js';
 import { sendEmail } from '../lib/email.js';
+import { SUB_STATUS } from '../lib/quota.js';
+import { isTronAddress } from '../lib/tron.js';
 
 export const admin = Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 1000 : 20 });
@@ -121,7 +123,7 @@ admin.get('/accounts', async (req, res) => {
         (SELECT count(*)::int FROM users WHERE tenant_id=t.id AND role='employee' AND status<>'deleted') AS employees,
         (SELECT count(*)::int FROM pages WHERE tenant_id=t.id AND status='active') AS pages,
         (SELECT count(*)::int FROM campaigns WHERE tenant_id=t.id) AS campaigns,
-        (SELECT status FROM subscriptions WHERE tenant_id=t.id ORDER BY created_at DESC LIMIT 1) AS billing_status
+        (SELECT ${SUB_STATUS} FROM subscriptions WHERE tenant_id=t.id ORDER BY created_at DESC LIMIT 1) AS billing_status
       FROM tenants t LEFT JOIN plans p ON p.id=t.plan_id
      WHERE t.status<>'deleted' AND (lower(t.name) LIKE $1 OR EXISTS (SELECT 1 FROM users u WHERE u.tenant_id=t.id AND lower(u.email) LIKE $1))
      ORDER BY t.created_at DESC LIMIT ${limit} OFFSET ${offset}`, [search]));
@@ -269,7 +271,9 @@ admin.put('/referral-bonus/:key', async (req, res) => {
 admin.get('/settings', async (_req, res) => res.json(Object.fromEntries((await q('SELECT key, value FROM platform_settings')).map((r) => [r.key, r.value]))));
 admin.put('/settings/:key', async (req, res) => {
   if (!['bank', 'crypto', 'support'].includes(req.params.key)) throw forbidden();
-  const value = parse(z.record(z.string().max(200)), req.body);
+  const value = parse(z.record(z.string().trim().max(200)), req.body);
+  // Customers send real money to this address, so a typo must not be saved.
+  if (req.params.key === 'crypto' && !isTronAddress(value.wallet_address ?? '')) throw badRequest('This is not a valid TRON (TRC20) wallet address. Copy it again from your wallet.');
   await q(`INSERT INTO platform_settings VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2`, [req.params.key, JSON.stringify(value)]);
   await log(req, 'settings_changed', { resourceType: 'settings', resourceId: req.params.key });
   res.json({ ok: true });

@@ -6,10 +6,10 @@ import { notify } from '../lib/notify.js';
  * Activates/renews a subscription for a tenant. Provider-agnostic: a future payment gateway calls
  * this exact function from its webhook instead of an admin approving a receipt.
  */
-export async function activateSubscription(db: any, tenantId: string, planId: number) {
+export async function activateSubscription(db: any, tenantId: string, planId: number, extraDays = 0) {
   const plan = await one('SELECT * FROM plans WHERE id=$1', [planId], db);
   await q(`UPDATE subscriptions SET status='expired' WHERE tenant_id=$1 AND status IN ('trial','active','pending')`, [tenantId], db);
-  await q(`INSERT INTO subscriptions (tenant_id, plan_id, status, renews_at) VALUES ($1,$2,'active', now() + interval '30 days')`, [tenantId, planId], db);
+  await q(`INSERT INTO subscriptions (tenant_id, plan_id, status, renews_at) VALUES ($1,$2,'active', now() + interval '30 days' + $3 * interval '1 day')`, [tenantId, planId, extraDays], db);
   const t = await one('SELECT * FROM tenants WHERE id=$1', [tenantId], db);
   // Custom plans keep whatever quota the Super Admin assigned to this tenant.
   const quota = plan.monthly_message_quota ?? t.message_quota;
@@ -19,13 +19,26 @@ export async function activateSubscription(db: any, tenantId: string, planId: nu
   return plan;
 }
 
+/**
+ * Days a paid plan still has, worth carrying over when it is paid for early. On a dearer plan they shrink
+ * by the price difference, so cheap months can't be turned into expensive ones; they never grow.
+ */
+export async function carriedDays(tenantId: string, plan: { id: number; price_usd: string | number | null }, db: any = undefined) {
+  const s = await one(`SELECT p.id, p.price_usd, EXTRACT(EPOCH FROM s.renews_at - now()) / 86400 AS days FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+                        WHERE s.tenant_id=$1 AND s.status='active' AND s.renews_at > now() ORDER BY s.created_at DESC LIMIT 1`, [tenantId], db);
+  if (!s) return 0;
+  const from = Number(s.price_usd), to = Number(plan.price_usd);
+  return Number(s.days) * (s.id === plan.id || !from || !to ? 1 : Math.min(1, from / to));
+}
+
 export async function reviewPayment(paymentId: string, adminId: string, decision: 'approved' | 'rejected', note: string | undefined, req?: any) {
   return tx(async (db) => {
     const p = await one(`SELECT * FROM payments WHERE id=$1 FOR UPDATE`, [paymentId], db);
     if (!p || p.status !== 'pending') return null;
     await q(`UPDATE payments SET status=$2, review_note=$3, reviewed_by_admin_id=$4, reviewed_at=now() WHERE id=$1`, [paymentId, decision, note ?? null, adminId], db);
     if (decision === 'approved') {
-      const plan = await activateSubscription(db, p.tenant_id, p.plan_id);
+      const paid = await one('SELECT id, price_usd FROM plans WHERE id=$1', [p.plan_id], db);
+      const plan = await activateSubscription(db, p.tenant_id, p.plan_id, await carriedDays(p.tenant_id, paid, db));
       await awardReferral(db, p.tenant_id, plan.key);
     } else {
       await q(`UPDATE subscriptions SET status='expired' WHERE tenant_id=$1 AND status='pending'`, [p.tenant_id], db);
