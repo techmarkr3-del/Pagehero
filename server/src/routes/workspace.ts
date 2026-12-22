@@ -11,6 +11,7 @@ import { ROLE_COLORS } from '../lib/access.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { presentLead, visibilityFor } from '../lib/masking.js';
 import { audit } from '../lib/audit.js';
+import { explainLogError } from '../meta/client.js';
 import { issueToken } from '../lib/tokens.js';
 import { sendEmail } from '../lib/email.js';
 import { config } from '../config.js';
@@ -65,15 +66,27 @@ workspace.get('/logs', async (req, res) => {
   let where = 'ml.tenant_id=$1';
   if (a.pageIds) { params.push(a.pageIds); where += ` AND ml.page_id = ANY($${params.length}::uuid[])`; }
   if (a.role === 'employee' && !a.can('view_employee_activity')) { params.push(a.userId); where += ` AND ml.sent_by_user_id=$${params.length}`; }
-  if (req.query.status) { params.push(String(req.query.status)); where += ` AND ml.status=$${params.length}`; }
+  if (req.query.page_id) { const id = String(req.query.page_id); await assertPageAccess(a, id); params.push(id); where += ` AND ml.page_id=$${params.length}`; }
   if (req.query.campaign_id) { params.push(String(req.query.campaign_id)); where += ` AND ml.campaign_id::text=$${params.length}`; }
-  const total = (await one(`SELECT count(*)::int n FROM message_logs ml WHERE ${where}`, params)).n;
-  const rows = await q(`SELECT ml.*, p.name AS page_name, p.picture_url AS page_picture_url, p.link AS page_link, l.name, l.psid, l.profile_pic_url, t.name AS template_name, c.name AS campaign_name
+  // Counted before the status filter, so each status tab can show its own number.
+  const counts = await one(`SELECT count(*)::int AS all, count(*) FILTER (WHERE ml.status='sent')::int AS sent, count(*) FILTER (WHERE ml.status='failed')::int AS failed FROM message_logs ml WHERE ${where}`, params);
+  let total = counts.all;
+  if (req.query.status) {
+    params.push(String(req.query.status)); where += ` AND ml.status=$${params.length}`;
+    total = (await one(`SELECT count(*)::int n FROM message_logs ml WHERE ${where}`, params)).n;
+  }
+  const rows = await q(`SELECT ml.id, ml.page_id, ml.lead_id, ml.campaign_id, ml.kind, ml.status, ml.message_id, ml.error, ml.sent_at,
+                               p.name AS page_name, p.picture_url AS page_picture_url, l.name, l.psid, l.profile_pic_url,
+                               t.name AS template_name, c.name AS campaign_name, u.name AS sent_by
                           FROM message_logs ml LEFT JOIN pages p ON p.id=ml.page_id LEFT JOIN leads l ON l.id=ml.lead_id
-                          LEFT JOIN templates t ON t.id=ml.template_id LEFT JOIN campaigns c ON c.id=ml.campaign_id
+                          LEFT JOIN templates t ON t.id=ml.template_id LEFT JOIN campaigns c ON c.id=ml.campaign_id LEFT JOIN users u ON u.id=ml.sent_by_user_id
                          WHERE ${where} ORDER BY ml.sent_at DESC LIMIT ${limit} OFFSET ${offset}`, params);
   const v = visibilityFor(a);
-  res.json({ total, items: rows.map((r) => { const p = presentLead({ ...r, labels: [], name: r.name ?? '', psid: r.psid ?? '' }, v); return { ...r, lead_name: p.name, psid: p.psid, page_name: p.page_name, profile_pic_url: undefined, page_picture_url: undefined, page_link: undefined }; }) });
+  res.json({ total, counts, items: rows.map((r) => {
+    // The lead's own name is dropped: only the name this viewer may see is sent.
+    const { name, ...p } = presentLead({ ...r, name: r.name ?? '', psid: r.psid ?? '' }, v);
+    return { ...p, lead_name: name, psid: r.psid ? p.psid : null, ...(r.error ? explainLogError(r.error) : {}) };
+  }) });
 });
 
 // ───── Notifications ─────
