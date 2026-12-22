@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { decryptSecret } from '../lib/crypto.js';
 import { meta, MetaApiError } from '../meta/client.js';
 import { renderTemplate } from '../lib/templateValidation.js';
+import { STOP } from '../lib/optOut.js';
 import { fillPersonTags } from '../lib/personTags.js';
 import { publishLeadEvent, publishTenantEvent } from '../lib/realtime.js';
 import { notify } from '../lib/notify.js';
@@ -71,6 +72,7 @@ export async function launchCampaign(campaignId: string) {
       await q(`INSERT INTO campaign_recipients (campaign_id, lead_id, page_id)
                SELECT $1, x.lead, x.page FROM unnest($2::uuid[], $3::uuid[]) AS x(lead, page) ON CONFLICT DO NOTHING`,
         [campaignId, ids.map((r) => r.id), ids.map((r) => r.page_id)], db);
+      await shareOutMessages(campaignId, c.template_id, db);
       const recips = await q(`SELECT id FROM campaign_recipients WHERE campaign_id=$1 AND status='queued' ORDER BY id`, [campaignId], db);
       await q(`UPDATE campaigns SET status='sending', started_at=COALESCE(started_at, now()), total_recipients=$2 WHERE id=$1`, [campaignId, recips.length], db);
       // Steady pacing: spread sends at SEND_RATE_PER_SECOND so we stay well under Meta rate limits.
@@ -89,14 +91,52 @@ export async function launchCampaign(campaignId: string) {
   publishTenantEvent(c.tenant_id, 'campaign', { id: campaignId }, 'view_campaign_results').catch(() => {});
 }
 
+/** With two or more messages to compare, deals them out at random and in equal shares, using each Page's own approved copies. */
+async function shareOutMessages(campaignId: string, templateId: string, db: Queryable) {
+  const t = await one('SELECT variant_group FROM templates WHERE id=$1', [templateId], db);
+  if (!t?.variant_group) return;
+  await q(`UPDATE campaign_recipients cr SET template_id=x.template_id, variant=x.variant
+             FROM (SELECT r.id, v.id AS template_id, v.variant
+                     FROM (SELECT id, page_id, row_number() OVER (ORDER BY page_id, random()) AS n FROM campaign_recipients WHERE campaign_id=$1 AND status='queued') r
+                     JOIN (SELECT id, page_id, variant, row_number() OVER (PARTITION BY page_id ORDER BY variant) AS k, count(*) OVER (PARTITION BY page_id) AS of
+                             FROM templates WHERE variant_group=$2 AND meta_status='approved' AND NOT variant_off) v
+                       ON v.page_id=r.page_id AND v.k = (r.n - 1) % v.of + 1) x
+            WHERE cr.id=x.id`, [campaignId, t.variant_group], db);
+}
+
+/** A reply within this many days of the message counts for it. */
+const REPLY_DAYS = 7;
+
+/** How each message did in a campaign: sent, and how many customers wrote back. Asking to stop is not a reply. */
+export async function messageResults(campaignId: string, templateId: string) {
+  const t = await one('SELECT variant_group FROM templates WHERE id=$1', [templateId]);
+  if (!t?.variant_group) return null;
+  const rows = await q(`SELECT cr.variant, count(*) FILTER (WHERE cr.status='sent')::int AS sent, count(*) FILTER (WHERE cr.status='queued')::int AS queued,
+                               count(*) FILTER (WHERE cr.status='sent' AND EXISTS (SELECT 1 FROM messages m WHERE m.lead_id=cr.lead_id AND m.direction='in'
+                                 AND m.created_at > cr.sent_at AND m.created_at < cr.sent_at + make_interval(days => ${REPLY_DAYS}) AND m.body !~* $2))::int AS replied
+                          FROM campaign_recipients cr WHERE cr.campaign_id=$1 AND cr.variant IS NOT NULL GROUP BY cr.variant`, [campaignId, STOP.source]);
+  const texts = await q(`SELECT DISTINCT ON (variant) variant, body_text, variables_count, variable_tags, example_values, variant_off FROM templates WHERE variant_group=$1 ORDER BY variant, created_at`, [t.variant_group]);
+  return texts.map((x) => ({ ...x, sent: 0, replied: 0, queued: 0, ...rows.find((r) => r.variant === x.variant) }));
+}
+
+/** Uses only one message from now on, in what is still waiting and in later campaigns. With null, all of them again in later ones. */
+export async function useOnlyMessage(campaignId: string, templateId: string, variant: string | null) {
+  await tx(async (db) => {
+    const t = await one('SELECT variant_group FROM templates WHERE id=$1', [templateId], db);
+    await q(`UPDATE templates SET variant_off = ($2::text IS NOT NULL AND variant <> $2) WHERE variant_group=$1`, [t.variant_group, variant], db);
+    if (variant) await q(`UPDATE campaign_recipients cr SET template_id=v.id, variant=v.variant FROM templates v
+                           WHERE cr.campaign_id=$1 AND cr.status='queued' AND v.variant_group=$2 AND v.variant=$3 AND v.page_id=cr.page_id AND v.meta_status='approved'`, [campaignId, t.variant_group, variant], db);
+  });
+}
+
 const TRANSIENT = new Set([1, 2, 4, 17, 32, 613]);
 
 export async function sendCampaignRecipient(recipientId: string) {
-  const r = await one(`SELECT cr.*, c.tenant_id, c.status AS campaign_status, c.template_id, c.variable_values, c.created_by, c.name AS campaign_name,
+  const r = await one(`SELECT cr.*, c.tenant_id, c.status AS campaign_status, t.id AS template_id, t.variable_tags, ct.variant AS campaign_variant, c.variable_values, c.created_by, c.name AS campaign_name,
                               l.psid, l.name AS lead_name, ${OPTED_OUT} AS opted_out, p.fb_page_id, p.access_token_encrypted, p.status AS page_status,
                               t.meta_template_id, t.name AS template_name, t.language, t.body_text, t.meta_status, tn.status AS tenant_status
                          FROM campaign_recipients cr JOIN campaigns c ON c.id=cr.campaign_id JOIN leads l ON l.id=cr.lead_id
-                         JOIN pages p ON p.id=cr.page_id JOIN templates t ON t.id=c.template_id JOIN tenants tn ON tn.id=c.tenant_id
+                         JOIN pages p ON p.id=cr.page_id JOIN templates ct ON ct.id=c.template_id JOIN templates t ON t.id=COALESCE(cr.template_id, c.template_id) JOIN tenants tn ON tn.id=c.tenant_id
                         WHERE cr.id=$1`, [recipientId]);
   if (!r || r.status !== 'queued') return;
   if (r.campaign_status === 'paused') return; // stays queued; resume re-enqueues
@@ -121,7 +161,9 @@ export async function sendCampaignRecipient(recipientId: string) {
                                WHERE id=$1 AND messages_used < message_quota + bonus_message_quota RETURNING id`, [r.tenant_id]);
   if (!reserved) { await failRecipient('Workspace message quota exhausted'); return finishIfDone(r.campaign_id); }
 
-  const values: string[] = (r.variable_values as string[]).map((v) => fillPersonTags(v, r.lead_name));
+  // The campaign's values belong to the message it was made with. Any other one only has name tags.
+  const own: string[] = r.variant && r.variant !== r.campaign_variant ? r.variable_tags.map((t: string) => `{${t}}`) : r.variable_values;
+  const values = own.map((v) => fillPersonTags(v, r.lead_name));
   try {
     const res = await meta.sendUtilityTemplate(r.fb_page_id, decryptSecret(r.access_token_encrypted), r.psid,
       { name: r.template_name, language: r.language, values });

@@ -1,12 +1,14 @@
 import { claimBulk, claimSingles, complete, fail, type Job } from './lib/queue.js';
 import { config } from './config.js';
 import { launchCampaign, sendCampaignRecipient } from './services/campaigns.js';
+import { addTemplatesToPage } from './services/templates.js';
 import { applyTemplateStatus } from './services/webhooks.js';
 import { sendReplyAlerts } from './services/replyAlerts.js';
 
 const handlers: Record<string, (p: any) => Promise<void>> = {
   launch_campaign: (p) => launchCampaign(p.campaignId),
   send_campaign_message: (p) => sendCampaignRecipient(p.recipientId),
+  add_templates_to_page: (p) => addTemplatesToPage(p.pageId),
   // Mock mode only: simulates Meta's review result arriving through the template-status path.
   mock_template_review: (p) => applyTemplateStatus(p.metaTemplateId, p.event, p.reason),
 };

@@ -3,7 +3,7 @@ import { q, one, tx } from '../db.js';
 import { parse, uuid, z, pageQuery } from '../lib/validate.js';
 import { assertPageAccess, type Actor } from '../lib/actor.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
-import { audienceCount, audienceOf, resumeCampaign, scheduleLaunch } from '../services/campaigns.js';
+import { audienceCount, audienceOf, messageResults, resumeCampaign, scheduleLaunch, useOnlyMessage } from '../services/campaigns.js';
 import { assertCanSend, assertPlanActive } from '../lib/quota.js';
 import { audit } from '../lib/audit.js';
 import { detectPromotional } from '../lib/templateValidation.js';
@@ -26,7 +26,7 @@ campaigns.get('/', async (req, res) => {
   if (!a.can('view_campaign_results') && !a.can('create_campaigns')) throw forbidden();
   const { limit, offset } = pageQuery(req.query);
   const params: unknown[] = [];
-  const rows = await q(`SELECT c.*, t.name AS template_name, u.name AS created_by_name,
+  const rows = await q(`SELECT c.*, COALESCE(t.title, t.name) AS template_name, u.name AS created_by_name,
                           (SELECT json_agg(json_build_object('id', p.id, 'name', p.name)) FROM campaign_pages cp JOIN pages p ON p.id=cp.page_id WHERE cp.campaign_id=c.id) AS page_names
                           FROM campaigns c JOIN templates t ON t.id=c.template_id LEFT JOIN users u ON u.id=c.created_by
                          WHERE ${campaignScope(a, params)} ORDER BY c.created_at DESC LIMIT ${limit} OFFSET ${offset}`, params);
@@ -195,7 +195,19 @@ campaigns.get('/:id', async (req, res) => {
                             FROM campaign_recipients cr JOIN leads l ON l.id=cr.lead_id WHERE cr.campaign_id=$1 ORDER BY cr.sent_at DESC NULLS LAST LIMIT 500`, [c.id]);
     recipients = rows.map((r) => { const p = presentLead({ ...r, labels: [] }, v); return { ...r, name: p.name, psid: p.psid, profile_pic_url: p.profile_pic_url }; });
   }
-  res.json({ ...c, failure_reasons: breakdown, recipients });
+  res.json({ ...c, failure_reasons: breakdown, recipients, messages: await messageResults(c.id, c.template_id) });
+});
+
+/** Picks the message that did better, or goes back to comparing them all. */
+campaigns.post('/:id/use-message', async (req, res) => {
+  const a = req.actor!; a.require('manage_templates');
+  const b = parse(z.object({ variant: z.enum(['A', 'B', 'C', 'D']).nullable() }), req.body);
+  const c = await loadCampaign(a, req.params.id);
+  const all = await messageResults(c.id, c.template_id);
+  if (!all || (b.variant && !all.some((m) => m.variant === b.variant))) throw badRequest('This campaign has no such message');
+  await useOnlyMessage(c.id, c.template_id, b.variant);
+  await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'template.message_picked', resourceType: 'campaign', resourceId: c.id, metadata: { variant: b.variant }, req });
+  res.json({ ok: true });
 });
 
 campaigns.get('/:id/export', async (req, res) => {

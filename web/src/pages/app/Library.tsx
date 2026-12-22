@@ -1,249 +1,243 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Download, LibraryBig, Plus, Search, X } from 'lucide-react';
+import { Check, Copy, Download, Eye, LibraryBig, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Presence, Spinner, StatusBadge, Tabs } from '../../components/ui';
-import { addPlaceholder, PERSON_TAGS, type PersonTag, placeholderCount, removePlaceholder, renderTemplate } from '../../lib/format';
+import { Badge, Button, Empty, ErrorNote, Loading, Modal, PageHeader, Pop, Presence, SlideTabs, Spinner, statusTone, useDismiss } from '../../components/ui';
+import { CHIP } from '../../components/MessageEditor';
+import { fmt, PERSON_TAGS, renderTemplate, templateTitle, toDraft } from '../../lib/format';
+import { NewTemplate, type Draft } from './NewTemplate';
 
-type Tab = 'all' | 'general' | 'imported' | 'new';
+/** One card: the same template on every Page it was sent for, with each message it compares. */
+interface Family { key: string; title: string; topic: string; rows: any[]; messages: any[]; pages: string[]; status: string; missing: string[]; reason?: string; approved?: any; draft: boolean }
 
-export function Library() {
-  const [tab, setTab] = useState<Tab>('all');
-  const { data, error, loading, reload } = useApi<any[]>(`/api/templates${tab === 'all' ? '' : `?tab=${tab}`}`);
-  const { can } = useAuth();
-  const [browse, setBrowse] = useState(false);
-  const [create, setCreate] = useState(false);
-  const [preview, setPreview] = useState<any>(null);
-  const [submitDraft, setSubmitDraft] = useState<any>(null);
-  const [importOpen, setImportOpen] = useState(false);
-  const nav = useNavigate();
-  useRealtime('template', () => reload());
+const TOPICS: [string, RegExp][] = [
+  ['Appointments', /appointment|booking|reserv|visit/], ['Shipping', /shipp|deliver|dispatch/], ['Payments', /payment|invoice|refund|receipt|paid/],
+  ['Orders', /order|pickup|pick up|collect/], ['Events', /event|class|webinar|ticket stays/], ['Support', /support|ticket|request/], ['Account', /account|member|password|profile/],
+];
+const topicOf = (t: any) => [t.library_template_name ?? templateTitle(t), t.body_text].map((s) => TOPICS.find(([, r]) => r.test(s.toLowerCase()))?.[0]).find(Boolean) ?? 'Other';
 
+function families(list: any[]): Family[] {
+  const by = new Map<string, any[]>();
+  for (const t of list) {
+    const key = t.variant_group ?? (t.source === 'draft' ? t.id : `${t.name}|${t.language}`);
+    by.set(key, [...(by.get(key) ?? []), t]);
+  }
+  return [...by].map(([key, rows]) => {
+    const has = (s: string) => rows.some((r) => r.meta_status === s);
+    const status = has('pending') ? 'pending' : has('approved') ? 'approved' : has('rejected') ? 'rejected' : 'draft';
+    const messages = [...new Map(rows.map((r) => [r.variant ?? '', r])).values()].sort((a, b) => (a.variant ?? '').localeCompare(b.variant ?? ''));
+    const no = rows.filter((r) => r.meta_status === 'rejected');
+    return {
+      key, rows, messages, status, title: templateTitle(rows[0]), topic: topicOf(messages[0]), pages: [...new Set(rows.map((r) => r.page_name).filter(Boolean))] as string[],
+      missing: status === 'rejected' ? [] : no.map((r) => `${r.variant ? `message ${r.variant} on ` : ''}${r.page_name}`), reason: no.find((r) => r.rejection_reason)?.rejection_reason,
+      approved: rows.filter((r) => r.meta_status === 'approved').sort((a, b) => (a.variant ?? '').localeCompare(b.variant ?? ''))[0], draft: rows[0].source === 'draft',
+    };
+  });
+}
+
+const STATUS: Record<string, string> = { approved: 'Approved', pending: 'Waiting for Meta', rejected: 'Rejected', draft: 'Draft' };
+
+/** The text with a small label where each customer's own detail goes. */
+function Body({ t }: { t: any }) {
+  return <>{t.body_text.split(/(\{\{\d+\}\})/).map((part: string, i: number) => {
+    const n = part.match(/^\{\{(\d+)\}\}$/)?.[1];
+    if (!n) return <Fragment key={i}>{part}</Fragment>;
+    const tag = PERSON_TAGS.find((p) => p.tag === t.variable_tags?.[Number(n) - 1]);
+    return <span key={i} className={`${CHIP} text-xs ${tag ? '' : 'font-mono'}`}>{tag?.label ?? part}</span>;
+  })}</>;
+}
+
+const pill = (on: boolean) => `inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${on ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-300 hover:border-stone-400 dark:border-stone-700 dark:hover:border-stone-600'}`;
+
+function Topics({ items, value, onChange }: { items: { name: string; n?: number }[]; value: string; onChange: (v: string) => void }) {
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader title="Template library" subtitle="Meta-approved templates, per Page."
-        actions={can('manage_templates') && <>
-          <Button variant="secondary" onClick={() => setImportOpen(true)}><Download className="h-4 w-4" />Import from Page</Button>
-          <Button variant="secondary" onClick={() => setBrowse(true)}><Search className="h-4 w-4" />Browse Meta library</Button>
-          <Button onClick={() => setCreate(true)}><Plus className="h-4 w-4" />New template</Button>
-        </>} />
-      <div className="mb-5"><Tabs value={tab} onChange={setTab} items={[{ value: 'all', label: 'All' }, { value: 'general', label: 'General' }, { value: 'imported', label: 'Imported' }, { value: 'new', label: 'New' }]} /></div>
-      {error && !data ? <div className="card"><Loading error={error} retry={reload} /></div> : loading && !data ? <Spinner /> : !data?.length ? (
-        <div className="card"><Empty icon={<LibraryBig className="h-5 w-5" />} title="No templates here yet" body="Start from a Meta template. Usually approved instantly." action={can('manage_templates') && <Button onClick={() => setBrowse(true)}>Browse Meta library</Button>} /></div>
-      ) : (
-        <div key={tab} className="anim-fade grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {data.map((t) => (
-            <div key={t.id} className="card flex flex-col p-5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0"><p className="truncate font-mono text-sm font-semibold">{t.name}</p><p className="muted text-xs">{t.language} · {t.page_name ?? 'Draft (no Page)'} · {t.source.replace('_', ' ')}</p></div>
-                <StatusBadge status={t.meta_status} />
-              </div>
-              <p className="mt-3 flex-1 rounded-lg bg-stone-50 p-3 text-sm leading-relaxed dark:bg-stone-800/60">{t.body_text.split(/(\{\{\d+\}\})/).map((part: string, i: number) => /\{\{\d+\}\}/.test(part) ? <span key={i} className="rounded bg-brand-100 px-1 font-mono text-xs text-brand-700 dark:bg-brand-500/20 dark:text-brand-200">{part}</span> : part)}</p>
-              {t.rejection_reason && <p className="mt-2 text-xs text-rose-600">{t.rejection_reason}</p>}
-              <div className="mt-4 flex gap-2">
-                <Button size="sm" variant="secondary" onClick={() => setPreview(t)}>Preview</Button>
-                {t.meta_status === 'approved' && can('create_campaigns') && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${t.id}`)}>Start campaign</Button>}
-                {t.source === 'draft' && can('manage_templates') && <Button size="sm" onClick={() => setSubmitDraft(t)}>Submit to Meta</Button>}
-                {can('manage_templates') && <button className="muted ml-auto text-xs hover:text-rose-600" onClick={async () => { if (confirm('Remove this template?')) { try { await api.del(`/api/templates/${t.id}`); reload(); } catch (e: any) { alert(e.message); } } }}>Remove</button>}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      <BrowseModal open={browse} onClose={() => { setBrowse(false); reload(); }} />
-      <CreateModal open={create} onClose={() => { setCreate(false); reload(); }} />
-      <PagePicker open={!!submitDraft} title="Submit draft to Pages" cta="Submit to Meta" onClose={() => setSubmitDraft(null)} onPick={async (ids) => { await api.post(`/api/templates/${submitDraft.id}/submit`, { page_ids: ids }); setSubmitDraft(null); reload(); }} />
-      <PagePicker open={importOpen} single title="Import templates from a Page" cta="Import templates" onClose={() => setImportOpen(false)} onPick={async (ids) => { const r = await api.post('/api/templates/import', { page_id: ids[0] }); alert(r.imported === 1 ? 'Imported 1 template.' : `Imported ${r.imported} templates.`); setImportOpen(false); setTab('imported'); }} />
-      <Presence>{preview && (
-        <Modal open onClose={() => setPreview(null)} title={`Preview · ${preview.name}`}>
-          <div className="mx-auto max-w-xs rounded-3xl bg-stone-100 p-4 dark:bg-stone-800">
-            <div className="rounded-2xl bg-surface p-3 text-sm shadow dark:bg-stone-900">
-              {preview.header_text && <p className="mb-1 font-semibold">{preview.header_text}</p>}
-              {renderTemplate(preview.body_text, preview.example_values ?? [])}
-              {(preview.buttons ?? []).map((b: any) => <div key={b.text} className="mt-2 rounded-lg border border-stone-200 py-1.5 text-center text-xs font-semibold text-brand-600 dark:border-stone-700">{b.text}</div>)}
-            </div>
-          </div>
-          <p className="muted mt-3 text-center text-xs">Shown with example values.</p>
-        </Modal>
-      )}</Presence>
+    <div className="-my-1 flex min-w-0 gap-2 overflow-x-auto py-1 [scrollbar-width:none]">
+      {items.map((i) => <button key={i.name} type="button" aria-pressed={value === i.name} onClick={() => onChange(i.name)} className={pill(value === i.name)}>{i.name}{i.n != null && ` ${i.n}`}</button>)}
     </div>
   );
 }
 
-function PagePicker({ open, onClose, onPick, title, cta, single }: { open: boolean; onClose: () => void; onPick: (ids: string[]) => Promise<void>; title: string; cta: string; single?: boolean }) {
-  const pages = useApi<any[]>(open ? '/api/pages' : null);
-  const [sel, setSel] = useState<string[]>([]);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <Modal open={open} onClose={onClose} title={title}>
-      <div className="space-y-2">
-        {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
-          <label key={p.id} className="flex items-center gap-3 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
-            <input type={single ? 'radio' : 'checkbox'} name="pp" checked={sel.includes(p.id)} onChange={(e) => setSel(single ? [p.id] : e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} />{p.name}
-          </label>
-        ))}
-        <ErrorNote error={err} />
-        <div className="flex justify-end pt-2"><Button loading={busy} disabled={!sel.length} onClick={async () => { setBusy(true); setErr(null); try { await onPick(sel); setSel([]); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }}>{cta}</Button></div>
-      </div>
-    </Modal>
-  );
+function SearchBox({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  return <div className="relative"><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" /><input type="search" className="input !pl-9" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} /></div>;
 }
 
-function BrowseModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [q, setQ] = useState('');
-  const lib = useApi<any[]>(open ? `/api/templates/library?q=${encodeURIComponent(q)}` : null);
-  const pages = useApi<any[]>(open ? '/api/pages' : null);
-  const [pick, setPick] = useState<any>(null);
-  // The list slides back in only when returning from a template, not when the dialog opens.
-  const [been, setBeen] = useState(false);
-  useEffect(() => { if (!open) setBeen(false); }, [open]);
-  const [sel, setSel] = useState<string[]>([]);
+export function Library() {
+  const { data, error, loading, reload } = useApi<any[]>('/api/templates');
+  const { can } = useAuth();
+  const manage = can('manage_templates');
+  const [topic, setTopic] = useState('All');
+  const [find, setFind] = useState('');
+  const [browse, setBrowse] = useState(false);
+  const [create, setCreate] = useState(false);
+  const [copy, setCopy] = useState<Draft | null>(null);
+  const [preview, setPreview] = useState<Family | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
-  const clone = async () => {
-    setErr(null);
-    try { await api.post('/api/templates/clone', { library_name: pick.name, language: pick.language, page_ids: sel }); setDone(pick.name); setPick(null); setSel([]); } catch (e: any) { setErr(e.message); }
+  const [busy, setBusy] = useState<string | null>(null);
+  const nav = useNavigate();
+  useRealtime('template', () => reload());
+
+  const all = families(data ?? []);
+  const topics = [...new Set(all.map((f) => f.topic))].map((name) => ({ name, n: all.filter((f) => f.topic === name).length })).sort((a, b) => b.n - a.n);
+  const on = topics.some((t) => t.name === topic) ? topic : 'All';
+  const words = find.trim().toLowerCase();
+  const list = all.filter((f) => (on === 'All' || f.topic === on) && (!words || [f.title, ...f.pages, ...f.messages.map((m) => m.body_text)].some((s) => s.toLowerCase().includes(words))));
+
+  const act = async (f: Family, go: () => Promise<unknown>) => {
+    setErr(null); setBusy(f.key);
+    try { await go(); } catch (e: any) { setErr(e.message); } finally { setBusy(null); reload(); }
   };
+  const remove = (f: Family) => confirm(`Remove “${f.title}”${f.pages.length > 1 ? ` from ${f.pages.length} Pages` : ''}?`) && act(f, () => api.del(`/api/templates/${f.rows[0].id}?all=1`));
+
   return (
-    <Modal open={open} onClose={onClose} title="Meta Utility template library" wide>
-      {done && <p className="anim-drop mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10">Added “{done}”. Library clones are usually approved within moments.</p>}
-      {!pick ? (
-        <div key="list" className={been ? 'anim-step' : ''} style={{ '--step-from': '-16px' } as CSSProperties}>
-          <input className="input mb-4" placeholder="Search: order, appointment, payment…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <div className="grid max-h-[55vh] gap-3 overflow-y-auto md:grid-cols-2">
-            {(lib.data ?? []).map((t) => (
-              <button key={t.name + t.language} onClick={() => { setPick(t); setBeen(true); }} className="rounded-xl border border-stone-200 p-4 text-left hover:border-brand-500 dark:border-stone-700">
-                <p className="muted text-xs">{t.topic} · {t.language}</p>
-                <p className="mt-1 font-mono text-sm font-semibold">{t.name}</p>
-                <p className="muted mt-2 text-sm">{t.body}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div key="pick" className="anim-step space-y-4">
-          <div className="rounded-xl bg-stone-50 p-4 text-sm dark:bg-stone-800"><p className="font-mono font-semibold">{pick.name}</p><p className="mt-2">{renderTemplate(pick.body, pick.example)}</p></div>
-          <p className="label">Add to these Pages</p>
-          {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
-            <label key={p.id} className="flex items-center gap-3 text-sm"><input type="checkbox" checked={sel.includes(p.id)} onChange={(e) => setSel(e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} />{p.name}</label>
-          ))}
-          <ErrorNote error={err} />
-          <div className="flex justify-between"><Button variant="ghost" onClick={() => setPick(null)}>Back</Button><Button onClick={clone} disabled={!sel.length}>Add template</Button></div>
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Template library" subtitle="Meta-approved templates for your Pages."
+        actions={manage && <>
+          <Button variant="secondary" onClick={() => setImportOpen(true)}><Download className="h-4 w-4" />Import from Page</Button>
+          <Button variant="secondary" onClick={() => setBrowse(true)}><LibraryBig className="h-4 w-4" />Ready-made templates</Button>
+          <Button onClick={() => { setCopy(null); setCreate(true); }}><Plus className="h-4 w-4" />New template</Button>
+        </>} />
+      {all.length > 0 && (
+        <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <Topics value={on} onChange={setTopic} items={[{ name: 'All', n: all.length }, ...topics]} />
+          <div className="shrink-0 lg:w-72"><SearchBox value={find} onChange={setFind} label="Search templates" /></div>
         </div>
       )}
-    </Modal>
-  );
-}
-
-/** The server's limits for a template. */
-const MAX_BODY = 1024;
-const MAX_EXAMPLES = 20;
-
-function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [f, setF] = useState({ name: '', header: '', body: 'Hi {{1}}, your order {{2}} is confirmed. We will message you here when it ships.' });
-  const [examples, setExamples] = useState<string[]>(['Alex', '#10482']);
-  // Which customer detail fills each placeholder; null is one typed when sending.
-  const [tags, setTags] = useState<(PersonTag | null)[]>(['first_name', null]);
-  const [issues, setIssues] = useState<any[]>([]);
-  const [pages, setPages] = useState<string[]>([]);
-  const [err, setErr] = useState<string | null>(null);
-  const allPages = useApi<any[]>(open ? '/api/pages' : null);
-  const active = (allPages.data ?? []).filter((p) => p.status === 'active');
-  const allPicked = active.length > 0 && active.every((p) => pages.includes(p.id));
-  const vars = placeholderCount(f.body);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
-  // Where the cursor was last in the body. Until someone has been in there, a new value goes at the end.
-  const cursor = useRef<number | null>(null);
-  const addExample = (tag: PersonTag | null = null) => {
-    const r = addPlaceholder(f.body, cursor.current ?? f.body.length);
-    if (r.body.length > MAX_BODY) return;
-    setF({ ...f, body: r.body });
-    const x = Array.from({ length: vars }, (_, i) => examples[i] ?? '');
-    x.splice(r.n - 1, 0, PERSON_TAGS.find((t) => t.tag === tag)?.example ?? '');
-    setExamples(x);
-    const g = Array.from({ length: vars }, (_, i) => tags[i] ?? null);
-    g.splice(r.n - 1, 0, tag);
-    setTags(g);
-    cursor.current = r.cursor;
-    // Back to the text, so the sentence around the new value can be written.
-    requestAnimationFrame(() => { bodyRef.current?.focus(); bodyRef.current?.setSelectionRange(r.cursor, r.cursor); });
-  };
-  const removeExample = (i: number) => {
-    setF({ ...f, body: removePlaceholder(f.body, i + 1) });
-    setExamples(examples.filter((_, j) => j !== i));
-    setTags(tags.filter((_, j) => j !== i));
-    cursor.current = null;
-  };
-  useEffect(() => {
-    if (!open) return;
-    const t = setTimeout(() => api.post('/api/templates/validate', { name: f.name || 'x', body: f.body, examples, header: f.header }).then((r) => setIssues(r.issues)).catch(() => {}), 300);
-    return () => clearTimeout(t);
-  }, [f, examples, open]);
-  const save = async (submit: boolean) => {
-    setErr(null);
-    try { await api.post('/api/templates', { ...f, header: f.header || null, examples: examples.slice(0, vars), tags: Array.from({ length: vars }, (_, i) => tags[i] ?? null), page_ids: pages, submit }); onClose(); } catch (e: any) { setErr(e.message); }
-  };
-  return (
-    <Modal open={open} onClose={onClose} title="New Utility template" wide>
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="space-y-3">
-          <Field label="Template name" hint="Lowercase letters, numbers and underscores"><input className="input font-mono" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} placeholder="order_confirmation" /></Field>
-          <Field label="Header (optional)"><input className="input" maxLength={60} value={f.header} onChange={(e) => setF({ ...f, header: e.target.value })} /></Field>
-          <Field label="Body" hint="Use {{1}}, {{2}}… for values. Keep it transactional, with no offers or discounts."><textarea ref={bodyRef} className="input" rows={5} onBlur={(e) => { cursor.current = e.currentTarget.selectionStart; }} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
-          {vars < MAX_EXAMPLES && <div>
-            <p className="label">Add a tag</p>
-            <div className="flex flex-wrap gap-2">
-              {PERSON_TAGS.map((t) => <button key={t.tag} type="button" onClick={() => addExample(t.tag)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-stone-300 px-3 text-xs font-medium hover:border-brand-500 hover:text-brand-700 dark:border-stone-700 dark:hover:text-brand-200"><Plus className="h-3 w-3" />{t.label}</button>)}
-            </div>
-            <p className="muted mt-1.5 text-xs">Fills in each customer’s own name when you send.</p>
-          </div>}
-          {Array.from({ length: vars }).map((_, i) => (
-            <div key={i}>
-              <label className="label" htmlFor={`example-${i}`}>{`Example for {{${i + 1}}}`}{tags[i] && <span className="ml-1.5 rounded bg-brand-100 px-1.5 py-0.5 text-brand-700 dark:bg-brand-500/20 dark:text-brand-200">{PERSON_TAGS.find((t) => t.tag === tags[i])?.label}</span>}</label>
-              <div className="flex gap-1">
-                <input id={`example-${i}`} className="input" maxLength={200} value={examples[i] ?? ''} onChange={(e) => { const x = [...examples]; x[i] = e.target.value; setExamples(x); }} />
-                <button type="button" title="Remove" aria-label={`Remove {{${i + 1}}}`} onClick={() => removeExample(i)} className="grid w-9 shrink-0 place-items-center rounded-lg text-stone-400 hover:bg-stone-100 hover:text-rose-600 dark:hover:bg-stone-800"><X className="h-4 w-4" /></button>
+      {err && <div className="mb-4"><ErrorNote error={err} /></div>}
+      {error && !data ? <div className="card"><Loading error={error} retry={reload} /></div> : loading && !data ? <Spinner /> : !all.length ? (
+        <div className="card"><Empty icon={<LibraryBig className="h-5 w-5" />} title="No templates yet" body="Write your own, or start from a ready-made one." action={manage && <Button onClick={() => setBrowse(true)}>See ready-made templates</Button>} /></div>
+      ) : !list.length ? <p className="muted py-10 text-center text-sm">No template matches your search.</p> : (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {list.map((f) => (
+            <div key={f.key} className="card flex flex-col p-5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold">{f.title}</p>
+                  <p className="muted truncate text-xs" title={f.pages.join(', ')}>{f.draft ? 'Not sent to Meta yet' : f.pages.length > 1 ? `${f.pages.length} Pages` : f.pages[0]}{f.messages.length > 1 && `, ${f.messages.length} messages`}</p>
+                </div>
+                <Badge tone={statusTone(f.status)}><span className="whitespace-nowrap">{STATUS[f.status]}</span></Badge>
+              </div>
+              <p className="mt-3 flex-1 whitespace-pre-wrap break-words rounded-lg bg-stone-50 p-3 text-sm leading-relaxed dark:bg-stone-800/60"><Body t={f.messages[0]} /></p>
+              {f.missing.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Not approved: {f.missing.join(', ')}.{f.reason && ` ${f.reason}`}</p>}
+              {f.status === 'rejected' && f.reason && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{f.reason}</p>}
+              <div className="mt-4 flex items-center gap-2">
+                {f.approved && can('create_campaigns') && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${f.approved.id}`)}>Start campaign</Button>}
+                {f.draft && manage && <Button size="sm" loading={busy === f.key} onClick={() => act(f, () => api.post(`/api/templates/${f.rows[0].id}/submit`, {}))}>Submit to Meta</Button>}
+                <Button size="sm" variant="secondary" onClick={() => setPreview(f)}>Preview</Button>
+                {manage && <CardMenu title={f.title}
+                  onDuplicate={() => act(f, () => api.post(`/api/templates/${f.rows[0].id}/duplicate`))}
+                  onEdit={() => { setCopy({ title: `${f.title.slice(0, 95)} copy`, texts: f.messages.map(toDraft) }); setCreate(true); }}
+                  onRemove={() => remove(f)} />}
               </div>
             </div>
           ))}
-          {vars < MAX_EXAMPLES && <div>
-            <Button type="button" size="sm" variant="secondary" onClick={() => addExample()}><Plus className="h-3.5 w-3.5" />Add example</Button>
-            <p className="muted mt-1.5 text-xs">Puts {`{{${vars + 1}}}`} in the body, where your cursor is.</p>
-          </div>}
         </div>
-        <div className="space-y-4">
-          <div><p className="label">Preview</p><div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{f.header && <p className="font-semibold">{f.header}</p>}{renderTemplate(f.body, examples)}</div></div>
-          <div>
-            <p className="label">Checks</p>
-            {issues.length === 0 ? <p className="text-sm text-emerald-600">Looks good and ready to submit</p> :
-              <ul className="space-y-1 text-sm text-rose-600">{issues.map((i) => <li key={i.code + i.message}>• {i.message}</li>)}</ul>}
-          </div>
-          <div>
-            <div className="flex items-baseline justify-between">
-              <p className="label">Submit to Pages</p>
-              {active.length > 1 && <button type="button" onClick={() => setPages(allPicked ? [] : active.map((p) => p.id))} className="text-xs font-medium text-brand-600 hover:underline">{allPicked ? 'Clear all' : 'Select all'}</button>}
-            </div>
-            <div className="-mx-0.5 max-h-64 space-y-2 overflow-y-auto p-0.5">
-              {active.map((p) => {
-                const on = pages.includes(p.id);
-                return (
-                  <label key={p.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-brand-500/40 ${on ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 hover:border-stone-300 dark:border-stone-700 dark:hover:border-stone-600'}`}>
-                    <input type="checkbox" className="sr-only" checked={on} onChange={() => setPages(on ? pages.filter((x) => x !== p.id) : [...pages, p.id])} />
-                    <Avatar name={p.name} src={p.picture_url} size={32} />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
-                    <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${on ? 'bg-brand-600 text-white dark:text-stone-950' : 'border border-stone-400 dark:border-stone-500'}`}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-          <ErrorNote error={err} />
-          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => save(false)} disabled={issues.length > 0}>Save draft</Button><Button onClick={() => save(true)} disabled={issues.length > 0 || !pages.length}>Submit for approval</Button></div>
+      )}
+      <ReadyMade open={browse} onClose={() => setBrowse(false)} onAdded={reload} />
+      <NewTemplate open={create} copy={copy} onClose={() => setCreate(false)} onSent={() => { setCreate(false); setTopic('All'); setFind(''); reload(); }} />
+      <PagePicker open={importOpen} onClose={() => setImportOpen(false)} onPick={async (id) => { const r = await api.post('/api/templates/import', { page_id: id }); alert(r.imported === 1 ? 'Imported 1 template.' : `Imported ${r.imported} templates.`); setImportOpen(false); reload(); }} />
+      <Presence>{preview && <Preview f={preview} onClose={() => setPreview(null)} />}</Presence>
+    </div>
+  );
+}
+
+function CardMenu({ title, onDuplicate, onEdit, onRemove }: { title: string; onDuplicate: () => void; onEdit: () => void; onRemove: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
+  const item = 'flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-stone-800';
+  const pick = (go: () => void) => () => { setOpen(false); go(); };
+  return (
+    <div ref={ref} className="relative ml-auto">
+      <button type="button" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className={`rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-stone-800 ${open ? 'bg-stone-100 dark:bg-stone-800' : ''}`}><MoreHorizontal className="h-4 w-4" /></button>
+      <Pop open={open} role="menu" className="card absolute right-0 top-full z-20 mt-1.5 w-52 origin-top-right p-1.5 shadow-lg">
+        <button type="button" role="menuitem" onClick={pick(onDuplicate)} className={item}><Copy className="h-4 w-4 text-stone-400" />Duplicate</button>
+        <button type="button" role="menuitem" onClick={pick(onEdit)} className={item}><Pencil className="h-4 w-4 text-stone-400" />Edit as a copy</button>
+        <div className="my-1 border-t border-stone-200 dark:border-stone-800" />
+        <button type="button" role="menuitem" onClick={pick(onRemove)} className={`${item} text-rose-600 dark:text-rose-400`}><Trash2 className="h-4 w-4" />Remove</button>
+      </Pop>
+    </div>
+  );
+}
+
+function Preview({ f, onClose }: { f: Family; onClose: () => void }) {
+  const [at, setAt] = useState('0');
+  const t = f.messages[Number(at)];
+  return (
+    <Modal open onClose={onClose} title={f.title}>
+      {f.messages.length > 1 && <div className="mb-4 flex justify-center"><SlideTabs label="Message" value={at} onChange={setAt} items={f.messages.map((m, i) => ({ value: String(i), label: `Message ${m.variant}` }))} /></div>}
+      <div className="mx-auto max-w-xs rounded-3xl bg-stone-100 p-4 dark:bg-stone-800">
+        <div className="whitespace-pre-wrap break-words rounded-2xl bg-surface p-3 text-sm shadow dark:bg-stone-900">
+          {t.header_text && <p className="mb-1 font-semibold">{t.header_text}</p>}
+          {renderTemplate(t.body_text, t.example_values ?? [])}
+          {(t.buttons ?? []).map((b: any) => <div key={b.text} className="mt-2 rounded-lg border border-stone-200 py-1.5 text-center text-xs font-semibold text-brand-600 dark:border-stone-700">{b.text}</div>)}
         </div>
       </div>
+      <p className="muted mt-3 text-center text-xs">Shown with example details.</p>
+    </Modal>
+  );
+}
+
+function PagePicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (id: string) => Promise<void> }) {
+  const pages = useApi<any[]>(open ? '/api/pages' : null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal open={open} onClose={onClose} title="Import templates from a Page">
+      <div className="space-y-2">
+        {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
+          <label key={p.id} className="flex items-center gap-3 rounded-lg border border-stone-200 p-3 dark:border-stone-700"><input type="radio" name="pp" checked={sel === p.id} onChange={() => setSel(p.id)} />{p.name}</label>
+        ))}
+        <ErrorNote error={err} />
+        <div className="flex justify-end pt-2"><Button loading={busy} disabled={!sel} onClick={async () => { setBusy(true); setErr(null); try { await onPick(sel!); setSel(null); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }}>Import templates</Button></div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Meta's topics can come as ORDER_MANAGEMENT. */
+const nice = (s: string) => { const x = s.replace(/_/g, ' ').toLowerCase(); return x[0].toUpperCase() + x.slice(1); };
+
+function ReadyMade({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: () => void }) {
+  const [q, setQ] = useState('');
+  const [topic, setTopic] = useState('All');
+  const lib = useApi<any[]>(open ? `/api/templates/library?q=${encodeURIComponent(q)}` : null);
+  const [shown, setShown] = useState<string | null>(null);
+  const [added, setAdded] = useState<string[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<{ id: string; text: string } | null>(null);
+  const items = (lib.data ?? []).map((t) => ({ ...t, id: `${t.name}|${t.language}`, topic: nice(t.topic || 'Other') }));
+  const topics = [...new Set(items.map((t) => t.topic))];
+  const on = topics.includes(topic) ? topic : 'All';
+  const use = async (t: any) => {
+    setErr(null); setBusy(t.id);
+    try { await api.post('/api/templates/clone', { library_name: t.name, language: t.language }); setAdded((x) => [...x, t.id]); onAdded(); } catch (e: any) { setErr({ id: t.id, text: e.message }); } finally { setBusy(null); }
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Ready-made templates" wide>
+      <div className="space-y-3">
+        <SearchBox value={q} onChange={setQ} label="Search: order, appointment, payment…" />
+        {topics.length > 1 && <Topics value={on} onChange={setTopic} items={[{ name: 'All' }, ...topics.map((name) => ({ name }))]} />}
+      </div>
+      {!lib.data ? <Loading error={lib.error} retry={lib.reload} /> : !items.length ? <p className="muted py-10 text-center text-sm">Nothing found. Try another word.</p> : (
+        <div className="mt-4 grid max-h-[55vh] gap-3 overflow-y-auto md:grid-cols-2">
+          {items.filter((t) => on === 'All' || t.topic === on).map((t) => (
+            <div key={t.id} className="flex flex-col rounded-xl border border-stone-200 p-4 dark:border-stone-700">
+              <p className="muted text-xs">{t.topic}{!t.language.startsWith('en') && `, ${t.language}`}</p>
+              <p className="mt-0.5 text-sm font-medium">{templateTitle(t)}</p>
+              <p className="mt-2 flex-1 text-sm leading-relaxed text-stone-600 dark:text-stone-300">{shown === t.id ? renderTemplate(t.body, t.example ?? []) : <Body t={{ body_text: t.body }} />}</p>
+              {err?.id === t.id && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{err!.text}</p>}
+              <div className="mt-3 flex gap-2">
+                {added.includes(t.id) ? <span className="inline-flex h-8 items-center gap-1.5 px-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"><Check className="h-3.5 w-3.5" />Added</span> : <Button size="sm" loading={busy === t.id} onClick={() => use(t)}>Use this</Button>}
+                <Button size="sm" variant="ghost" aria-pressed={shown === t.id} onClick={() => setShown(shown === t.id ? null : t.id)}><Eye className="h-3.5 w-3.5" />{shown === t.id ? 'Hide preview' : 'Preview'}</Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="muted mt-4 text-xs">From Meta’s own library, so they are usually approved within moments. {fmt(items.length)} found.</p>
     </Modal>
   );
 }

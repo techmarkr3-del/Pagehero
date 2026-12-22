@@ -6,7 +6,7 @@ import { useApi, useDraft, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { handlesSound } from '../../lib/sounds';
 import { Avatar, Button, Empty, ErrorNote, Loading, Modal, Pop, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
-import { ago, exampleHint, fmt, renderTemplate, showTags, startingValues } from '../../lib/format';
+import { ago, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 import { calm, useListMotion } from '../../lib/motion';
 import { clock, EmojiPicker, isEmojiOnly, LiveWaveform, MAX_VOICE_SECONDS, useVoiceRecorder, VoicePreview, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
 
@@ -678,11 +678,11 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
     <Modal open={open} onClose={onClose} title="Send template">
       <div className="space-y-3">
         <select className="input" value={tid} onChange={(e) => { setTid(e.target.value); const x = options.find((o) => o.id === e.target.value); setVals(x ? startingValues(x, lead.name && !lead.name_masked ? lead.name : '{name}') : []); }}>
-          <option value="">Choose a template…</option>{options.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.language})</option>)}
+          <option value="">Choose a template…</option>{options.map((o) => <option key={o.id} value={o.id}>{templateTitle(o)}{o.variant ? `, message ${o.variant}` : ''}{o.language.startsWith('en') ? '' : ` (${o.language})`}</option>)}
         </select>
         {!options.length && <p className="muted text-sm">No approved templates for this Page yet.</p>}
         {t && <>
-          {Array.from({ length: t.variables_count }).map((_, i) => <input key={i} className="input" placeholder={exampleHint(t, i)} aria-label={`Value for {{${i + 1}}}`} value={vals[i] ?? ''} onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); }} />)}
+          {Array.from({ length: t.variables_count }, (_, i) => i).filter((i) => !t.variable_tags?.[i]).map((i) => <input key={i} className="input" placeholder={exampleHint(t, i)} aria-label={`Value for {{${i + 1}}}`} value={vals[i] ?? ''} onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); }} />)}
           <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals.map(showTags))}</div>
         </>}
         <ErrorNote error={err} />
