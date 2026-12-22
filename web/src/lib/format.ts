@@ -13,3 +13,21 @@ export const dt = (d: string | null | undefined) => (d ? new Date(d).toLocaleStr
 export const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
 export const renderTemplate = (body: string, values: string[]) => body.replace(/\{\{(\d+)\}\}/g, (_, n) => values[Number(n) - 1] || `{{${n}}}`);
 export const placeholderCount = (body: string) => new Set([...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1])).size;
+
+/** "Today", "Yesterday" or the date, for the heading above each day's rows. */
+function dayLabel(d: Date) {
+  const now = new Date();
+  const back = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n).toDateString();
+  if (d.toDateString() === back(0)) return 'Today';
+  if (d.toDateString() === back(1)) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } as const : {}) });
+}
+/** Splits rows that are already in time order into days. */
+export function byDay<T>(items: T[], at: (item: T) => string) {
+  const days: { label: string; items: T[] }[] = [];
+  for (const i of items) {
+    const label = dayLabel(new Date(at(i)));
+    if (days.at(-1)?.label === label) days.at(-1)!.items.push(i); else days.push({ label, items: [i] });
+  }
+  return days;
+}

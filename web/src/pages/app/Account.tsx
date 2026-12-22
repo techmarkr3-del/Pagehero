@@ -424,20 +424,3 @@ function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any;
     </Modal>
   );
 }
-
-export function Activity() {
-  const { data, error, reload } = useApi<any[]>('/api/team/audit?limit=200');
-  if (!data) return <Loading error={error} retry={reload} />;
-  return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader title="Activity log" subtitle="Key actions in your workspace." />
-      <Card pad={false}><div className="overflow-x-auto"><table className="w-full">
-        <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">When</th><th className="th">Who</th><th className="th">Action</th><th className="th">Details</th><th className="th">IP</th></tr></thead>
-        <tbody className="divide-y divide-stone-100 text-sm dark:divide-stone-800">{data.map((a) => (
-          <tr key={a.id}><td className="td whitespace-nowrap text-xs">{dt(a.created_at)}</td><td className="td text-xs">{a.actor_name || a.actor_email || a.actor_role}<br /><span className="muted">{a.actor_role.replace('_', ' ')}</span></td>
-            <td className="td font-mono text-xs">{a.action}</td><td className="td max-w-md truncate text-xs muted" title={JSON.stringify(a.metadata_json)}>{Object.keys(a.metadata_json ?? {}).length ? JSON.stringify(a.metadata_json) : ''}</td><td className="td muted text-xs">{a.ip_address}</td></tr>
-        ))}</tbody>
-      </table></div></Card>
-    </div>
-  );
-}
