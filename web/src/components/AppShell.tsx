@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, ChevronRight, Crown, LogOut, Settings, UserRound, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, Megaphone, Moon, Search,
-  Sun, Tags, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+  Tags, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
@@ -170,7 +170,8 @@ export function AppShell() {
                     <MenuItem to="/profile" icon={<UserRound />} onClick={() => setYou(false)}>View profile</MenuItem>
                     <MenuItem to="/settings" icon={<Settings />} onClick={() => setYou(false)}>Settings</MenuItem>
                     <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" onClick={() => setYou(false)} className={menuRow}><Headset />Help and support</a>
-                    <button onClick={toggleTheme} className={menuRow}>{dark ? <Sun /> : <Moon />}{dark ? 'Light mode' : 'Dark mode'}</button>
+                    <button role="switch" aria-checked={dark} onClick={toggleTheme} className={menuRow}><Moon /><span className="flex-1">Dark mode</span>
+                      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${dark ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-600'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-[left] duration-200 ${dark ? 'left-[18px]' : 'left-0.5'}`} /></span></button>
                   </nav>
                   <div className="mt-1 border-t border-stone-100 pt-1 dark:border-stone-800">
                     <button onClick={async () => { setYou(false); await logout(); nav('/auth'); }} className={menuRow}><LogOut className="h-4 w-4 text-stone-400" />Sign out</button>
