@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, TrendingUp, Upload, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
@@ -91,46 +91,25 @@ function ProfileHeader() {
 
 const compact = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n ?? 0);
 
-/** Messages left this cycle, and messages sent over the last 30 days. */
+/** Messages left this cycle, with a way to get more. */
 function UsageTiles() {
-  const { me, can, isAdmin } = useAuth();
-  const dash = useApi<any>(can('view_dashboard') ? '/api/dashboard?range=month' : null);
+  const { me, isAdmin } = useAuth();
   if (!me) return null;
   const { used, limit } = me.usage;
   const left = Math.max(0, limit - used);
   const pctLeft = limit ? Math.round((left / limit) * 100) : 0;
-  // One bar per day for the last 30 days; days with nothing sent stay as dots.
-  const byDay = new Map<string, number>((dash.data?.series ?? []).map((s: any) => [new Date(s.bucket).toDateString(), s.sent + s.failed]));
-  const days = Array.from({ length: 30 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 29 + i); return { d, n: byDay.get(d.toDateString()) ?? 0 }; });
-  const max = Math.max(1, ...days.map((x) => x.n));
-  const label = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <div className="card flex min-h-40 flex-col p-5">
+    <div>
+      <div className="card flex flex-col p-5">
         <p className="muted flex items-center gap-2 text-sm"><MessageSquare className="h-4 w-4" />Messages</p>
-        <div className="mt-auto flex items-end justify-between gap-3 pt-6">
+        <div className="mt-4 flex items-end justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xl font-semibold tabular-nums">{compact(left)} left</p>
             <p className="muted text-xs">{pctLeft}% of {fmt(limit)} this cycle</p>
           </div>
           {isAdmin && <Link to="/billing" className="shrink-0 rounded-lg bg-stone-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 dark:bg-white dark:text-stone-900 dark:hover:bg-stone-200">{me.subscription?.status === 'active' ? 'Get more' : 'Upgrade'}</Link>}
         </div>
-      </div>
-      <div className="card flex min-h-40 flex-col p-5">
-        <div className="flex items-center justify-between">
-          <p className="muted flex items-center gap-2 text-sm"><TrendingUp className="h-4 w-4" />Usage history</p>
-          {can('view_logs') && <Link to="/logs" className="text-xs font-medium text-brand-600">See all</Link>}
-        </div>
-        <div className="mt-auto pt-4">
-          <div className="flex h-12 items-end gap-[3px]" aria-label="Messages per day, last 30 days">
-            {days.map(({ d, n }) => (
-              <span key={d.toISOString()} title={`${label(d)}: ${fmt(n)} messages`} className="flex flex-1 items-end justify-center">
-                {n ? <span className="w-full rounded-sm bg-brand-600" style={{ height: `${Math.max(8, (n / max) * 48)}px` }} /> : <span className="h-1 w-1 rounded-full bg-stone-300 dark:bg-stone-600" />}
-              </span>
-            ))}
-          </div>
-          <div className="muted mt-2 flex justify-between text-[11px]"><span>{label(days[0].d)}</span><span>{label(days[15].d)}</span><span>{label(days[29].d)}</span></div>
-        </div>
+        <span className="relative mt-4 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700" title={`${fmt(used)} of ${fmt(limit)} used`}><span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out ${100 - pctLeft > 90 ? 'bg-rose-500' : 100 - pctLeft > 75 ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${Math.max(100 - pctLeft, used ? 2 : 0)}%` }} /></span>
       </div>
     </div>
   );
