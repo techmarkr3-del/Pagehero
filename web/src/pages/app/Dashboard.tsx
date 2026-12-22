@@ -10,7 +10,6 @@ import { ago, fmt } from '../../lib/format';
 
 type Range = 'day' | 'week' | 'month';
 const RANGE_TEXT: Record<Range, string> = { day: '24 hours', week: '7 days', month: '30 days' };
-const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 const duration = (s: number) => (s < 60 ? 'under 1 min' : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${(s / 3600).toFixed(1).replace('.0', '')} h` : `${(s / 86400).toFixed(1).replace('.0', '')} days`);
 
 export function Dashboard() {
@@ -98,6 +97,7 @@ export function Dashboard() {
                 </Card>
               )}
             </div>
+            {stats.replies && asked > 0 && <ReplySpeed r={stats.replies} before={before} />}
             {lower > 0 && (
               <div className={`grid items-start gap-4 ${lower > 1 ? 'xl:grid-cols-2' : ''}`}>
                 {campaigns && (
@@ -110,16 +110,26 @@ export function Dashboard() {
                   </Card>
                 )}
                 {team && (
-                  <Card title="Replies by team" pad={false} actions={<Link to="/employees" className="text-xs font-medium text-brand-600">Manage team</Link>}>
-                    <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-                      {team.map((u: any) => (
-                        <li key={u.id} className="flex h-12 items-center gap-3 px-5 text-sm">
-                          <Avatar name={u.name || u.email} src={u.avatar} size={28} />
-                          <span className="min-w-0 flex-1 truncate font-medium">{u.name || u.email}</span>
-                          <span className="muted text-xs tabular-nums">{u.replies ? `${plural(u.replies, 'reply', 'replies')} in ${plural(u.chats, 'chat')}` : 'No replies'}</span>
-                        </li>
-                      ))}
-                    </ul>
+                  <Card title="Team reply times" pad={false} actions={<Link to="/employees" className="text-xs font-medium text-brand-600">Manage team</Link>}>
+                    <table className="w-full text-sm">
+                      <thead><tr className="border-b border-stone-100 text-left text-xs text-stone-500 dark:border-stone-800">
+                        <th className="px-5 py-2 font-medium">Person</th><th className="px-2 py-2 text-right font-medium">Replies</th>
+                        <th className="px-2 py-2 text-right font-medium" title="Average time from a customer's message to this person's answer">Average time</th>
+                        <th className="hidden px-2 py-2 text-right font-medium sm:table-cell" title="Half of this person's answers were faster than this">Usually</th>
+                        <th className="px-5 py-2 text-right font-medium" title="Share of this person's answers sent within 1 hour">In 1 hour</th>
+                      </tr></thead>
+                      <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
+                        {team.map((u: any) => (
+                          <tr key={u.id}>
+                            <td className="px-5 py-2.5"><span className="flex min-w-0 items-center gap-3"><Avatar name={u.name || u.email} src={u.avatar} size={28} /><span className="min-w-0 truncate font-medium">{u.name || u.email}</span></span></td>
+                            <td className="px-2 text-right tabular-nums">{fmt(u.replies)}</td>
+                            <td className="px-2 text-right tabular-nums">{u.average_seconds == null ? <span className="muted">—</span> : duration(u.average_seconds)}</td>
+                            <td className="hidden px-2 text-right tabular-nums sm:table-cell">{u.median_seconds == null ? <span className="muted">—</span> : duration(u.median_seconds)}</td>
+                            <td className="px-5 text-right tabular-nums">{u.answered ? `${Math.round((u.within_1h / u.answered) * 100)}%` : <span className="muted">—</span>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </Card>
                 )}
               </div>
@@ -127,6 +137,53 @@ export function Dashboard() {
         </div>
       )}
     </div>
+  );
+}
+
+const SPEED = [
+  { key: 'within_5m', label: 'Under 5 min', cls: 'bg-brand-700 dark:bg-brand-600' },
+  { key: 'within_1h', label: '5 to 60 min', cls: 'bg-brand-500' },
+  { key: 'within_24h', label: '1 to 24 hours', cls: 'bg-brand-200 dark:bg-brand-800' },
+  { key: 'later', label: 'Over 24 hours', cls: 'bg-amber-400 dark:bg-amber-500/70' },
+  { key: 'open', label: 'Not answered', cls: 'bg-stone-300 dark:bg-stone-700' },
+] as const;
+
+/** How often and how fast customers get an answer, and how that compares with the period before. */
+function ReplySpeed({ r, before }: { r: any; before: string }) {
+  const counts: Record<string, number> = { ...r, open: r.asked - r.answered };
+  const rate = r.answered / r.asked;
+  const rateBefore = r.asked_before ? r.answered_before / r.asked_before : null;
+  const pts = rateBefore == null ? null : Math.round((rate - rateBefore) * 100);
+  const avgChange = r.average_seconds != null && r.average_seconds_before ? Math.round(((r.average_seconds - r.average_seconds_before) / r.average_seconds_before) * 100) : null;
+  const pct = (n: number) => `${Math.round((n / r.asked) * 100)}%`;
+  return (
+    <Card title="Reply speed">
+      <div className="grid gap-6">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div><dt className="muted text-xs">Reply rate</dt><dd className="mt-0.5 flex items-baseline gap-2"><span className="text-2xl font-medium tabular-nums">{Math.round(rate * 100)}%</span>
+            {pts != null && pts !== 0 && <span className={`text-xs font-medium ${pts > 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${Math.round(rateBefore! * 100)}% ${before}`}>{pts > 0 ? '+' : ''}{pts} pts</span>}</dd>
+            <dd className="muted text-xs">{fmt(r.answered)} of {fmt(r.asked)} questions answered</dd></div>
+          <div><dt className="muted text-xs">Average reply time</dt><dd className="mt-0.5 flex items-baseline gap-2"><span className="text-2xl font-medium tabular-nums">{r.average_seconds == null ? '—' : duration(r.average_seconds)}</span>
+            {avgChange != null && avgChange !== 0 && <span className={`text-xs font-medium ${avgChange < 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${duration(r.average_seconds_before)} ${before}`}>{avgChange < 0 ? 'faster' : 'slower'} by {Math.abs(avgChange)}%</span>}</dd></div>
+          <div><dt className="muted text-xs">Usual reply time</dt><dd className="mt-0.5 text-2xl font-medium tabular-nums">{r.median_seconds == null ? '—' : duration(r.median_seconds)}</dd>
+            <dd className="muted text-xs">Half of answers are faster</dd></div>
+        </dl>
+        <div className="min-w-0">
+          <p className="muted mb-2 text-xs">How long customers waited for an answer</p>
+          <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={SPEED.map((x) => `${x.label}: ${counts[x.key]}`).join(', ')}>
+            {SPEED.filter((x) => counts[x.key] > 0).map((x) => <span key={x.key} className={`${x.cls} first:rounded-l-full last:rounded-r-full`} style={{ flexGrow: counts[x.key] }} title={`${x.label}: ${fmt(counts[x.key])} (${pct(counts[x.key])})`} />)}
+          </div>
+          <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm sm:grid-cols-3 xl:grid-cols-5">
+            {SPEED.map((x) => (
+              <li key={x.key} className="min-w-0">
+                <span className="flex items-center gap-2 text-xs text-stone-600 dark:text-stone-400"><span className={`h-2 w-2 shrink-0 rounded-full ${x.cls}`} />{x.label}</span>
+                <span className="mt-0.5 block tabular-nums"><span className="font-medium">{pct(counts[x.key])}</span> <span className="muted text-xs">{fmt(counts[x.key])}</span></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </Card>
   );
 }
 
