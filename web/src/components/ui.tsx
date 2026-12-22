@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { X, Loader2, Lock } from 'lucide-react';
 import { initials } from '../lib/format';
@@ -16,7 +16,7 @@ export function Button({ variant = 'primary', loading, className = '', children,
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; size?: 'sm' | 'md' }) {
   return (
     <button {...rest} disabled={rest.disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'h-8 px-3 text-xs' : 'h-9 px-4 text-sm'} ${variants[variant]} ${className}`}>
+      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[background-color,border-color,color,opacity,scale] duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'h-8 px-3 text-xs' : 'h-9 px-4 text-sm'} ${variants[variant]} ${className}`}>
       {loading && <Loader2 className="h-4 w-4 animate-spin" />}{children}
     </button>
   );
@@ -90,21 +90,81 @@ export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: 
   );
 }
 
-/** How long a closing dialog or menu stays on screen to fade out; matches .anim-fade-out in index.css. */
-export const EXIT_MS = 120;
+/** How long a closing dialog or menu stays on screen to fade out; matches the "-out" classes in index.css. */
+export const EXIT_MS = 150;
 
 /**
  * Keeps something on screen for a short exit animation after it closes.
  * `shown` says whether to render it, `closing` whether it is on its way out.
  */
-export function usePresence(open: boolean) {
+export function usePresence(open: boolean, ms = EXIT_MS) {
   const [shown, setShown] = useState(open);
   useEffect(() => {
     if (open) { setShown(true); return; }
-    const t = setTimeout(() => setShown(false), EXIT_MS);
+    const t = setTimeout(() => setShown(false), ms);
     return () => clearTimeout(t);
-  }, [open]);
+  }, [open, ms]);
   return { shown: open || shown, closing: !open && shown };
+}
+
+const Leaving = createContext(false);
+/** True inside a <Presence> whose content has just been taken away and is fading out. */
+export const useLeaving = () => useContext(Leaving);
+
+/**
+ * Gives a dialog that is rendered only while it is needed, like `{edit && <EditModal … />}`, time to animate out:
+ * the last content stays for the exit. Every opening starts fresh, so nothing typed before is carried over.
+ */
+export function Presence({ children }: { children: ReactNode }) {
+  const on = !!children;
+  const { shown } = usePresence(on);
+  const last = useRef<ReactNode>(null);
+  const [turn, setTurn] = useState(0);
+  const [was, setWas] = useState(on);
+  if (on !== was) { setWas(on); if (on) setTurn(turn + 1); }
+  if (on) last.current = children;
+  if (!shown) return null;
+  return <Leaving.Provider value={!on}><Fragment key={turn}>{last.current}</Fragment></Leaving.Provider>;
+}
+
+/**
+ * A menu or small panel that grows out of the button it belongs to. Give it the origin-* class of that corner.
+ * With `still` it comes and goes at once, for panels opened by typing.
+ */
+export function Pop({ open, still, className = '', children, ...rest }: HTMLAttributes<HTMLDivElement> & { open: boolean; still?: boolean; ref?: Ref<HTMLDivElement> }) {
+  const { shown, closing } = usePresence(open);
+  if (still) return open ? <div {...rest} className={className}>{children}</div> : null;
+  if (!shown) return null;
+  return <div {...rest} className={`${closing ? 'anim-pop-out' : 'anim-pop'} ${className}`}>{children}</div>;
+}
+
+/** Opens and shuts a part of the page in place. What is open when the page appears does not animate. */
+export function Collapse({ open, children, className = '' }: { open: boolean; children: ReactNode; className?: string }) {
+  const { shown, closing } = usePresence(open);
+  const still = useRef(open);
+  if (!open) still.current = false;
+  const last = useRef(children);
+  if (open) last.current = children;
+  if (!shown) return null;
+  // The 4px of room inside the clip keeps focus rings whole.
+  return (
+    <div className={`${closing ? 'anim-open-out' : still.current ? '' : 'anim-open'} ${className}`}>
+      <div className="-mx-1 min-h-0 overflow-hidden px-1"><div className="py-1">{last.current}</div></div>
+    </div>
+  );
+}
+
+/** Shows one icon or word at a time and eases in the next one when `id` changes. Still when it first appears. */
+export function Swap({ id, children, className = '' }: { id: string | number | boolean; children: ReactNode; className?: string }) {
+  const [first] = useState(id);
+  const [moved, setMoved] = useState(false);
+  if (!moved && id !== first) setMoved(true);
+  return <span key={String(id)} className={`inline-flex items-center gap-[inherit] ${moved ? 'anim-swap' : ''} ${className}`}>{children}</span>;
+}
+
+/** The filled part of a progress bar. Its track needs overflow-hidden. */
+export function Fill({ pct, className = 'bg-brand-600' }: { pct: number; className?: string }) {
+  return <span className={`anim-fill block h-full w-full rounded-full ${className}`} style={{ '--pct': Math.min(100, Math.max(0, pct)) } as CSSProperties} />;
 }
 
 /** Closes a floating panel on Escape or a press outside it. */
@@ -129,20 +189,23 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   // listened could re-render the page mid-event and drop the open modal's listener, so Escape did nothing.
   const close = useRef(onClose);
   close.current = onClose;
+  const leaving = useLeaving();
+  const live = open && !leaving;
   useEffect(() => {
-    if (!open) return;
+    if (!live) return;
     const k = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [open]);
-  const { shown, closing } = usePresence(open);
+  }, [live]);
+  const { shown, closing: shutting } = usePresence(open);
+  const closing = shutting || leaving;
   // While it fades out, show what it held when it closed, not whatever the page has cleared since.
   const last = useRef({ title, children });
   if (open) last.current = { title, children };
   if (!shown) return null;
   return (
-    <div className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-950/50 p-4 pt-[8vh] backdrop-blur-sm ${closing ? 'anim-fade-out' : 'anim-fade'}`} onMouseDown={closing ? undefined : onClose}>
-      <div className={`card w-full ${closing ? 'anim-pop-out' : 'anim-pop'} ${wide === 'xl' ? 'max-w-5xl' : wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
+    <div inert={closing} className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-950/50 p-4 pt-[8vh] backdrop-blur-sm ${closing ? 'anim-fade-out' : 'anim-fade'}`} onMouseDown={closing ? undefined : onClose}>
+      <div className={`card w-full ${closing ? 'anim-modal-out' : 'anim-modal'} ${wide === 'xl' ? 'max-w-5xl' : wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex h-12 items-center justify-between border-b border-stone-200 px-5 dark:border-stone-800">
           <h2 className="font-medium">{last.current.title}</h2>
           <button onClick={onClose} className="rounded p-1 hover:bg-stone-100 dark:hover:bg-stone-800" aria-label="Close"><X className="h-4 w-4" /></button>
@@ -194,21 +257,54 @@ export function Toggle({ checked, onChange, label, hint, disabled }: { checked: 
       <span><span className="text-sm font-medium">{label}</span>{hint && <span className="muted block text-xs">{hint}</span>}</span>
       <button type="button" disabled={disabled} onClick={() => onChange(!checked)} role="switch" aria-checked={checked}
         className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-700'}`}>
-        <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform duration-150 ${checked ? 'translate-x-4' : ''}`} />
+        <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform duration-200 ease-out ${checked ? 'translate-x-4' : ''}`} />
       </button>
     </label>
   );
 }
 
-export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode }[] }) {
+/**
+ * A row of choices whose highlight slides to the picked one. The row is drawn twice: the copy on top is styled as picked
+ * and clipped to the picked choice, so background and text change together as the clip moves.
+ */
+export function SlideTabs<T extends string>({ value, onChange, items, label }: { value: T | 'custom'; onChange: (v: T) => void; items: { value: T; label: ReactNode }[]; label?: string }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [clip, setClip] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const at = items.findIndex((i) => i.value === value);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const measure = () => {
+      const b = el.children[at] as HTMLElement | undefined;
+      setClip(b && at >= 0 && el.offsetWidth ? `inset(2px ${el.clientWidth - b.offsetLeft - b.offsetWidth}px 2px ${b.offsetLeft}px round 6px)` : null);
+    };
+    measure();
+    // Labels can change width (a count, a font that loads late), so keep the clip on its choice.
+    const ro = new ResizeObserver(measure);
+    for (const c of el.children) ro.observe(c);
+    return () => ro.disconnect();
+  }, [at, items.length]);
+  // The first placement is instant. Only later moves glide.
+  useEffect(() => { if (!clip) { setReady(false); return; } const f = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(f); }, [!clip]);
+  const cell = 'flex h-8 items-center whitespace-nowrap rounded-md px-3 text-sm font-medium';
   return (
-    <div className="inline-flex rounded-lg border border-stone-200 bg-stone-100 p-0.5 dark:border-stone-800 dark:bg-stone-900">
+    <div ref={row} role={label ? 'radiogroup' : undefined} aria-label={label} className="relative inline-flex rounded-lg border border-stone-200 bg-stone-100 p-0.5 dark:border-stone-800 dark:bg-stone-900">
       {items.map((i) => (
-        <button key={i.value} onClick={() => onChange(i.value)}
-          className={`h-8 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors ${value === i.value ? 'bg-surface text-stone-900 shadow-[0_0_0_1px_rgb(28_25_23/0.08)] dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}`}>{i.label}</button>
+        <button key={i.value} type="button" onClick={() => onChange(i.value)} {...(label ? { role: 'radio', 'aria-checked': value === i.value } : { 'aria-pressed': value === i.value })}
+          className={`${cell} text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-400 dark:hover:text-white`}>{i.label}</button>
       ))}
+      {clip && (
+        <div aria-hidden className={`pointer-events-none absolute inset-0 flex p-0.5 ${ready ? 'tab-glide' : ''}`} style={{ clipPath: clip }}>
+          {items.map((i) => <span key={i.value} className={`${cell} bg-surface text-stone-900 shadow-[inset_0_0_0_1px_rgb(28_25_23/0.08)] dark:bg-stone-800 dark:text-white`}>{i.label}</span>)}
+        </div>
+      )}
     </div>
   );
+}
+
+export function Tabs<T extends string>(props: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode }[] }) {
+  return <SlideTabs {...props} />;
 }
 
 export function CopyButton({ text }: { text: string }) {
@@ -218,7 +314,7 @@ export function CopyButton({ text }: { text: string }) {
     setTimeout(() => setState('idle'), 2000);
   };
   return <Button variant="secondary" size="sm" type="button" disabled={!text} onClick={copy} title={state === 'failed' ? 'Your browser blocked copying. Select the text and copy it instead.' : undefined}>
-    {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy blocked' : 'Copy'}</Button>;
+    <Swap id={state}>{state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy blocked' : 'Copy'}</Swap></Button>;
 }
 
 /** Shown instead of a screen the signed-in person has no permission for. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import { Button, Spinner } from './ui';
+import { Button, Spinner, useLeaving } from './ui';
 
 /** Read a picture and shrink it to at most `max` px on its longest side, so the original can be kept for cropping again later. */
 export function loadPicture(file: File, max = 512): Promise<string> {
@@ -28,13 +28,15 @@ export function Cropper({ src, onDone, onCancel }: { src: string; onDone: (dataU
   const [off, setOff] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const cancel = useRef(onCancel); cancel.current = onCancel;
+  const leaving = useLeaving();
   useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = src; }, [src]);
   // Escape closes only the cropper, not the settings screen behind it.
   useEffect(() => {
+    if (leaving) return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); } };
     window.addEventListener('keydown', k, true);
     return () => window.removeEventListener('keydown', k, true);
-  }, []);
+  }, [leaving]);
   const scale = img ? Math.max(CROP_BOX / img.width, CROP_BOX / img.height) * zoom : 1;
   const w = img ? img.width * scale : 0, h = img ? img.height * scale : 0;
   // Keep the picture covering the whole square.
@@ -48,8 +50,8 @@ export function Cropper({ src, onDone, onCancel }: { src: string; onDone: (dataU
     onDone(toData(c, 0.88));
   };
   return (
-    <div className="anim-fade fixed inset-0 z-[60] grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm" onMouseDown={onCancel}>
-      <div className="card anim-pop w-full max-w-sm p-5" role="dialog" aria-label="Crop picture" onMouseDown={(e) => e.stopPropagation()}>
+    <div inert={leaving} className={`${leaving ? 'anim-fade-out' : 'anim-fade'} fixed inset-0 z-[60] grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm`} onMouseDown={onCancel}>
+      <div className={`card ${leaving ? 'anim-modal-out' : 'anim-modal'} w-full max-w-sm p-5`} role="dialog" aria-label="Crop picture" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="font-medium">Crop picture</h2>
         <p className="muted mb-4 text-sm">Drag to move it. Use the slider to zoom.</p>
         <div className="relative mx-auto touch-none select-none overflow-hidden rounded-2xl bg-stone-100 dark:bg-stone-800" style={{ width: CROP_BOX, height: CROP_BOX, cursor: drag.current ? 'grabbing' : 'grab' }}

@@ -1,7 +1,7 @@
 import { Link, Outlet } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
-import { Logo } from '../../components/ui';
+import { Logo, Swap } from '../../components/ui';
 import { SupportWidget } from '../../components/AppShell';
 import { useApi } from '../../lib/hooks';
 
@@ -24,10 +24,10 @@ export function MarketingLayout() {
           <div className="ml-auto flex items-center gap-2">
             <button onClick={toggle} title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
               className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-paper-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
-              {dark ? <Sun className="h-4 w-4" strokeWidth={1.75} /> : <Moon className="h-4 w-4" strokeWidth={1.75} />}
+              <Swap id={dark}>{dark ? <Sun className="h-4 w-4" strokeWidth={1.75} /> : <Moon className="h-4 w-4" strokeWidth={1.75} />}</Swap>
             </button>
             <Link to="/auth" className={`${navLink} whitespace-nowrap text-sm`}>Sign in</Link>
-            <Link to="/auth?tab=signup" className="hidden h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper sm:inline-flex">Start free trial</Link>
+            <Link to="/auth?tab=signup" className="press hidden h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper sm:inline-flex">Start free trial</Link>
           </div>
         </div>
       </header>

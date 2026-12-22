@@ -14,7 +14,7 @@ const SavedReplies: Scene = ({ active }) => {
     <div className="flex h-full flex-col justify-end gap-3">
       <p className={`${bubble} rounded-bl-[4px]`}>What time do you open?</p>
       {sent ? <p className="anim-msg ml-auto w-fit rounded-2xl rounded-br-[4px] bg-accent px-4 py-3 text-white dark:text-paper">We are open 8 am to 6 pm, Monday to Saturday.</p>
-        : step >= 6 && <div className="anim-pop-up rounded-2xl border border-hair bg-paper-raised px-4 py-3"><p className="font-medium">Opening hours</p><p className="truncate text-sm text-ink-2">We are open 8 am to 6 pm, Monday to Saturday.</p></div>}
+        : step >= 6 && <div className="anim-pop origin-bottom rounded-2xl border border-hair bg-paper-raised px-4 py-3"><p className="font-medium">Opening hours</p><p className="truncate text-sm text-ink-2">We are open 8 am to 6 pm, Monday to Saturday.</p></div>}
       <p className="flex h-12 items-center rounded-full bg-paper px-5 text-ink-2">{sent ? 'Aa' : <span className="text-ink">{typed}<span className="ml-px inline-block h-5 w-0.5 translate-y-1 bg-accent" /></span>}</p>
     </div>
   );

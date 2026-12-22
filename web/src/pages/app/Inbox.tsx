@@ -4,8 +4,9 @@ import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Ch
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Empty, ErrorNote, Modal, Spinner, Tabs, usePageTitle } from '../../components/ui';
+import { Avatar, Button, Empty, ErrorNote, Modal, Pop, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
 import { ago, renderTemplate } from '../../lib/format';
+import { calm, useListMotion } from '../../lib/motion';
 import { clock, EmojiPicker, isEmojiOnly, LiveWaveform, MAX_VOICE_SECONDS, useVoiceRecorder, VoicePreview, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
 
 export function Inbox() {
@@ -46,6 +47,8 @@ export function Inbox() {
 
   const select = (id: string) => { setSp({ lead: id }); api.post(`/api/leads/${id}/read`).then(() => list.setData((d: any) => d && { ...d, items: d.items.map((l: any) => (l.id === id ? { ...l, unread_count: 0 } : l)) })); };
   const current = list.data?.items.find((l: any) => l.id === active);
+  // A chat with a new message glides to the top instead of the whole list jumping.
+  const rows = useListMotion<HTMLDivElement>(list.data?.items.map((l: any) => l.id));
 
   return (
     <div className="-m-4 flex h-[calc(100vh-3.5rem)] lg:-m-8">
@@ -69,10 +72,10 @@ export function Inbox() {
             </select>
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto">
+        <div ref={rows} className="relative flex-1 overflow-y-auto">
           {list.loading && !list.data ? <Spinner /> : !list.data?.items.length ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No chats yet" body="New Messenger chats show up here." /> :
             list.data.items.map((l: any) => (
-              <button key={l.id} onClick={() => select(l.id)}
+              <button key={l.id} data-row={l.id} onClick={() => select(l.id)}
                 className={`flex w-full gap-3 border-b border-stone-100 px-3 py-3 text-left transition-colors dark:border-stone-800 ${l.id === active ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-50 dark:hover:bg-stone-800/50'}`}>
                 <Avatar name={l.name || '?'} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} />
                 <div className="min-w-0 flex-1">
@@ -120,8 +123,6 @@ const dayLabel = (d: string) => {
   if (t.toDateString() === y.toDateString()) return 'Yesterday';
   return t.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: t.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 };
-/** True when the person asked their device for less motion. */
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const timeOf = (d: string) => new Date(d).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 function StatusIcon({ status }: { status: string }) {
@@ -183,6 +184,9 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   };
   // Typing "/" at the start of an empty box lists saved replies, filtered by what follows.
   const slash = /^\/\S*$/.test(text) ? text.slice(1).toLowerCase() : null;
+  // Opened by typing, the list keeps up with the keys, so it doesn't animate.
+  const typed = useRef(false);
+  if (slash !== null) typed.current = true; else if (savedOpen) typed.current = false;
   const savedMatches = (canned.data ?? []).filter((c: any) => !slash || c.title.toLowerCase().includes(slash) || c.body.toLowerCase().includes(slash)).slice(0, 20);
   const pickSaved = (c: any) => {
     setText(c.body); setSavedOpen(false);
@@ -326,7 +330,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         <header className="flex items-center gap-2.5 border-b border-stone-200 bg-surface px-3 py-2 sm:px-4 dark:border-stone-800 dark:bg-stone-900">
           <button onClick={onBack} aria-label="Back to chats" title="Back to chats" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
           <button onClick={onToggleList} aria-pressed={!listOpen} aria-label={listOpen ? 'Hide chat list' : 'Show chat list'} title={listOpen ? 'Hide chat list' : 'Show chat list'}
-            className={`hidden rounded-lg p-2 transition-colors md:block ${listOpen ? 'text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800' : 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-white'}`}>{listOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}</button>
+            className={`hidden rounded-lg p-2 transition-colors md:block ${listOpen ? 'text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800' : 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-white'}`}><Swap id={listOpen} className="align-middle">{listOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}</Swap></button>
           <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={34} />
           <div className="min-w-0 leading-tight"><p className="truncate text-sm font-semibold">{customer}</p><p className="muted flex items-center gap-1 truncate text-xs"><Building2 className="h-3 w-3 shrink-0" />{lead.page_name}</p></div>
           <span className="flex-1" />
@@ -390,7 +394,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                         {m.body && !m.attachments?.length && <button onClick={() => navigator.clipboard?.writeText(m.body)} title="Copy text" aria-label="Copy text" className="hidden h-8 w-8 place-items-center rounded-full text-stone-500 hover:bg-stone-200 sm:grid dark:hover:bg-stone-800"><Copy className="h-4 w-4" /></button>}
                       </div>
                     )}
-                    {reactFor === m.id && <div ref={reactRef} className={`anim-pop-up absolute top-0 ${out ? 'right-0 origin-bottom-right' : 'left-9 origin-bottom-left'}`}><ReactionBar current={m.page_reaction} align={out ? 'right' : 'left'} onPick={(e) => react(m, e)} onMore={() => { setReactFor(null); setPickerFor(m.id); }} /></div>}
+                    <Pop open={reactFor === m.id} ref={reactFor === m.id ? reactRef : undefined} className={`absolute top-0 ${out ? 'right-0 origin-bottom-right' : 'left-9 origin-bottom-left'}`}><ReactionBar current={m.page_reaction} align={out ? 'right' : 'left'} onPick={(e) => react(m, e)} onMore={() => { setReactFor(null); setPickerFor(m.id); }} /></Pop>
                   </div>
                 </div>
               );
@@ -423,17 +427,14 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   {files.length < MAX_FILES && <button onClick={() => fileInput.current?.click()} title="Add more" aria-label="Add more files" className="grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-dashed border-stone-300 text-stone-400 hover:border-brand-500 hover:text-brand-600 dark:border-stone-700"><ImagePlus className="h-5 w-5" /></button>}
                 </div>
               )}
-              {attachOpen && (
-                <div ref={attachRef} role="menu" aria-label="Attach" className="anim-pop-up absolute bottom-full left-0 z-30 mb-2 w-56 origin-bottom-left rounded-2xl border border-stone-200 bg-surface p-1.5 shadow-xl dark:border-stone-700 dark:bg-stone-900">
+              <Pop open={attachOpen} ref={attachRef} role="menu" aria-label="Attach" className="absolute bottom-full left-0 z-30 mb-2 w-56 origin-bottom-left rounded-2xl border border-stone-200 bg-surface p-1.5 shadow-xl dark:border-stone-700 dark:bg-stone-900">
                   <MenuItem icon={<ImageIcon />} tone="bg-sky-500" label="Photos" hint="JPEG, PNG, WebP, GIF" onClick={() => choose(ACCEPT_PHOTOS)} />
                   <MenuItem icon={<Film />} tone="bg-rose-500" label="Video" hint="MP4 or MOV, up to 25 MB" onClick={() => choose(ACCEPT_VIDEOS)} />
                   <MenuItem icon={<FileText />} tone="bg-violet-500" label="Document" hint="PDF" onClick={() => choose(ACCEPT_DOCS)} />
                   <div className="my-1 h-px bg-stone-100 dark:bg-stone-800" />
                   <MenuItem icon={<MessageSquareText />} tone="bg-brand-600" label="Saved replies" hint="or type / in the box" onClick={() => { setAttachOpen(false); setSavedOpen(true); }} />
-                </div>
-              )}
-              {(savedOpen || slash !== null) && (
-                <div ref={savedRef} role="listbox" aria-label="Saved replies" className="anim-pop-up absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm origin-bottom-left overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-xl dark:border-stone-700 dark:bg-stone-900">
+              </Pop>
+              <Pop open={savedOpen || slash !== null} still={typed.current} ref={savedRef} role="listbox" aria-label="Saved replies" className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm origin-bottom-left overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-xl dark:border-stone-700 dark:bg-stone-900">
                   <div className="flex items-center justify-between px-3 pb-1 pt-2.5"><p className="text-xs font-medium text-stone-500">Saved replies{slash ? ` matching “${slash}”` : ''}</p><span className="muted text-[11px]">Type / in the box</span></div>
                   <div className="max-h-64 overflow-y-auto px-1.5 pb-1.5">
                     {savedMatches.map((c, i) => (
@@ -445,13 +446,12 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                     {!savedMatches.length && <p className="muted px-2.5 py-3 text-sm">{(canned.data ?? []).length ? 'No saved reply matches.' : 'No saved replies yet.'}</p>}
                   </div>
                   <button onClick={() => { setSavedOpen(false); setManageOpen(true); }} className="flex w-full items-center gap-2 border-t border-stone-200 px-4 py-2.5 text-sm font-medium text-brand-700 hover:bg-stone-50 dark:border-stone-700 dark:text-brand-200 dark:hover:bg-stone-800"><BookmarkPlus className="h-4 w-4" />Add or edit saved replies</button>
-                </div>
-              )}
-              {emojiOpen && <div ref={emojiRef} className="anim-pop-up absolute bottom-full left-0 z-30 origin-bottom-left mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></div>}
+              </Pop>
+              <Pop open={emojiOpen} ref={emojiRef} className="absolute bottom-full left-0 z-30 origin-bottom-left mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></Pop>
               <div className="flex items-end gap-0.5 rounded-[22px] border border-stone-200/70 bg-surface p-1 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-800 dark:bg-stone-900">
                 {voice.recording ? (<>
                   <button onClick={voice.cancel} title="Delete recording" aria-label="Delete recording" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"><Trash2 className="h-[18px] w-[18px]" /></button>
-                  <div className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 px-1" role="status" aria-live="polite" aria-label={voice.state === 'paused' ? 'Recording paused' : 'Recording a voice message'}>
+                  <div key={voice.state} className="anim-fade flex min-h-9 min-w-0 flex-1 items-center gap-2.5 px-1" role="status" aria-live="polite" aria-label={voice.state === 'paused' ? 'Recording paused' : 'Recording a voice message'}>
                     {voice.state === 'recording' ? (<>
                       <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-rose-500 motion-reduce:animate-none" />
                       <span className="w-9 shrink-0 text-sm font-medium tabular-nums">{clock(voice.seconds)}</span>
@@ -501,6 +501,7 @@ function CannedManager({ replies, onSaved, open, onClose }: { replies: any[]; on
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const rows = useListMotion<HTMLUListElement>(replies.map((c) => c.id));
   const remove = async (c: any) => {
     if (!confirm(`Delete “${c.title}”?`)) return;
     try { await api.del(`/api/canned-replies/${c.id}`); onSaved(); } catch (e: any) { setErr(e.message); }
@@ -510,8 +511,8 @@ function CannedManager({ replies, onSaved, open, onClose }: { replies: any[]; on
       <Modal open={open} onClose={() => setOpen(false)} title="Saved replies">
         <div className="space-y-3">
           {replies.length > 0 && (
-            <ul className="divide-y divide-stone-100 rounded-lg border border-stone-200 text-sm dark:divide-stone-800 dark:border-stone-700">
-              {replies.map((c) => <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-2"><span className="min-w-0 truncate"><b>{c.title}</b> <span className="muted">{c.body}</span></span>
+            <ul ref={rows} className="divide-y divide-stone-100 rounded-lg border border-stone-200 text-sm dark:divide-stone-800 dark:border-stone-700">
+              {replies.map((c) => <li key={c.id} data-row={c.id} className="flex items-center justify-between gap-3 px-3 py-2"><span className="min-w-0 truncate"><b>{c.title}</b> <span className="muted">{c.body}</span></span>
                 <button onClick={() => remove(c)} title="Delete" aria-label={`Delete ${c.title}`} className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"><Trash2 className="h-4 w-4" /></button></li>)}
             </ul>
           )}
@@ -579,7 +580,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
         <>
           <p className="mb-1.5 mt-6 flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400"><StickyNote className="h-3.5 w-3.5" />Notes</p>
           <textarea className="input" rows={4} value={notes} disabled={!can('add_notes')} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} placeholder="Only your team sees this" />
-          {can('add_notes') && <Button size="sm" variant="secondary" className="mt-2" onClick={async () => { await api.put(`/api/leads/${lead.id}/notes`, { notes }); setSaved(true); }}>{saved ? <><Check className="h-3.5 w-3.5" />Saved</> : 'Save'}</Button>}
+          {can('add_notes') && <Button size="sm" variant="secondary" className="mt-2" onClick={async () => { await api.put(`/api/leads/${lead.id}/notes`, { notes }); setSaved(true); }}><Swap id={saved}>{saved ? <><Check className="h-3.5 w-3.5" />Saved</> : 'Save'}</Swap></Button>}
         </>
       )}
       {(isAdmin ? !!team.data : can('assign_leads') && !!assignable.data) && (
@@ -591,7 +592,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
               return (
                 <button key={e.id} onClick={() => assign(e.id)} aria-pressed={on}
                   className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors ${on ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}>
-                  <Avatar name={e.name || e.email} src={e.avatar} size={24} /><span className="min-w-0 flex-1 truncate">{e.name || e.email}</span>{on ? <Check className="h-4 w-4" /> : null}
+                  <Avatar name={e.name || e.email} src={e.avatar} size={24} /><span className="min-w-0 flex-1 truncate">{e.name || e.email}</span>{on ? <Check className="anim-badge h-4 w-4" /> : null}
                 </button>
               );
             })}

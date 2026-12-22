@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { Button, ErrorNote, Field, Logo, Tabs, usePageTitle } from '../../components/ui';
+import { Button, Collapse, ErrorNote, Field, Logo, Swap, Tabs, usePageTitle } from '../../components/ui';
 
 export function AuthPage() {
   const [sp] = useSearchParams();
@@ -39,19 +39,19 @@ export function AuthPage() {
         {tab !== 'forgot' && <div className="mb-6 flex justify-center"><Tabs value={tab} onChange={(v) => { setTab(v); setErr(null); setMsg(null); setForm((f) => ({ ...f, password: '' })); }} items={[{ value: 'signin', label: 'Sign in' }, { value: 'signup', label: 'Create account' }]} /></div>}
         {tab === 'forgot' && <h1 className="mb-4 text-center text-lg font-semibold">Reset your password</h1>}
         <form onSubmit={submit} className="space-y-4">
-          {tab === 'signup' && <>
+          <Collapse open={tab === 'signup'} className="!mb-0"><div className="space-y-4 pb-2">
             <Field label="Your name"><input className="input" value={form.name} onChange={set('name')} required autoComplete="name" /></Field>
             <Field label="Business name"><input className="input" value={form.business_name} onChange={set('business_name')} required autoComplete="organization" /></Field>
-          </>}
+          </div></Collapse>
           <Field label="Email"><input className="input" type="email" value={form.email} onChange={set('email')} required autoComplete="email" /></Field>
           {tab !== 'forgot' && <Field label="Password" hint={tab === 'signup' ? 'At least 8 characters' : undefined}>
             <input className="input" type="password" value={form.password} onChange={set('password')} required minLength={tab === 'signup' ? 8 : 1} autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} />
           </Field>}
           <ErrorNote error={err} />
           {msg && <p className="anim-drop rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">{msg}</p>}
-          <Button className="w-full" loading={busy}>{tab === 'signin' ? 'Sign in' : tab === 'signup' ? 'Start my 7-day trial' : 'Send reset link'}</Button>
+          <Button className="w-full" loading={busy}><Swap id={tab}>{tab === 'signin' ? 'Sign in' : tab === 'signup' ? 'Start my 7-day trial' : 'Send reset link'}</Swap></Button>
         </form>
-        <div className="muted mt-5 text-center text-sm">
+        <div key={tab} className="anim-fade muted mt-5 text-center text-sm">
           {tab === 'signin' && <button onClick={() => setTab('forgot')} className="font-medium text-brand-600">Forgot your password?</button>}
           {tab === 'forgot' && <button onClick={() => setTab('signin')} className="font-medium text-brand-600">Back to sign in</button>}
           {tab === 'signup' && <p>By creating an account you agree to our <Link to="/terms" className="text-brand-600">Terms</Link> and <Link to="/privacy" className="text-brand-600">Privacy policy</Link>. You'll connect Facebook after signing in.</p>}
@@ -92,10 +92,10 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-16">
       <div className="card anim-page w-full max-w-md p-8">
         <h1 className="mb-4 text-lg font-semibold">{titles[kind]}</h1>
-        {state === 'done' && <p className="text-sm">All set. <Link to="/auth" className="font-medium text-brand-600">Continue to sign in</Link></p>}
+        {state === 'done' && <p className="anim-drop text-sm">All set. <Link to="/auth" className="font-medium text-brand-600">Continue to sign in</Link></p>}
         {state === 'error' && <ErrorNote error={err} />}
         {state === 'idle' && (kind === 'reset' || (kind === 'invite' && invite)) && (
-          <form onSubmit={submit} className="space-y-4">
+          <form onSubmit={submit} className="anim-fade space-y-4">
             {invite && <p className="muted text-sm">You were invited to <b>{invite.workspace}</b> as <b>{invite.email}</b>.</p>}
             {invite?.existing_account && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
               You already have a Page Hero account. Enter its password to join as an employee. Your own empty workspace, <b>{invite.current_workspace}</b>, will be closed.</p>}
