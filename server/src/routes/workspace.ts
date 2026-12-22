@@ -4,7 +4,7 @@ import multer from 'multer';
 import path from 'node:path';
 import { q, one, tx } from '../db.js';
 import { assertPageAccess, leadScope } from '../lib/actor.js';
-import { dashboard, datesProblem, type DashboardRange } from '../services/dashboard.js';
+import { alerts, dashboard, datesProblem, type DashboardRange } from '../services/dashboard.js';
 import { workspaceUsage } from '../lib/quota.js';
 import { pageQuery, parse, z } from '../lib/validate.js';
 import { ROLE_COLORS } from '../lib/access.js';
@@ -77,6 +77,8 @@ workspace.get('/logs', async (req, res) => {
 });
 
 // ───── Notifications ─────
+/** What needs someone to act now, shown at the top of the bell on every screen. */
+workspace.get('/alerts', async (req, res) => { res.json(await alerts(req.actor!)); });
 workspace.get('/notifications', async (req, res) => {
   const a = req.actor!;
   res.json(await q(`SELECT * FROM notifications WHERE tenant_id=$1 AND (user_id IS NULL OR user_id=$2)
