@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Ch
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
+import { handlesSound } from '../../lib/sounds';
 import { Avatar, Button, Empty, ErrorNote, Modal, Pop, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
 import { ago, renderTemplate } from '../../lib/format';
 import { calm, useListMotion } from '../../lib/motion';
@@ -41,7 +42,7 @@ export function Inbox() {
       return { ...d, items };
     });
     if (message?.direction === 'in' && (document.hidden || lead.id !== active) && notifPerm === 'granted') {
-      new Notification(`New message · ${lead.page_name}`, { body: `${lead.name}: ${message.body}`.slice(0, 120), tag: lead.id });
+      new Notification(`New message · ${lead.page_name}`, { body: `${lead.name}: ${message.body}`.slice(0, 120), tag: lead.id, silent: handlesSound('message') });
     }
   });
 
