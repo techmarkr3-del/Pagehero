@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, LogOut, Pencil, Settings, Upload, Wallet, X, ChevronRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, Pencil, Settings, Upload, Wallet, X, ChevronRight } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
@@ -57,8 +57,7 @@ export function Profile() {
 
 /** Account settings: sign-in details, connections, appearance and sign out. */
 export function SettingsPage() {
-  const { me, refresh, can, logout } = useAuth();
-  const nav = useNavigate();
+  const { me, refresh, can } = useAuth();
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
   const [email, setEmail] = useState('');
@@ -100,7 +99,6 @@ export function SettingsPage() {
             action={<Link to="/pages" className="text-sm font-medium text-brand-600">{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
         </ul>
       </Card>
-      <Button variant="secondary" onClick={async () => { await logout(); nav('/auth'); }}><LogOut className="h-4 w-4" />Sign out</Button>
     </div>
   );
 }
