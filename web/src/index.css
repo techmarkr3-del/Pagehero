@@ -29,6 +29,9 @@
   --accent: #0f6b5c;
   --accent-hover: #0b594c;
   --accent-soft: #e3efea;
+  /* Chart pair: checked for color blindness on each theme's card color */
+  --chart-in: #c9702a;
+  --chart-out: #128a72;
 }
 .dark {
   /* Lighter teal on dark surfaces so the accent keeps its contrast */
@@ -44,6 +47,8 @@
   --accent: #4fb39c;
   --accent-hover: #6cc4ae;
   --accent-soft: #1f2f2a;
+  --chart-in: #c4702c;
+  --chart-out: #2f9f88;
 }
 
 @theme inline {
