@@ -3,14 +3,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, ChevronDown, ChevronRight, Layers, Megaphone, Search, Table2 } from 'lucide-react';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, Loading, StatusBadge, Tabs, useDismiss, usePageTitle, usePresence } from '../../components/ui';
+import { Avatar, Button, Card, Empty, Loading, StatusBadge, useDismiss, usePageTitle, usePresence } from '../../components/ui';
 import { MessageChart } from '../../components/MessageChart';
 import { DateRange, fromYmd, type Dates } from '../../components/DateRange';
 import { ago, fmt } from '../../lib/format';
 
 type Range = 'day' | 'week' | 'month';
 const RANGE_TEXT: Record<Range, string> = { day: '24 hours', week: '7 days', month: '30 days' };
-const RANGE_SHORT: Record<Range, string> = { day: '24h', week: '7d', month: '30d' };
 const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 const duration = (s: number) => (s < 60 ? 'under 1 min' : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${(s / 3600).toFixed(1).replace('.0', '')} h` : `${(s / 86400).toFixed(1).replace('.0', '')} days`);
 
@@ -55,18 +54,15 @@ export function Dashboard() {
   return (
     <div className="mx-auto max-w-[1400px] pb-10 lg:-m-3 2xl:mx-auto">
       {/* On phones the Page picker takes its own row below the title. */}
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <h1 className="flex-1 text-xl font-medium tracking-[-0.01em] xl:flex-none">Dashboard</h1>
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 md:flex-nowrap">
+        <h1 className="flex-1 text-xl font-medium tracking-[-0.01em] md:flex-none">Dashboard</h1>
         {data.pages.length > 0 && (
-          <div className="order-last w-full min-w-0 xl:order-none xl:w-auto xl:flex-1">
+          <div className="order-last w-full min-w-0 md:order-none md:w-auto md:flex-1">
             <PagePicker pages={data.pages} value={page} onChange={setPage} />
           </div>
         )}
-        <div className="flex items-center gap-2">
-          <Tabs value={dates ? '' : range} onChange={(r) => { if (!r) return; setRange(r); if (dates) setDates(null); }}
-            items={(['day', 'week', 'month'] as const).map((r) => ({ value: r, label: <><span className="sm:hidden">{RANGE_SHORT[r]}</span><span className="hidden sm:inline">{RANGE_TEXT[r]}</span></> }))} />
-          <DateRange value={dates} onChange={setDates} />
-        </div>
+        <DateRange value={dates} onChange={setDates} range={range} onRange={(r) => { setRange(r); if (dates) setDates(null); }}
+          ranges={(['day', 'week', 'month'] as const).map((r) => ({ value: r, label: `Last ${RANGE_TEXT[r]}` }))} />
       </div>
       {data.pages.length === 0 ? (
         <Card><Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body={can('connect_pages') ? 'Connect a Facebook Page to see its numbers here.' : 'Ask your admin to give you a Page.'} action={can('connect_pages') && <Link to="/pages"><Button>Connect a Page</Button></Link>} /></Card>
