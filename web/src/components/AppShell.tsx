@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search,
-  Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+  Sun, Tags, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
@@ -62,7 +62,6 @@ export function AppShell() {
       { to: '/referrals', label: 'Referrals', icon: <Gift />, show: isAdmin },
       { to: '/employees', label: 'Employees', icon: <Users />, show: isAdmin },
       { to: '/activity', label: 'Activity log', icon: <History />, show: isAdmin },
-      { to: '/profile', label: 'Profile', icon: <User /> },
       { to: '/billing', label: 'Billing', icon: <CreditCard />, show: isAdmin },
     ] },
   ];
@@ -95,13 +94,17 @@ export function AppShell() {
           </div>
         ))}
       </nav>
-      <div className="flex items-center gap-3 border-t border-stone-200 p-4 dark:border-stone-800">
-        <Link to="/profile" title="Your profile" onClick={() => setMobile(false)} className="shrink-0 rounded-full"><PremiumFrame on={me.subscription?.status === 'active'} title={`${me.tenant?.plan_name} plan`}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={28} /></PremiumFrame></Link>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{me.user.name || 'You'}</p>
-          <p className="muted truncate text-xs">{me.user.email}</p>
-        </div>
-        <button title="Sign out" onClick={async () => { await logout(); nav('/auth'); }} className="rounded p-1.5 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"><LogOut className="h-4 w-4" /></button>
+      <div className="flex items-center gap-1 border-t border-stone-200 p-2 dark:border-stone-800">
+        {/* Your picture and name open your profile. */}
+        <NavLink to="/profile" title="Your profile" onClick={() => setMobile(false)}
+          className={({ isActive }) => `flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 transition-colors ${isActive ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-100/70 dark:hover:bg-stone-800/60'}`}>
+          <PremiumFrame on={me.subscription?.status === 'active'} title={`${me.tenant?.plan_name} plan`}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={28} /></PremiumFrame>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{me.user.name || 'You'}</span>
+            <span className="muted block truncate text-xs">{me.user.email}</span>
+          </span>
+        </NavLink>
+        <button title="Sign out" onClick={async () => { await logout(); nav('/auth'); }} className="shrink-0 rounded p-1.5 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"><LogOut className="h-4 w-4" /></button>
       </div>
     </aside>
   );
