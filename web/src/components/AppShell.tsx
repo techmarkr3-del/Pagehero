@@ -5,7 +5,7 @@ import { Bell, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, 
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
-import { Avatar, Logo, useDismiss, usePresence } from './ui';
+import { Avatar, Logo, PremiumFrame, useDismiss, usePresence } from './ui';
 import { ago, fmt } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
@@ -96,7 +96,7 @@ export function AppShell() {
         ))}
       </nav>
       <div className="flex items-center gap-3 border-t border-stone-200 p-4 dark:border-stone-800">
-        <Link to="/profile" title="Your profile" onClick={() => setMobile(false)} className="shrink-0 rounded-full"><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={32} /></Link>
+        <Link to="/profile" title="Your profile" onClick={() => setMobile(false)} className="shrink-0 rounded-full"><PremiumFrame on={me.subscription?.status === 'active'} title={`${me.tenant?.plan_name} plan`}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={28} /></PremiumFrame></Link>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{me.user.name || 'You'}</p>
           <p className="muted truncate text-xs">{me.user.email}</p>

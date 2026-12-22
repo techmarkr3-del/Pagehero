@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Gift, Landmark, Pencil, Upload, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, Pencil, Upload, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Badge, Button, Card, CopyButton, ErrorNote, Field, Modal, PageHeader, Loading, Stat, StatusBadge, Tabs } from '../../components/ui';
+import { Avatar, Badge, PremiumFrame, Button, Card, CopyButton, ErrorNote, Field, Modal, PageHeader, Loading, Stat, StatusBadge, Tabs } from '../../components/ui';
 import { ago, dt, fmt, money } from '../../lib/format';
 
 export function Referrals() {
@@ -48,39 +48,58 @@ export function Profile() {
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
   const [email, setEmail] = useState('');
+  const [open, setOpen] = useState<'email' | 'pw' | null>(null);
   const [msg, setMsg] = useState<Record<string, string>>({});
   const [err, setErr] = useState<Record<string, string>>({});
   const run = (k: string, fn: () => Promise<any>, ok: string) => async (e?: FormEvent) => {
     e?.preventDefault(); setErr({ ...err, [k]: '' }); setMsg({ ...msg, [k]: '' });
-    try { await fn(); setMsg({ ...msg, [k]: ok }); refresh(); } catch (x: any) { setErr({ ...err, [k]: x.message }); }
+    try { await fn(); setMsg({ ...msg, [k]: ok }); setOpen(null); refresh(); } catch (x: any) { setErr({ ...err, [k]: x.message }); }
   };
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-2xl space-y-4">
       <PageHeader title="Profile" />
       <ProfileCard />
-      <Card title="Email address">
-        <p className="muted mb-3 text-sm">Currently <b>{me?.user.email}</b>. We'll send a confirmation link to the new address; nothing changes until you click it.</p>
-        <form onSubmit={run('email', () => api.post('/api/profile/email', { email }), 'Check the new inbox for a confirmation link.')} className="flex gap-3">
-          <input className="input" type="email" placeholder="new@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button>
-        </form>
-        {msg.email && <p className="mt-2 text-sm text-emerald-600">{msg.email}</p>}<div className="mt-2"><ErrorNote error={err.email} /></div>
+      <Card pad={false}>
+        <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+          <Row label="Email" value={me?.user.email} action={open === 'email' ? null : <RowButton onClick={() => setOpen('email')}>Change</RowButton>}>
+            {open === 'email' && (
+              <form onSubmit={run('email', () => api.post('/api/profile/email', { email }), 'Check the new inbox for a confirmation link.')} className="mt-3">
+                <div className="flex gap-2"><input className="input" type="email" placeholder="new@email.com" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button></div>
+                <p className="muted mt-1.5 text-xs">We'll email a link to the new address. Nothing changes until you click it.</p>
+              </form>
+            )}
+            {msg.email && <p className="mt-2 text-sm text-emerald-600">{msg.email}</p>}<ErrorNote error={err.email} />
+          </Row>
+          <Row label="Password" value="••••••••" action={open === 'pw' ? null : <RowButton onClick={() => setOpen('pw')}>Change</RowButton>}>
+            {open === 'pw' && (
+              <form onSubmit={run('pw', () => api.post('/api/profile/password', pw), 'Password updated. Other sessions were signed out.')} className="mt-3 space-y-2">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input className="input" type="password" placeholder="Current password" aria-label="Current password" autoFocus value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} required />
+                  <input className="input" type="password" placeholder="New password (8+ characters)" aria-label="New password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required />
+                </div>
+                <div className="flex flex-wrap items-center gap-2"><Button>Update</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
+                  <button type="button" className="ml-auto text-sm text-brand-600" onClick={() => run('pw', () => api.post('/api/profile/password-reset-email'), 'Reset link sent to your email.')()}>Email me a reset link</button></div>
+              </form>
+            )}
+            {msg.pw && <p className="mt-2 text-sm text-emerald-600">{msg.pw}</p>}<ErrorNote error={err.pw} />
+          </Row>
+          {can('view_pages') && <Row label="Facebook" value={`${(pages.data ?? []).filter((p) => p.status === 'active').length} Pages connected`}
+            action={<Link to="/pages" className="text-sm font-medium text-brand-600">{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
+        </ul>
       </Card>
-      <Card title="Password">
-        <form onSubmit={run('pw', () => api.post('/api/profile/password', pw), 'Password updated. Other sessions were signed out.')} className="grid gap-3 sm:grid-cols-2">
-          <Field label="Current password"><input className="input" type="password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} required /></Field>
-          <Field label="New password"><input className="input" type="password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required /></Field>
-          <div className="flex items-center gap-3 sm:col-span-2"><Button>Update password</Button>
-            <button type="button" className="text-sm text-brand-600" onClick={() => run('pw', () => api.post('/api/profile/password-reset-email'), 'Reset link sent to your email.')()}>Email me a reset link instead</button></div>
-        </form>
-        {msg.pw && <p className="mt-2 text-sm text-emerald-600">{msg.pw}</p>}<div className="mt-2"><ErrorNote error={err.pw} /></div>
-      </Card>
-      {can('view_pages') && <Card title="Facebook connection">
-        <p className="text-sm">{(pages.data ?? []).filter((p) => p.status === 'active').length} Page(s) connected.</p>
-        <Link to="/pages" className="mt-2 inline-block text-sm font-medium text-brand-600">{can('connect_pages') ? 'Manage Pages →' : 'View Pages →'}</Link>
-      </Card>}
     </div>
   );
 }
+
+function Row({ label, value, action, children }: { label: string; value?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="px-5 py-3.5">
+      <div className="flex items-center gap-3 text-sm"><span className="w-24 shrink-0 text-stone-500 dark:text-stone-400">{label}</span><span className="min-w-0 flex-1 truncate">{value}</span>{action}</div>
+      {children}
+    </li>
+  );
+}
+const RowButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className="text-sm font-medium text-brand-600">{children}</button>;
 
 /** Who you are, at a glance. The pencil opens the editor for your name and picture. */
 function ProfileCard() {
@@ -89,19 +108,24 @@ function ProfileCard() {
   if (!me) return null;
   const name = me.user.name || me.user.email;
   const role = me.user.role === 'customer_admin' ? 'Owner' : 'Employee';
+  const premium = me.subscription?.status === 'active';
   return (
     <Card>
-      <div className="flex items-center gap-4">
-        <button type="button" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile picture" className="group relative shrink-0 rounded-full">
-          <Avatar name={name} src={me.user.avatar} size={72} />
-          <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full bg-white text-stone-600 shadow-sm ring-1 ring-stone-200 transition-colors group-hover:text-brand-600 dark:bg-stone-800 dark:text-stone-300 dark:ring-stone-700"><Pencil className="h-3.5 w-3.5" /></span>
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile picture" className="shrink-0 rounded-full">
+          <PremiumFrame on={premium} title={`${me.tenant.plan_name} plan`}><Avatar name={name} src={me.user.avatar} size={44} /></PremiumFrame>
         </button>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-semibold">{me.user.name || 'Add your name'}</p>
-          <p className="muted truncate text-sm">{me.user.email}</p>
-          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs"><Badge tone={me.user.role === 'customer_admin' ? 'green' : undefined}>{role}</Badge>{me.tenant?.name && <span className="muted truncate">{me.tenant.name}</span>}</p>
+          <p className="flex items-center gap-1.5 font-semibold"><span className="truncate">{me.user.name || 'Add your name'}</span>
+            <button type="button" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile" className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-stone-400 transition-colors hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><Pencil className="h-3.5 w-3.5" /></button></p>
+          <p className="muted flex items-center gap-2 truncate text-xs"><Badge tone={me.user.role === 'customer_admin' ? 'green' : undefined}>{role}</Badge>{me.tenant?.name && <span className="truncate">{me.tenant.name}</span>}</p>
         </div>
-        <button type="button" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile" className="grid h-9 w-9 shrink-0 place-items-center self-start rounded-lg text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-800 dark:hover:text-white"><Pencil className="h-4 w-4" /></button>
+        {/* A paid plan earns the crown; anyone else gets a way to upgrade. */}
+        {premium ? (
+          <Link to="/billing" title={`${me.tenant.plan_name} plan`} className="flex shrink-0 items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"><Crown className="h-3.5 w-3.5" />{me.tenant.plan_name}</Link>
+        ) : me.user.role === 'customer_admin' && (
+          <Link to="/billing" className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-300 hover:bg-amber-50 dark:text-amber-300 dark:ring-amber-500/40 dark:hover:bg-amber-500/10"><Crown className="h-3.5 w-3.5" />Go premium</Link>
+        )}
       </div>
       {editing && <ProfileEditor onClose={() => setEditing(false)} />}
     </Card>
