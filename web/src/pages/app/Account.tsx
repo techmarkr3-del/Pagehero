@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Badge, PremiumFrame, Button, Card, CopyButton, ErrorNote, Field, Modal, PageHeader, Loading, Stat, StatusBadge, Tabs } from '../../components/ui';
+import { Avatar, Badge, PremiumFrame, Button, Card, Collapse, CopyButton, ErrorNote, Field, Fill, Modal, PageHeader, Loading, Presence, Stat, StatusBadge, Swap, Tabs } from '../../components/ui';
 import { ago, dt, fmt, money } from '../../lib/format';
 
 export function Referrals() {
@@ -44,25 +44,19 @@ export function Referrals() {
 }
 
 export function Profile() {
+  const { hash } = useLocation();
+  // The picture menu's Settings item links to /profile#account.
+  useEffect(() => { if (hash === '#account') document.getElementById('account')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [hash]);
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <ProfileHeader />
       <UsageTiles />
-      <AccountRows />
+      <div id="account" className="scroll-mt-20 space-y-4"><AccountRows /></div>
     </div>
   );
 }
 
 /** Account settings: your email, password and Facebook Pages. */
-export function SettingsPage() {
-  return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title="Settings" />
-      <AccountRows />
-    </div>
-  );
-}
-
 /** Your picture, name and email, with Edit beside the name. */
 function ProfileHeader() {
   const { me } = useAuth();
@@ -84,7 +78,7 @@ function ProfileHeader() {
         <p className="muted mt-1 truncate text-sm">{me.user.email}</p>
         <p className="muted mt-0.5 truncate text-xs">{me.user.role === 'customer_admin' ? 'Owner' : 'Employee'}{me.tenant?.name ? ` · ${me.tenant.name}` : ''}</p>
       </div>
-      {editing && <ProfileEditor onClose={() => setEditing(false)} />}
+      <Presence>{editing && <ProfileEditor onClose={() => setEditing(false)} />}</Presence>
     </div>
   );
 }
@@ -107,9 +101,9 @@ function UsageTiles() {
             <p className="text-xl font-semibold tabular-nums">{compact(left)} left</p>
             <p className="muted text-xs">{pctLeft}% of {fmt(limit)} this cycle</p>
           </div>
-          {isAdmin && <Link to="/billing" className="shrink-0 rounded-lg bg-stone-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 dark:bg-white dark:text-stone-900 dark:hover:bg-stone-200">{me.subscription?.status === 'active' ? 'Get more' : 'Upgrade'}</Link>}
+          {isAdmin && <Link to="/billing" className="press shrink-0 rounded-lg bg-stone-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 dark:bg-white dark:text-stone-900 dark:hover:bg-stone-200">{me.subscription?.status === 'active' ? 'Get more' : 'Upgrade'}</Link>}
         </div>
-        <span className="relative mt-4 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700" title={`${fmt(used)} of ${fmt(limit)} used`}><span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out ${100 - pctLeft > 90 ? 'bg-rose-500' : 100 - pctLeft > 75 ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${Math.max(100 - pctLeft, used ? 2 : 0)}%` }} /></span>
+        <span className="relative mt-4 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700" title={`${fmt(used)} of ${fmt(limit)} used`}><Fill pct={Math.max(100 - pctLeft, used ? 2 : 0)} className={100 - pctLeft > 90 ? 'bg-rose-500' : 100 - pctLeft > 75 ? 'bg-amber-500' : 'bg-brand-600'} /></span>
       </div>
     </div>
   );
@@ -132,16 +126,16 @@ function AccountRows() {
   return (
     <>
       <SettingCard title="Email" text={me?.user.email} action={open !== 'email' && <ActionButton onClick={() => setOpen('email')}>Change</ActionButton>}>
-        {open === 'email' && (
+        <Collapse open={open === 'email'}>
           <form onSubmit={run('email', () => api.post('/api/profile/email', { email }), 'Check the new inbox for a confirmation link.')}>
             <div className="flex gap-2"><input className="input" type="email" placeholder="new@email.com" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button></div>
             <p className="muted mt-1.5 text-xs">We'll email a link to the new address. Nothing changes until you click it.</p>
           </form>
-        )}
-        {msg.email && <p className="text-sm text-emerald-600">{msg.email}</p>}<ErrorNote error={err.email} />
+        </Collapse>
+        {msg.email && <p className="anim-drop text-sm text-emerald-600">{msg.email}</p>}<ErrorNote error={err.email} />
       </SettingCard>
       <SettingCard title="Password" text="Change the password you sign in with." action={open !== 'pw' && <ActionButton onClick={() => setOpen('pw')}>Change</ActionButton>}>
-        {open === 'pw' && (
+        <Collapse open={open === 'pw'}>
           <form onSubmit={run('pw', () => api.post('/api/profile/password', pw), 'Password updated. Other sessions were signed out.')} className="space-y-2">
             <div className="grid gap-2 sm:grid-cols-2">
               <input className="input" type="password" placeholder="Current password" aria-label="Current password" autoFocus value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} required />
@@ -150,8 +144,8 @@ function AccountRows() {
             <div className="flex flex-wrap items-center gap-2"><Button>Update</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
               <button type="button" className="ml-auto text-sm text-brand-600" onClick={() => run('pw', () => api.post('/api/profile/password-reset-email'), 'Reset link sent to your email.')()}>Email me a reset link</button></div>
           </form>
-        )}
-        {msg.pw && <p className="text-sm text-emerald-600">{msg.pw}</p>}<ErrorNote error={err.pw} />
+        </Collapse>
+        {msg.pw && <p className="anim-drop text-sm text-emerald-600">{msg.pw}</p>}<ErrorNote error={err.pw} />
       </SettingCard>
       {can('view_pages') && <SettingCard title="Facebook Pages" text={`${connected} ${connected === 1 ? 'Page' : 'Pages'} connected to Page Hero.`}
         action={<Link to="/pages" className={actionClass}>{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
@@ -166,11 +160,11 @@ function SettingCard({ title, text, action, children }: { title: string; text?: 
         <div className="min-w-0 flex-1"><h2 className="font-semibold">{title}</h2>{text && <p className="muted mt-0.5 truncate text-sm">{text}</p>}</div>
         {action}
       </div>
-      {children && <div className="mt-3 empty:hidden">{children}</div>}
+      {children && <div className="mt-2 empty:hidden">{children}</div>}
     </section>
   );
 }
-const actionClass = 'shrink-0 rounded-lg border border-stone-200 bg-surface px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
+const actionClass = 'press shrink-0 rounded-lg border border-stone-200 bg-surface px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
 const ActionButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className={actionClass}>{children}</button>;
 
 /** Edit your name and picture: pick an animal avatar on a color, or upload and crop a photo. Nothing is saved until Save. */
@@ -216,7 +210,7 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
               onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files?.[0]); }}
               className={`group relative block rounded-full ring-offset-2 ring-offset-white dark:ring-offset-stone-900 ${drag ? 'ring-2 ring-brand-600' : ''}`}>
-              <Avatar name={name || me?.user.email || '?'} src={avatar} size={80} />
+              <Swap id={avatar?.slice(-24) ?? 'none'}><Avatar name={name || me?.user.email || '?'} src={avatar} size={80} /></Swap>
               <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 opacity-0 transition-opacity group-hover:opacity-100"><Camera className="h-6 w-6 text-white" /></span>
               <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-brand-600 text-white shadow dark:border-stone-900"><Camera className="h-3.5 w-3.5" /></span>
             </button>
@@ -241,7 +235,7 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
                 const on = animal?.animal === k;
                 return (
                   <button key={k} type="button" aria-label={`Avatar ${k}`} aria-pressed={on} onClick={() => setAvatar(`animal:${k}:${color}`)}
-                    className={`mx-auto block rounded-full ring-offset-2 ring-offset-white transition dark:ring-offset-stone-900 ${on ? 'ring-2 ring-brand-600' : 'opacity-90 hover:scale-105 hover:opacity-100'}`}>
+                    className={`mx-auto block rounded-full ring-offset-2 ring-offset-white transition duration-150 ease-out dark:ring-offset-stone-900 ${on ? 'ring-2 ring-brand-600' : 'opacity-90 hover:scale-105 hover:opacity-100'}`}>
                     <AnimalAvatar animal={k} color={color} size={52} />
                   </button>
                 );
@@ -253,13 +247,13 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
                 {COLOR_KEYS.map((k) => (
                   <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => pickColor(k)}
                     className={`grid h-7 w-7 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition dark:ring-offset-stone-900 ${color === k ? 'ring-2 ring-brand-600' : 'hover:scale-110'}`}>
-                    {color === k && <Check className={`h-3.5 w-3.5 ${k === 'white' || k === 'gray' ? 'text-stone-800' : 'text-white'}`} strokeWidth={3} />}
+                    {color === k && <Check className={`anim-badge h-3.5 w-3.5 ${k === 'white' || k === 'gray' ? 'text-stone-800' : 'text-white'}`} strokeWidth={3} />}
                   </button>
                 ))}
               </div>
             </div>
           </div>
-        {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setAvatar(d); setSource(crop); setCrop(null); }} />}
+        <Presence>{crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setAvatar(d); setSource(crop); setCrop(null); }} />}</Presence>
 
         <ErrorNote error={err} />
         <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-4 dark:border-stone-800">
@@ -290,7 +284,7 @@ export function Billing() {
         </Card>
         <Card title="Messages this cycle" className="md:col-span-2">
           <p className="text-2xl font-semibold tabular-nums">{fmt(data.usage.used)} <span className="muted text-base font-normal">/ {fmt(data.usage.limit)}</span></p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className="h-full bg-brand-600 transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} /></div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={pct} /></div>
           <p className="muted mt-2 text-xs">Shared by your whole team. Resets on each payment.</p>
         </Card>
       </div>
@@ -315,7 +309,7 @@ export function Billing() {
             ))}</tbody></table>
         )}
       </Card>
-      <PaymentModal plan={plan} details={data.payment_details} qr={data.crypto_qr} onClose={() => { setPlan(null); reload(); }} />
+      <Presence>{plan && <PaymentModal plan={plan} details={data.payment_details} qr={data.crypto_qr} onClose={() => { setPlan(null); reload(); }} />}</Presence>
     </div>
   );
 }
@@ -327,7 +321,6 @@ function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any;
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!plan) return null;
   const bank = details.bank ?? {}, crypto = details.crypto ?? {};
   const submit = async () => {
     if (!file) return setErr('Upload your receipt to continue');
@@ -339,24 +332,24 @@ function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any;
   };
   const Row = ({ k, v }: { k: string; v: string }) => <div className="flex items-center justify-between gap-3 border-b border-stone-100 py-2 text-sm dark:border-stone-800"><span className="muted">{k}</span><span className="flex items-center gap-2 font-mono">{v}<CopyButton text={v} /></span></div>;
   return (
-    <Modal open onClose={() => { setDone(false); onClose(); }} title={`Pay for ${plan.name} · ${money(plan.price_usd)}/month`}>
+    <Modal open onClose={onClose} title={`Pay for ${plan.name} · ${money(plan.price_usd)}/month`}>
       {done ? (
-        <div className="py-4 text-center"><Check className="mx-auto h-10 w-10 text-emerald-500" /><p className="mt-3 font-semibold">Receipt received</p><p className="muted mt-1 text-sm">{details.support?.sla} We'll notify you as soon as your plan is active.</p>
+        <div className="anim-page py-4 text-center"><Check className="anim-draw mx-auto h-10 w-10 text-emerald-500" /><p className="mt-3 font-semibold">Receipt received</p><p className="muted mt-1 text-sm">{details.support?.sla} We'll notify you as soon as your plan is active.</p>
           {details.support?.whatsapp && <a className="mt-3 inline-block text-sm text-brand-600" href={`https://wa.me/${details.support.whatsapp.replace(/\D/g, '')}`}>Payment stuck? Message support</a>}</div>
       ) : (
         <div className="space-y-4">
           <Tabs value={method} onChange={setMethod} items={[{ value: 'bank_transfer', label: <span className="flex items-center gap-1.5"><Landmark className="h-4 w-4" />Bank transfer</span> }, { value: 'crypto', label: <span className="flex items-center gap-1.5"><Wallet className="h-4 w-4" />USDT (TRC20)</span> }]} />
           {method === 'bank_transfer' ? (
-            <div><Row k="Bank" v={bank.bank_name} /><Row k="Account name" v={bank.account_name} /><Row k="Account number" v={bank.account_number} /><Row k="IBAN" v={bank.iban} /><Row k="Amount" v={`${plan.price_usd} USD`} /></div>
+            <div key="bank" className="anim-fade"><Row k="Bank" v={bank.bank_name} /><Row k="Account name" v={bank.account_name} /><Row k="Account number" v={bank.account_number} /><Row k="IBAN" v={bank.iban} /><Row k="Amount" v={`${plan.price_usd} USD`} /></div>
           ) : (
-            <div className="space-y-3">
+            <div key="crypto" className="anim-fade space-y-3">
               <div className="flex gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"><AlertTriangle className="h-5 w-5 shrink-0" /><span><b>Send USDT on the TRON (TRC20) network only.</b> Sending on any other network, or any other coin, means the funds are lost and cannot be recovered.</span></div>
               <div className="flex justify-center"><img alt="Wallet QR code" className="h-40 w-40 rounded-lg bg-white p-2" src={qr} /></div>
               <Row k="Wallet" v={crypto.wallet_address} /><Row k="Amount" v={`${plan.price_usd} USDT`} />
               <Field label="Transaction ID (TXID)"><input className="input font-mono" value={txid} onChange={(e) => setTxid(e.target.value)} /></Field>
             </div>
           )}
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-stone-300 p-5 text-sm dark:border-stone-700">
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-stone-300 p-5 text-sm transition-colors hover:border-brand-500 dark:border-stone-700">
             <Upload className="h-5 w-5 text-stone-400" />{file ? <span className="font-medium">{file.name}</span> : <span>Upload payment receipt <span className="muted">(PNG, JPG, WEBP or PDF · max 5 MB)</span></span>}
             <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>

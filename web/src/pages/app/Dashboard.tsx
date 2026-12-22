@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, ChevronDown, ChevronRight, Layers, Megaphone, Search, Table2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Building2, ChevronDown, Layers, Megaphone, Search, Table2 } from 'lucide-react';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Card, Empty, Loading, StatusBadge, useDismiss, usePageTitle, usePresence } from '../../components/ui';
@@ -10,7 +10,6 @@ import { ago, fmt } from '../../lib/format';
 
 type Range = 'day' | 'week' | 'month';
 const RANGE_TEXT: Record<Range, string> = { day: '24 hours', week: '7 days', month: '30 days' };
-const plural = (n: number, one: string, many = `${one}s`) => `${fmt(n)} ${n === 1 ? one : many}`;
 const duration = (s: number) => (s < 60 ? 'under 1 min' : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${(s / 3600).toFixed(1).replace('.0', '')} h` : `${(s / 86400).toFixed(1).replace('.0', '')} days`);
 
 export function Dashboard() {
@@ -25,7 +24,7 @@ export function Dashboard() {
   const [range, setRange] = useState<Range>('month');
   const [table, setTable] = useState(false);
   const { data, error, loading, reload } = useApi<any>(`/api/dashboard?${dates ? `from=${encodeURIComponent(dates.from)}&to=${encodeURIComponent(dates.to)}` : `range=${range}`}&tz_offset=${-((dates && fromYmd(dates.from).getTimezoneOffset()) || new Date().getTimezoneOffset())}${page ? `&page_id=${encodeURIComponent(page)}` : ''}`);
-  const { isAdmin, me, can } = useAuth();
+  const { can } = useAuth();
   const nav = useNavigate();
   usePageTitle('Dashboard');
 
@@ -67,15 +66,14 @@ export function Dashboard() {
       {data.pages.length === 0 ? (
         <Card><Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body={can('connect_pages') ? 'Connect a Facebook Page to see its numbers here.' : 'Ask your admin to give you a Page.'} action={can('connect_pages') && <Link to="/pages"><Button>Connect a Page</Button></Link>} /></Card>
       ) : (
-        <div className={`min-w-0 space-y-4 transition-opacity ${stale ? 'opacity-50' : ''}`}>
-            {!data.past && <Attention data={data} openChats={() => openChats(data.page_id ?? undefined)} renewsAt={isAdmin ? me?.subscription?.renews_at : null} />}
-            <div className={`grid grid-cols-2 gap-3 ${stats.received ? 'xl:grid-cols-4' : ''}`}>
+        <div className={`min-w-0 space-y-4 transition-opacity duration-200 ${stale ? 'opacity-50' : ''}`}>
+            {/* One slim strip of headline numbers. Reply rate and times have their own row below. */}
+            <div className={`card grid divide-stone-200 dark:divide-stone-800 ${stats.received ? 'sm:grid-cols-3 sm:divide-x' : 'sm:grid-cols-2 sm:divide-x'} max-sm:divide-y`}>
               {stats.received && <Tile label="Messages received" value={fmt(stats.received.now)} change={stats.received} before={before} />}
               <Tile label={data.own_only ? 'Messages you sent' : 'Messages sent'} value={fmt(stats.sent.now)} change={stats.sent} before={before} note={stats.sent.failed > 0 && `${fmt(stats.sent.failed)} failed`} />
               <Tile label="New leads" value={fmt(stats.new_leads.now)} change={stats.new_leads} before={before} note={`${fmt(stats.new_leads.total)} in total`} />
-              {stats.replies && <Tile label="Reply rate" value={asked ? `${Math.round((stats.replies.answered / asked) * 100)}%` : '—'}
-                note={!asked ? 'No customer messages yet' : stats.replies.median_seconds == null ? 'None answered yet' : `Usually answered in ${duration(stats.replies.median_seconds)}`} />}
             </div>
+            {stats.replies && asked > 0 && <ReplySpeed r={stats.replies} before={before} />}
             <div className={`grid gap-4 ${waiting?.total ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''}`}>
               <Card title="Messages over time" actions={<div className="flex items-center gap-4 text-xs">
                 {stats.received && <Key color="var(--chart-in)">Received</Key>}<Key color="var(--chart-out)">Sent</Key>
@@ -111,16 +109,26 @@ export function Dashboard() {
                   </Card>
                 )}
                 {team && (
-                  <Card title="Replies by team" pad={false} actions={<Link to="/employees" className="text-xs font-medium text-brand-600">Manage team</Link>}>
-                    <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-                      {team.map((u: any) => (
-                        <li key={u.id} className="flex h-12 items-center gap-3 px-5 text-sm">
-                          <Avatar name={u.name || u.email} src={u.avatar} size={28} />
-                          <span className="min-w-0 flex-1 truncate font-medium">{u.name || u.email}</span>
-                          <span className="muted text-xs tabular-nums">{u.replies ? `${plural(u.replies, 'reply', 'replies')} in ${plural(u.chats, 'chat')}` : 'No replies'}</span>
-                        </li>
-                      ))}
-                    </ul>
+                  <Card title="Team reply times" pad={false} actions={<Link to="/employees" className="text-xs font-medium text-brand-600">Manage team</Link>}>
+                    <table className="w-full text-sm">
+                      <thead><tr className="border-b border-stone-100 text-left text-xs text-stone-500 dark:border-stone-800">
+                        <th className="px-5 py-2 font-medium">Person</th><th className="px-2 py-2 text-right font-medium">Replies</th>
+                        <th className="px-2 py-2 text-right font-medium" title="Average time from a customer's message to this person's answer">Average time</th>
+                        <th className="hidden px-2 py-2 text-right font-medium sm:table-cell" title="Half of this person's answers were faster than this">Usually</th>
+                        <th className="px-5 py-2 text-right font-medium" title="Share of this person's answers sent within 1 hour">In 1 hour</th>
+                      </tr></thead>
+                      <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
+                        {team.map((u: any) => (
+                          <tr key={u.id}>
+                            <td className="px-5 py-2.5"><span className="flex min-w-0 items-center gap-3"><Avatar name={u.name || u.email} src={u.avatar} size={28} /><span className="min-w-0 truncate font-medium">{u.name || u.email}</span></span></td>
+                            <td className="px-2 text-right tabular-nums">{fmt(u.replies)}</td>
+                            <td className="px-2 text-right tabular-nums">{u.average_seconds == null ? <span className="muted">—</span> : duration(u.average_seconds)}</td>
+                            <td className="hidden px-2 text-right tabular-nums sm:table-cell">{u.median_seconds == null ? <span className="muted">—</span> : duration(u.median_seconds)}</td>
+                            <td className="px-5 text-right tabular-nums">{u.answered ? `${Math.round((u.within_1h / u.answered) * 100)}%` : <span className="muted">—</span>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </Card>
                 )}
               </div>
@@ -128,6 +136,44 @@ export function Dashboard() {
         </div>
       )}
     </div>
+  );
+}
+
+const SPEED = [
+  { key: 'within_5m', label: 'Under 5 min', cls: 'bg-brand-700 dark:bg-brand-600' },
+  { key: 'within_1h', label: '5 to 60 min', cls: 'bg-brand-500' },
+  { key: 'within_24h', label: '1 to 24 hours', cls: 'bg-brand-200 dark:bg-brand-800' },
+  { key: 'later', label: 'Over 24 hours', cls: 'bg-amber-400 dark:bg-amber-500/70' },
+  { key: 'open', label: 'Not answered', cls: 'bg-stone-300 dark:bg-stone-700' },
+] as const;
+
+/** How often and how fast customers get an answer, and how that compares with the period before. */
+function ReplySpeed({ r, before }: { r: any; before: string }) {
+  const counts: Record<string, number> = { ...r, open: r.asked - r.answered };
+  const rate = r.answered / r.asked;
+  const rateBefore = r.asked_before ? r.answered_before / r.asked_before : null;
+  const pts = rateBefore == null ? null : Math.round((rate - rateBefore) * 100);
+  const avgChange = r.average_seconds != null && r.average_seconds_before ? Math.round(((r.average_seconds - r.average_seconds_before) / r.average_seconds_before) * 100) : null;
+  const pct = (n: number) => `${Math.round((n / r.asked) * 100)}%`;
+  return (
+    <section className="card flex flex-col gap-4 px-5 py-4 lg:flex-row lg:items-center lg:gap-8">
+      <h2 className="sr-only">Reply speed</h2>
+      <dl className="flex shrink-0 gap-6">
+        <div><dt className="muted text-xs">Reply rate</dt><dd className="flex items-baseline gap-1.5"><span className="text-lg font-medium tabular-nums">{Math.round(rate * 100)}%</span>
+          {pts != null && pts !== 0 && <span className={`text-xs font-medium ${pts > 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${Math.round(rateBefore! * 100)}% ${before}. ${fmt(r.answered)} of ${fmt(r.asked)} questions answered.`}>{pts > 0 ? '+' : ''}{pts} pts</span>}</dd></div>
+        <div><dt className="muted text-xs">Average reply</dt><dd className="flex items-baseline gap-1.5"><span className="text-lg font-medium tabular-nums">{r.average_seconds == null ? '—' : duration(r.average_seconds)}</span>
+          {avgChange != null && avgChange !== 0 && <span className={`text-xs font-medium ${avgChange < 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${duration(r.average_seconds_before)} ${before}`}>{avgChange < 0 ? '↓' : '↑'}{Math.abs(avgChange)}%</span>}</dd></div>
+        <div title="Half of answers are faster than this"><dt className="muted text-xs">Usual reply</dt><dd className="text-lg font-medium tabular-nums">{r.median_seconds == null ? '—' : duration(r.median_seconds)}</dd></div>
+      </dl>
+      <div className="min-w-0 flex-1">
+        <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={`How long customers waited for an answer. ${SPEED.map((x) => `${x.label}: ${counts[x.key]}`).join(', ')}`}>
+          {SPEED.filter((x) => counts[x.key] > 0).map((x) => <span key={x.key} className={x.cls} style={{ flexGrow: counts[x.key] }} title={`${x.label}: ${fmt(counts[x.key])} (${pct(counts[x.key])})`} />)}
+        </div>
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-600 dark:text-stone-400">
+          {SPEED.map((x) => <li key={x.key} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${x.cls}`} />{x.label} <span className="font-medium tabular-nums text-stone-900 dark:text-stone-100">{pct(counts[x.key])}</span></li>)}
+        </ul>
+      </div>
+    </section>
   );
 }
 
@@ -154,7 +200,7 @@ function PagePicker({ pages, value, onChange }: { pages: any[]; value: string; o
         className="flex h-10 w-full items-center gap-2.5 rounded-xl border border-stone-200 bg-surface pl-1.5 pr-3 text-left text-sm font-medium shadow-sm transition-colors hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800">
         {current ? <Avatar name={current.name} src={current.picture_url} size={28} /> : all('h-7 w-7')}
         <span className="min-w-0 flex-1 truncate">{current?.name ?? 'All Pages'}</span>
-        <ChevronDown className={`h-4 w-4 shrink-0 text-stone-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`h-4 w-4 shrink-0 text-stone-400 transition-transform duration-200 ease-out ${open ? 'rotate-180' : ''}`} />
       </button>
       {panel.shown && (
         <div className={`absolute left-0 top-full z-20 mt-2 w-full min-w-72 origin-top-left rounded-2xl border border-stone-200/70 bg-surface p-2 shadow-xl shadow-stone-900/10 dark:border-stone-800 dark:bg-stone-900 dark:shadow-black/40 ${panel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
@@ -173,11 +219,13 @@ function PagePicker({ pages, value, onChange }: { pages: any[]; value: string; o
 function Tile({ label, value, change, before, note }: { label: string; value: ReactNode; change?: { now: number; before: number }; before?: string; note?: ReactNode }) {
   const pct = change?.before ? Math.round(((change.now - change.before) / change.before) * 100) : null;
   return (
-    <div className="card px-4 py-3.5">
-      <p className="muted text-sm">{label}</p>
-      <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2"><span className="text-2xl font-medium leading-none tracking-[-0.01em]">{value}</span>
-        {pct !== null && <span className="muted inline-flex items-center text-xs" title={`${fmt(change!.before)} ${before}`}>{pct > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : pct < 0 ? <ArrowDownRight className="h-3.5 w-3.5" /> : null}{pct === 0 ? 'No change' : `${Math.abs(pct)}%`}</span>}</p>
-      <p className="muted mt-2 min-h-4 text-xs">{note || (pct !== null ? `${fmt(change!.before)} ${before}` : null)}</p>
+    <div className="px-5 py-3" title={pct !== null ? `${fmt(change!.before)} ${before}` : undefined}>
+      <p className="muted truncate text-xs">{label}</p>
+      <p className="mt-1 flex items-baseline gap-2">
+        <span className="text-xl font-medium leading-none tabular-nums tracking-[-0.01em]">{value}</span>
+        {pct !== null && <span className="muted inline-flex items-center text-xs">{pct > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : pct < 0 ? <ArrowDownRight className="h-3.5 w-3.5" /> : null}{pct === 0 ? 'No change' : `${Math.abs(pct)}%`}</span>}
+        {note && <span className="muted ml-auto truncate text-xs">{note}</span>}
+      </p>
     </div>
   );
 }
@@ -204,31 +252,3 @@ function CampaignRow({ c }: { c: any }) {
   );
 }
 
-/** Things that need someone to act. Takes no room when there are none. */
-function Attention({ data, openChats, renewsAt }: { data: any; openChats: () => void; renewsAt?: string | null }) {
-  const { attention: t, waiting, usage } = data;
-  const days = renewsAt ? Math.ceil((new Date(renewsAt).getTime() - Date.now()) / 86400_000) : null;
-  const items: { text: string; to: string | (() => void) }[] = [];
-  if (waiting?.closing) items.push({ text: `${plural(waiting.closing, 'chat')} about to pass Meta’s 24-hour reply limit`, to: openChats });
-  if (t.lost_pages) items.push({ text: `${plural(t.lost_pages, 'Page')} lost the Facebook connection`, to: '/pages' });
-  if (t.approvals) items.push({ text: `${plural(t.approvals, 'campaign')} waiting for your approval`, to: '/campaigns' });
-  if (t.rejected_templates) items.push({ text: `${plural(t.rejected_templates, 'template')} rejected by Meta`, to: '/library' });
-  if (usage.limit > 0 && usage.remaining < usage.limit * 0.1) items.push({ text: `Only ${fmt(usage.remaining)} messages left this cycle`, to: '/billing' });
-  if (days !== null && days <= 7) items.push({ text: days < 0 ? 'Your plan has expired' : days === 0 ? 'Your plan ends today' : `Your plan ends in ${plural(days, 'day')}`, to: '/billing' });
-  const { isAdmin } = useAuth();
-  // Small chips in the card style: an amber dot carries the warning, the text stays in the normal ink.
-  const cls = 'group inline-flex items-center gap-2 rounded-full border border-stone-200 bg-surface py-1.5 pl-2.5 pr-3 text-sm text-stone-700 shadow-sm dark:bg-stone-900 transition hover:border-amber-300 hover:text-stone-900 dark:border-stone-800 dark:text-stone-200 dark:hover:border-amber-500/40 dark:hover:text-white';
-  if (!items.length) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-2" role="list" aria-label="Needs your attention">
-      {items.map((i) => {
-        const body = <><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"><AlertTriangle className="h-3 w-3" /></span><span>{i.text}</span></>;
-        const arrow = <ChevronRight className="h-3.5 w-3.5 shrink-0 text-stone-400 transition group-hover:translate-x-0.5" />;
-        if (typeof i.to !== 'string') return <button key={i.text} role="listitem" onClick={i.to} className={cls}>{body}{arrow}</button>;
-        // Employees can't open Billing, so they only see the note.
-        if (i.to === '/billing' && !isAdmin) return <span key={i.text} role="listitem" className={cls.replace('group ', '')}>{body}</span>;
-        return <Link key={i.text} role="listitem" to={i.to} className={cls}>{body}{arrow}</Link>;
-      })}
-    </div>
-  );
-}

@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Pause, Play, Plus, X } from 'lucide-react';
 import type { EmojiClickData } from 'emoji-picker-react';
-import { Spinner } from './ui';
+import { Spinner, Swap } from './ui';
 export { useDismiss } from './ui';
 
 /** The full emoji set (every category, skin tones, search) loads only when someone opens a picker. */
@@ -25,9 +25,9 @@ export function EmojiPicker({ onPick, height = 400, width = 340 }: { onPick: (em
 export function ReactionBar({ current, onPick, onMore, align }: { current?: string | null; onPick: (emoji: string | null) => void; onMore: () => void; align: 'left' | 'right' }) {
   return (
     <div role="menu" aria-label="React" className={`absolute bottom-full z-30 mb-1.5 flex items-center gap-0.5 rounded-full border border-stone-200 bg-surface p-1 shadow-lg dark:border-stone-700 dark:bg-stone-800 ${align === 'right' ? 'right-0' : 'left-0'}`}>
-      {QUICK_REACTIONS.map((e) => (
-        <button key={e} role="menuitem" onClick={() => onPick(current === e ? null : e)} title={current === e ? 'Remove reaction' : `React ${e}`} aria-label={current === e ? 'Remove reaction' : `React ${e}`}
-          className={`grid h-9 w-9 place-items-center rounded-full text-[22px] leading-none transition-transform hover:scale-125 ${current === e ? 'bg-stone-200 dark:bg-stone-700' : ''}`}>{e}</button>
+      {QUICK_REACTIONS.map((e, i) => (
+        <button key={e} role="menuitem" style={{ '--delay': `${i * 25}ms` } as CSSProperties} onClick={() => onPick(current === e ? null : e)} title={current === e ? 'Remove reaction' : `React ${e}`} aria-label={current === e ? 'Remove reaction' : `React ${e}`}
+          className={`anim-badge grid h-9 w-9 place-items-center rounded-full text-[22px] leading-none transition-transform duration-150 ease-out hover:scale-125 active:scale-110 ${current === e ? 'bg-stone-200 dark:bg-stone-700' : ''}`}>{e}</button>
       ))}
       <button role="menuitem" onClick={onMore} title="More emoji" aria-label="More emoji" className="grid h-9 w-9 place-items-center rounded-full bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-700 dark:text-stone-200 dark:hover:bg-stone-600"><Plus className="h-4 w-4" /></button>
     </div>
@@ -236,7 +236,7 @@ export function VoicePreview({ url, levels, seconds }: { url: string | null; lev
         onEnded={() => { setPlaying(false); setPos(0); if (audio.current) audio.current.currentTime = 0; }} onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)} />}
       <button onClick={toggle} disabled={!url} title={playing ? 'Pause preview' : 'Play preview'} aria-label={playing ? 'Pause preview' : 'Play preview'}
         className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-stone-300 text-stone-700 transition-colors hover:border-brand-500 hover:text-brand-600 disabled:opacity-40 dark:border-stone-600 dark:text-stone-200">
-        {playing ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}
+        <Swap id={playing}>{playing ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}</Swap>
       </button>
       <div ref={track} role="slider" tabIndex={0} aria-label="Seek in the recording" aria-valuemin={0} aria-valuemax={Math.round(duration())} aria-valuenow={Math.round(pos)}
         onPointerDown={(e) => { if (!url) return; e.currentTarget.setPointerCapture(e.pointerId); seek(e.clientX); }}

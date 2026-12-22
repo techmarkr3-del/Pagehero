@@ -102,16 +102,41 @@ export async function dashboard(a: Actor, range: DashboardRange, pageId: string 
   const replies = async () => {
     if (!inbox) return null;
     const params: unknown[] = []; const scope = leadScope(a, params) + onPage('l.page_id', params);
-    params.push(new Date(p.start), new Date(p.end));
-    return one(`WITH m AS (
-        SELECT m.direction, m.created_at, lag(m.direction) OVER w AS before,
-               min(m.created_at) FILTER (WHERE m.direction='out') OVER (w ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS answered_at
+    params.push(new Date(p.prevStart), new Date(p.start), new Date(p.end));
+    const [k0, k1, k2] = [params.length - 2, params.length - 1, params.length].map((k) => `$${k}::timestamptz`);
+    // Each question (first message of a customer's run), with the first answer after it and who sent that answer.
+    const rows = `WITH m AS (
+        SELECT m.lead_id, m.direction, m.created_at, lag(m.direction) OVER (PARTITION BY m.lead_id ORDER BY m.created_at, m.direction) AS before
           FROM messages m JOIN leads l ON l.id=m.lead_id
-         WHERE ${scope} AND m.tenant_id=$1 AND m.created_at >= $${params.length - 1}::timestamptz AND (m.direction='in' OR m.kind <> 'template')
-        WINDOW w AS (PARTITION BY m.lead_id ORDER BY m.created_at, m.direction))
-      SELECT count(*)::int AS asked, count(answered_at)::int AS answered,
-             (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM answered_at - created_at)))::float AS median_seconds
-        FROM m WHERE direction='in' AND before IS DISTINCT FROM 'in' AND created_at < $${params.length}::timestamptz`, params);
+         WHERE ${scope} AND m.tenant_id=$1 AND m.created_at >= ${k0} AND m.created_at < ${k2} AND (m.direction='in' OR m.kind <> 'template')),
+      q AS (
+        SELECT q.created_at >= ${k1} AS now, extract(epoch FROM ans.created_at - q.created_at)::float AS secs, ans.sent_by_user_id AS by
+          FROM m q LEFT JOIN LATERAL (
+            SELECT o.created_at, o.sent_by_user_id FROM messages o
+             WHERE o.lead_id=q.lead_id AND o.direction='out' AND o.kind <> 'template' AND o.created_at >= q.created_at ORDER BY o.created_at LIMIT 1) ans ON true
+         WHERE q.direction='in' AND q.before IS DISTINCT FROM 'in')`;
+    const [all, people] = await Promise.all([
+      one(`${rows}
+        SELECT count(*) FILTER (WHERE now)::int AS asked, count(secs) FILTER (WHERE now)::int AS answered,
+               (percentile_cont(0.5) WITHIN GROUP (ORDER BY secs) FILTER (WHERE now))::float AS median_seconds,
+               (avg(secs) FILTER (WHERE now))::float AS average_seconds,
+               count(*) FILTER (WHERE now AND secs < 300)::int AS within_5m,
+               count(*) FILTER (WHERE now AND secs >= 300 AND secs < 3600)::int AS within_1h,
+               count(*) FILTER (WHERE now AND secs >= 3600 AND secs < 86400)::int AS within_24h,
+               count(*) FILTER (WHERE now AND secs >= 86400)::int AS later,
+               count(*) FILTER (WHERE NOT now)::int AS asked_before, count(secs) FILTER (WHERE NOT now)::int AS answered_before,
+               (avg(secs) FILTER (WHERE NOT now))::float AS average_seconds_before
+          FROM q`, params),
+      // How fast each person answers. Only the admin sees other people's times.
+      a.role === 'customer_admin'
+        ? q(`${rows}
+            SELECT by AS user_id, count(*)::int AS answered, avg(secs)::float AS average_seconds,
+                   (percentile_cont(0.5) WITHIN GROUP (ORDER BY secs))::float AS median_seconds,
+                   count(*) FILTER (WHERE secs < 3600)::int AS within_1h
+              FROM q WHERE now AND secs IS NOT NULL AND by IS NOT NULL GROUP BY by`, params)
+        : Promise.resolve([] as any[]),
+    ]);
+    return { ...all, by_user: people };
   };
 
   /** Chats where the customer wrote last and Meta still allows a reply (7 days). The ones about to pass 24 hours come first. */
@@ -190,12 +215,55 @@ export async function dashboard(a: Actor, range: DashboardRange, pageId: string 
       received: inbox ? { now: sum(rec, true), before: sum(rec, false) } : null,
       sent: { now: sum(ok, true), before: sum(ok, false), failed: sum(failed, true) },
       new_leads: { now: sum(fresh, true), before: sum(fresh, false), total: totals.filter(mine).reduce((t, r) => t + r.total, 0) },
-      replies: reply,
+      replies: reply && (({ by_user, ...r }) => r)(reply),
     },
     series,
     pages: pages.map(({ lost, ...x }) => ({ ...presentPage(x, v), lost, received: inbox ? recBy.get(x.id) ?? 0 : null, sent: sentBy.get(x.id) ?? 0,
       leads: totalBy.get(x.id)?.total ?? 0, unread: inbox ? totalBy.get(x.id)?.unread ?? 0 : 0 })),
-    waiting: wait, campaigns, team: people,
+    waiting: wait, campaigns,
+    // Each team member's reply count and how fast they answer customers.
+    team: people && people.map((u: any) => { const t = reply?.by_user.find((x: any) => x.user_id === u.id);
+      return { ...u, answered: t?.answered ?? 0, average_seconds: t?.average_seconds ?? null, median_seconds: t?.median_seconds ?? null, within_1h: t?.within_1h ?? 0 }; }),
     attention: { ...todo, lost_pages: pages.filter((x) => x.lost && (!pageId || x.id === pageId)).length },
   };
+}
+
+/**
+ * What needs someone to act right now, for the bell at the top of every screen.
+ * Each kind is shown only to people who can act on it, and only for their own Pages.
+ */
+export async function alerts(a: Actor) {
+  const out: { kind: string; count: number }[] = [];
+  const add = (kind: string, count: number) => { if (count > 0) out.push({ kind, count }); };
+  await Promise.all([
+    (async () => {
+      if (!a.can('view_inbox')) return;
+      const params: unknown[] = []; const scope = leadScope(a, params);
+      const r = await one(`SELECT count(*)::int n FROM leads l
+          CROSS JOIN LATERAL (SELECT m.direction FROM messages m WHERE m.lead_id=l.id AND (m.direction='in' OR m.kind <> 'template') ORDER BY m.created_at DESC LIMIT 1) last
+         WHERE ${scope} AND last.direction='in' AND l.last_inbound_at > now() - interval '24 hours' AND l.last_inbound_at < now() - interval '20 hours'`, params);
+      add('closing_chats', r.n);
+    })(),
+    (async () => {
+      const params: unknown[] = [];
+      const r = await one(`SELECT count(*)::int n FROM pages p WHERE ${pageScope(a, params)} AND p.status='revoked' AND p.access_token_encrypted <> ''`, params);
+      add('lost_pages', r.n);
+    })(),
+    (async () => {
+      if (a.role !== 'customer_admin') return;
+      add('approvals', (await one(`SELECT count(*)::int n FROM campaigns WHERE tenant_id=$1 AND status='pending_approval'`, [a.tenantId])).n);
+    })(),
+    (async () => {
+      if (!a.can('manage_templates')) return;
+      const params: unknown[] = [a.tenantId]; let where = `tenant_id=$1 AND meta_status='rejected'`;
+      if (a.pageIds) { params.push(a.pageIds); where += ` AND page_id = ANY($${params.length}::uuid[])`; }
+      add('rejected_templates', (await one(`SELECT count(*)::int n FROM templates WHERE ${where}`, params)).n);
+    })(),
+    (async () => {
+      const u = await workspaceUsage(a.tenantId);
+      if (u.limit > 0 && u.remaining < u.limit * 0.1) out.push({ kind: 'low_messages', count: u.remaining });
+    })(),
+  ]);
+  const order = ['closing_chats', 'lost_pages', 'approvals', 'rejected_templates', 'low_messages'];
+  return out.sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind));
 }

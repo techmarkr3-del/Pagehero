@@ -4,8 +4,9 @@ import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contac
   Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload, Crop } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Empty, ErrorNote, Field, Modal, PageHeader, Loading, Spinner, Tabs } from '../../components/ui';
+import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Collapse, Empty, ErrorNote, Field, Fill, Modal, PageHeader, Loading, Pop, Presence, SlideTabs, Spinner, Swap, Tabs, useLeaving } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
+import { useListMotion } from '../../lib/motion';
 import { Cropper, loadPicture } from '../../components/picture';
 import { ANIMALS, ANIMAL_KEYS, COLOR_KEYS, ROLE_COLOR } from '../../components/animals';
 import sampleCustomer from '../../assets/sample-customer.webp';
@@ -22,6 +23,7 @@ export function Employees() {
   const [remove, setRemove] = useState<any>(null);
   const [link, setLink] = useState<InviteLink | null>(null);
   const [view, setView] = useState<'people' | 'roles'>('people');
+  const rows = useListMotion<HTMLUListElement>(data?.employees.map((e: any) => e.id));
   if (!data || !cat.data) return <Loading error={error || cat.error} retry={() => { reload(); cat.reload(); }} />;
   const full = data.seats_used >= data.seat_limit;
   const pageName = (id: string) => pages.data?.find((p) => p.id === id)?.name ?? 'Page';
@@ -43,19 +45,19 @@ export function Employees() {
           { value: 'roles', label: <span className="flex items-center gap-1.5"><BadgeCheck className="h-4 w-4" />Roles<Count n={roleCount} /></span> },
         ]} />
       </div>
-      {view === 'people' && (<>
+      {view === 'people' && (<div key="people" className="anim-fade">
         <Card pad={false}>
           {!data.employees.length ? <Empty icon={<Users className="h-5 w-5" />} title="No employees yet" body="Add someone to help with chats and campaigns. You choose exactly what they can see and do."
             action={<Button onClick={() => setInvite(true)} disabled={full}><UserPlus className="h-4 w-4" />Add employee</Button>} /> : (
-            <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+            <ul ref={rows} className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.employees.map((e: any) => {
                 const role = e.access ? matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates) : undefined;
                 const paused = e.status === 'suspended';
                 const pagesLabel = e.page_ids.length ? (e.page_ids.length === 1 ? pageName(e.page_ids[0]) : `${e.page_ids.length} Pages`) : 'No Pages yet';
                 return (
-                  <li key={e.id} className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-5 ${paused ? 'bg-stone-50/70 dark:bg-stone-900/40' : ''}`}>
+                  <li key={e.id} data-row={e.id} className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-5 ${paused ? 'bg-stone-50/70 dark:bg-stone-900/40' : ''}`}>
                     <button type="button" onClick={() => setEdit(e)} className="group flex min-w-0 flex-1 basis-56 items-center gap-3 text-left" aria-label={`Edit access for ${e.name || e.email}`}>
-                      <span className={paused ? 'opacity-50 grayscale' : ''}><Avatar name={e.name || e.email} src={e.avatar} size={40} /></span>
+                      <span className={`transition-[opacity,filter] duration-200 ${paused ? 'opacity-50 grayscale' : ''}`}><Avatar name={e.name || e.email} src={e.avatar} size={40} /></span>
                       <span className="min-w-0">
                         <span className="flex items-center gap-2 font-medium"><span className="truncate group-hover:underline">{e.name || e.email}</span>
                           {e.status === 'invited' && <Pill tone="amber"><Mail />Invited</Pill>}
@@ -108,15 +110,15 @@ export function Employees() {
             </ul>
           </Card>
         )}
-      </>)}
-      {view === 'roles' && <SavedTemplates templates={templates} employees={data.employees} onNew={() => setRoleEdit({})} onEdit={(t) => setRoleEdit({ role: t })} />}
-      {pick && !roleEdit && <RolePicker emp={pick} templates={templates} onClose={(changed) => { setPick(null); if (changed) reload(); }}
-        onNew={() => setRoleEdit({ back: pick })} onEdit={(t) => setRoleEdit({ role: t, back: pick })} onCustomize={() => { setEdit(pick); setPick(null); }} />}
-      {roleEdit && <RoleEditor role={roleEdit.role} templates={templates} onClose={() => { const back = roleEdit.back; setRoleEdit(null); setPick(back ?? null); }} />}
+      </div>)}
+      {view === 'roles' && <div key="roles" className="anim-fade"><SavedTemplates templates={templates} employees={data.employees} onNew={() => setRoleEdit({})} onEdit={(t) => setRoleEdit({ role: t })} /></div>}
+      <Presence>{pick && !roleEdit && <RolePicker emp={pick} templates={templates} onClose={(changed) => { setPick(null); if (changed) reload(); }}
+        onNew={() => setRoleEdit({ back: pick })} onEdit={(t) => setRoleEdit({ role: t, back: pick })} onCustomize={() => { setEdit(pick); setPick(null); }} />}</Presence>
+      <Presence>{roleEdit && <RoleEditor role={roleEdit.role} templates={templates} onClose={() => { const back = roleEdit.back; setRoleEdit(null); setPick(back ?? null); }} />}</Presence>
       <InviteModal open={invite} onClose={(r) => { setInvite(false); reload(); if (r) setLink(r); }} pages={pages.data ?? []} cat={cat.data} templates={templates} />
       <InviteLinkModal link={link} onClose={() => setLink(null)} />
-      {edit && <EditModal emp={edit} cat={cat.data} pages={pages.data ?? []} templates={templates} onClose={() => { setEdit(null); reload(); }} />}
-      {remove && <RemoveModal emp={remove} others={data.employees.filter((x: any) => x.id !== remove.id && x.status === 'active')} onClose={() => { setRemove(null); reload(); }} />}
+      <Presence>{edit && <EditModal emp={edit} cat={cat.data} pages={pages.data ?? []} templates={templates} onClose={() => { setEdit(null); reload(); }} />}</Presence>
+      <Presence>{remove && <RemoveModal emp={remove} others={data.employees.filter((x: any) => x.id !== remove.id && x.status === 'active')} onClose={() => { setRemove(null); reload(); }} />}</Presence>
     </div>
   );
 }
@@ -135,7 +137,7 @@ function SeatMeter({ used, limit }: { used: number; limit: number }) {
   return (
     <span className="mt-1 inline-flex items-center gap-2.5">
       <span className="h-1.5 w-24 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-label="Seats used">
-        <span className={`block h-full rounded-full transition-[width] ${used >= limit ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} />
+        <Fill pct={pct} className={used >= limit ? 'bg-amber-500' : 'bg-brand-600'} />
       </span>
       <span className="text-sm">{used} of {limit} seats used</span>
     </span>
@@ -158,16 +160,14 @@ function MoreMenu({ label, items }: { label: string; items: (MenuItem | false)[]
   return (
     <div ref={ref} className="relative">
       <IconBtn title={label} onClick={() => setOpen(!open)}><MoreHorizontal /></IconBtn>
-      {open && (
-        <div role="menu" className="anim-drop absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-stone-200 bg-surface p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900">
+      <Pop open={open} role="menu" className="origin-top-right absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-stone-200 bg-surface p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900">
           {list.map((i) => (
             <button key={i.label} type="button" role="menuitem" onClick={() => { setOpen(false); i.onClick(); }}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 ${i.danger ? 'text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}>
               {i.icon}<span><span className="block font-medium">{i.label}</span>{i.hint && <span className="muted block text-xs font-normal">{i.hint}</span>}</span>
             </button>
           ))}
-        </div>
-      )}
+      </Pop>
     </div>
   );
 }
@@ -266,14 +266,7 @@ const privacyOf = (x: Access) => PRIVACY.find((p) => PRIVACY_KEYS.every((k) => p
 const ROLE_HINT: Record<string, string> = { agent: 'Reads and replies', campaigner: 'Chats and campaigns', none: 'Start empty' };
 
 function Segmented<T extends string>({ value, onChange, options, label }: { value: T | 'custom'; onChange: (v: T) => void; options: [T, string][]; label: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-stone-200 bg-stone-100 p-0.5 dark:border-stone-800 dark:bg-stone-900">
-      {options.map(([v, l]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={`h-8 whitespace-nowrap rounded-md px-3 text-sm transition-colors ${value === v ? 'bg-surface font-medium text-stone-900 shadow-[0_0_0_1px_rgb(28_25_23/0.08)] dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white'}`}>{l}</button>
-      ))}
-    </div>
-  );
+  return <SlideTabs label={label} value={value} onChange={onChange} items={options.map(([v, l]) => ({ value: v, label: l }))} />;
 }
 
 /** A big round picture with its name underneath. Tap to pick; a check marks the picked ones. */
@@ -283,7 +276,7 @@ function PickTile({ on, onClick, art, label, title, radio }: { on: boolean; onCl
       className="group flex w-[78px] flex-col sm:w-[88px] items-center gap-1.5 rounded-xl p-1.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
       <span className={`relative rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${on ? 'ring-2 ring-brand-600' : 'group-hover:ring-2 group-hover:ring-stone-300 dark:group-hover:ring-stone-600'}`}>
         {art}
-        {on && <span className="anim-pop absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-brand-600 text-white ring-2 ring-white dark:text-stone-950 dark:ring-stone-950"><Check className="h-3 w-3" strokeWidth={3} /></span>}
+        {on && <span className="anim-badge absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-brand-600 text-white ring-2 ring-white dark:text-stone-950 dark:ring-stone-950"><Check className="h-3 w-3" strokeWidth={3} /></span>}
       </span>
       <span className={`line-clamp-2 text-xs leading-tight ${on ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-600 dark:text-stone-400'}`}>{label}</span>
     </button>
@@ -333,8 +326,8 @@ function LevelSlider({ value, levels, onChange, label }: { value: string; levels
     <div role="radiogroup" aria-label={label} onKeyDown={key}
       className="relative grid h-9 w-full select-none overflow-hidden rounded-full bg-stone-100 p-0.5 sm:max-w-sm dark:bg-stone-800" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
       {/* The fill grows from the left up to the chosen level, like a slider. Off stays empty. */}
-      <span aria-hidden className="absolute inset-y-0.5 left-0.5 rounded-full bg-brand-600 transition-[width] duration-200 ease-out"
-        style={{ width: i <= 0 ? '0px' : `calc(${((i + 1) / n) * 100}% - 4px)` }} />
+      <span aria-hidden className="absolute inset-0.5 bg-brand-600 transition-[clip-path] duration-200 ease-out"
+        style={{ clipPath: `inset(0 ${i <= 0 ? 100 : (1 - (i + 1) / n) * 100}% 0 0 round 9999px)` }} />
       {levels.map((l, k) => {
         const on = k === i, filled = i > 0 && k <= i;
         return (
@@ -375,7 +368,7 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
       className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-700'}`}>
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-[left] ${on ? 'left-[22px]' : 'left-0.5'}`} />
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full left-0.5 bg-surface shadow transition-transform duration-200 ease-out ${on ? 'translate-x-5' : ''}`} />
     </button>
   );
 }
@@ -412,21 +405,24 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   const [preview, setPreview] = useState<any>(null);
   // Details must be filled in before moving on, so an invite never goes out half-empty.
   const [blocked, setBlocked] = useState(false);
+  // The first section arrives with the screen. Later ones ease in on their own.
+  const [moved, setMoved] = useState(false);
   const go = (id: Section) => {
     if (tab === 'details' && id !== 'details' && detailsError) { setBlocked(true); return; }
-    setBlocked(false); setTab(id); document.querySelector('[data-access-scroll]')?.scrollTo({ top: 0 });
+    setBlocked(false); setTab(id); setMoved(true); document.querySelector('[data-access-scroll]')?.scrollTo({ top: 0 });
   };
   const [seed] = useState(() => Math.floor(Math.random() * 64));
   const close = useRef(onClose);
   close.current = onClose;
+  const leaving = useLeaving();
   useEffect(() => {
-    if (!open) return;
+    if (!open || leaving) return;
     const k = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', k);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { window.removeEventListener('keydown', k); document.body.style.overflow = prev; };
-  }, [open]);
+  }, [open, leaving]);
   useEffect(() => {
     if (!open) return;
     api.post('/api/team/employees/preview', { permissions: value.permissions, access: value.access, seed }).then((r: any) => setPreview(r.preview)).catch(() => {});
@@ -473,7 +469,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   const next = at >= 0 && at < nav.length - 1 ? nav[at + 1] : null;
 
   return (
-    <div className="anim-fade fixed inset-0 z-50 flex flex-col bg-surface md:flex-row dark:bg-stone-950" role="dialog" aria-modal="true" aria-label={title}>
+    <div inert={leaving} className={`${leaving ? 'anim-screen-out' : 'anim-screen'} fixed inset-0 z-50 flex flex-col bg-surface md:flex-row dark:bg-stone-950`} role="dialog" aria-modal="true" aria-label={title}>
       {/* Sections */}
       <nav className="shrink-0 border-b border-stone-200 bg-stone-50 md:w-64 md:border-b-0 md:border-r lg:w-72 dark:border-stone-800 dark:bg-stone-900/60">
         <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-4 md:block md:px-5 md:pt-10">
@@ -500,7 +496,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto" data-access-scroll>
           <div className="mx-auto flex max-w-5xl gap-8 px-4 py-6 md:px-10 md:py-10">
-            <main className="min-w-0 flex-1 space-y-6">
+            <main key={tab} className={`min-w-0 flex-1 space-y-6 ${moved ? 'anim-page' : ''}`}>
               {tab === 'details' && (<>
                 <Head title={mode === 'role' ? 'Name and avatar' : 'Details'} hint={mode === 'role' ? 'A name and an avatar make the role easy to spot in the list.' : 'They get an email with a link to join.'} />
                 {details}
@@ -585,8 +581,8 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                       </div>
                       <div className="min-w-0 flex-1"><LevelSlider label={a.title} value={lvl} levels={a.levels} onChange={(v) => setLevel(a, v)} /></div>
                       </div>
-                      {showDeps && (
-                        <div className="mt-2 divide-y divide-stone-100 border-t border-stone-100 dark:divide-stone-800 dark:border-stone-800 [&>div]:py-2">
+                      <Collapse open={showDeps}>
+                        <div className="mt-1 divide-y divide-stone-100 border-t border-stone-100 dark:divide-stone-800 dark:border-stone-800 [&>div]:py-2">
                           {deps.map(([k, l, ic]) => <Row key={k} icon={ic} title={l} hint={EXTRA_HINT[k]}><Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} /></Row>)}
                           {a.id === 'campaigns' && lvl !== 'off' && lvl !== 'results' && (
                             <div className="pt-2">
@@ -595,7 +591,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                             </div>
                           )}
                         </div>
-                      )}
+                      </Collapse>
                     </section>
                   );
                 })}
@@ -715,7 +711,7 @@ function Sum({ icon, label, value, off, warn }: { icon: ReactNode; label: string
   return (
     <li className="flex items-center justify-between gap-3">
       <span className="flex items-center gap-2 text-stone-600 dark:text-stone-300 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-stone-400">{icon}{label}</span>
-      <span className={`truncate text-right font-medium ${warn ? 'text-amber-700 dark:text-amber-400' : off ? 'text-stone-400' : ''}`}>{value}</span>
+      <span className={`truncate text-right font-medium ${warn ? 'text-amber-700 dark:text-amber-400' : off ? 'text-stone-400' : ''}`}><Swap id={value}>{value}</Swap></span>
     </li>
   );
 }
@@ -755,11 +751,10 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
       close({ email: f.email, url: r.invite_url, emailSent: r.email_sent, existing: r.existing_account });
     } catch (e: any) { setErr(e.message); } finally { setSending(false); }
   };
-  if (!open || !setup) return null;
   const missing = !f.name.trim() && !f.email.trim() ? 'Add their name and email first.' : !f.name.trim() ? 'Add their name first.'
     : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()) ? 'Add a valid email first.' : null;
   return (
-    <AccessScreen open detailsError={missing} title={f.name.trim() || 'New employee'} subtitle="Add employee" value={setup} onChange={setSetup} pages={pages} templates={templates}
+    <Presence>{open && setup && <AccessScreen open detailsError={missing} title={f.name.trim() || 'New employee'} subtitle="Add employee" value={setup} onChange={setSetup} pages={pages} templates={templates}
       who={f.name.trim().split(' ')[0] || undefined} onClose={() => close()}
       details={(
         <div className="grid max-w-xl gap-4">
@@ -771,7 +766,7 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
         <SaveBar note={err ? <span className="text-rose-700 dark:text-rose-300">{err}</span> : missing ? <span className="muted">{missing}</span> : !setup.page_ids.length ? <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400"><Building2 className="h-4 w-4" />No Pages yet. They won’t see any chats.</span> : null}>
           <Button onClick={send} disabled={!!missing} loading={sending}><Send className="h-4 w-4" />Send invite</Button>
         </SaveBar>
-      )} />
+      )} />}</Presence>
   );
 }
 
@@ -916,7 +911,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
           <div className="flex items-center gap-4">
             <div className="flex flex-col items-center gap-1.5">
               <button type="button" onClick={() => (image && source ? setCrop(source) : fileRef.current?.click())} title={image && source ? 'Crop picture' : 'Upload a picture'} className="group relative rounded-lg">
-                <RoleAvatar icon={icon} color={color} image={image} size={64} />
+                <Swap id={image?.slice(-24) ?? `${icon}-${color}`}><RoleAvatar icon={icon} color={color} image={image} size={64} /></Swap>
                 <span className="absolute inset-0 grid place-items-center rounded-lg bg-stone-950/50 text-white opacity-0 transition-opacity group-hover:opacity-100">{image && source ? <Crop className="h-5 w-5" /> : <Camera className="h-5 w-5" />}</span>
               </button>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Upload a picture" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
@@ -927,10 +922,10 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
             <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4" />{image ? 'Change picture' : 'Upload a picture'}</Button>
             {image && source && <Button variant="secondary" size="sm" onClick={() => setCrop(source)}><Crop className="h-4 w-4" />Crop</Button>}
             {image && <Button variant="ghost" size="sm" onClick={() => { setImage(null); setSource(null); }}><X className="h-4 w-4" />Remove picture</Button>}
-            {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setImage(d); setSource(crop); setCrop(null); }} />}
+            <Presence>{crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setImage(d); setSource(crop); setCrop(null); }} />}</Presence>
             <span className="muted text-xs">{image ? 'The picture is used instead of the animal.' : 'Or pick an animal below.'}</span>
           </div>
-          <div className={image ? 'opacity-50' : ''}>
+          <div className={`transition-opacity duration-200 ${image ? 'opacity-50' : ''}`}>
             <p className="label">Avatar</p>
             <div className="grid w-fit grid-cols-5 gap-2.5">
               {ANIMAL_KEYS.map((k) => (
@@ -947,7 +942,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
               {COLOR_KEYS.map((k) => (
                 <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => setColor(k)}
                   className={`grid h-8 w-8 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
-                  {color === k && <Check className={`h-4 w-4 ${k === 'white' || k === 'gray' ? 'text-stone-900' : 'text-white'}`} strokeWidth={3} />}
+                  {color === k && <Check className={`anim-badge h-4 w-4 ${k === 'white' || k === 'gray' ? 'text-stone-900' : 'text-white'}`} strokeWidth={3} />}
                 </button>
               ))}
             </div>

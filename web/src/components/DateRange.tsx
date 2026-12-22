@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useDismiss, usePresence } from './ui';
 
@@ -24,12 +24,15 @@ export function DateRange<R extends string>({ value, onChange, range, ranges, on
   const [start, setStart] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [month, setMonth] = useState(() => new Date());
+  // Which way the month last moved, so the new one comes in from that side.
+  const [way, setWay] = useState(0);
+  const flip = (to: Date, dir: number) => { setWay(dir); setMonth(to); };
   const close = () => { setOpen(false); setStart(null); setHover(null); };
   const box = useDismiss(open, close);
   const panel = usePresence(open);
   const label = value ? datesLabel(value) : ranges.find((r) => r.value === range)?.label;
   const today = ymd(new Date());
-  const show = () => { const d = value ? fromYmd(value.to) : new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); setOpen(true); };
+  const show = () => { const d = value ? fromYmd(value.to) : new Date(); flip(new Date(d.getFullYear(), d.getMonth(), 1), 0); setOpen(true); };
   const choose = (from: string, to: string) => { onChange({ from, to }); close(); };
   const pick = (day: string) => { if (!start) { setStart(day); setHover(day); } else if (day < start) choose(day, start); else choose(start, day); };
 
@@ -50,7 +53,7 @@ export function DateRange<R extends string>({ value, onChange, range, ranges, on
     <div className="relative" ref={box}>
       <button onClick={() => (open ? close() : show())} aria-expanded={open} aria-label={`Dates: ${label}`}
         className="flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border border-stone-200 bg-surface px-3 text-sm font-medium shadow-sm transition-colors hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800">
-        <CalendarDays className="h-4 w-4 text-stone-400" />{label}<ChevronDown className={`h-4 w-4 text-stone-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <CalendarDays className="h-4 w-4 text-stone-400" />{label}<ChevronDown className={`h-4 w-4 text-stone-400 transition-transform duration-200 ease-out ${open ? 'rotate-180' : ''}`} />
       </button>
       {panel.shown && (
         <div className={`absolute right-0 top-full z-20 mt-2 w-[296px] origin-top-right rounded-2xl border border-stone-200/70 bg-surface p-3 shadow-xl shadow-stone-900/10 dark:border-stone-800 dark:bg-stone-900 dark:shadow-black/40 ${panel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
@@ -59,11 +62,11 @@ export function DateRange<R extends string>({ value, onChange, range, ranges, on
             {shortcuts.map(([name, d]) => { const on = value?.from === d.from && value.to === d.to; return <button key={name} aria-pressed={on} onClick={() => choose(d.from, d.to)} className={quick(on)}>{name}</button>; })}
           </div>
           <div className="mb-2 flex items-center justify-between">
-            <button className={nav} aria-label="Month before" onClick={() => setMonth(new Date(y, m - 1, 1))}><ChevronLeft className="h-4 w-4" /></button>
-            <p className="text-sm font-medium" aria-live="polite">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>
-            <button className={nav} aria-label="Next month" disabled={lastShown} onClick={() => setMonth(new Date(y, m + 1, 1))}><ChevronRight className="h-4 w-4" /></button>
+            <button className={nav} aria-label="Month before" onClick={() => flip(new Date(y, m - 1, 1), -1)}><ChevronLeft className="h-4 w-4" /></button>
+            <p key={`${y}-${m}`} className="anim-step text-sm font-medium" style={{ '--step-from': `${way * 8}px` } as CSSProperties} aria-live="polite">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>
+            <button className={nav} aria-label="Next month" disabled={lastShown} onClick={() => flip(new Date(y, m + 1, 1), 1)}><ChevronRight className="h-4 w-4" /></button>
           </div>
-          <div className="grid grid-cols-7 gap-y-0.5 text-center text-sm" onMouseLeave={() => start && setHover(start)}>
+          <div key={`${y}-${m}`} style={{ '--step-from': `${way * 12}px` } as CSSProperties} className="anim-step grid grid-cols-7 gap-y-0.5 text-center text-sm" onMouseLeave={() => start && setHover(start)}>
             {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => <span key={d} className="muted pb-1 text-xs">{d}</span>)}
             {days.map((d, i) => {
               const off = d > today || (!!start && (d > addDays(start, MAX_DAYS - 1) || d < addDays(start, 1 - MAX_DAYS)));

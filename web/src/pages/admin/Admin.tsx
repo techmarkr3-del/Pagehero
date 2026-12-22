@@ -4,13 +4,13 @@ import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, Sl
 import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, PageHeader, Loading, Spinner, Stat, StatusBadge, type InviteLink } from '../../components/ui';
+import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, PageHeader, Loading, Presence, Spinner, Stat, StatusBadge, Swap, type InviteLink } from '../../components/ui';
 import { dt, fmt, money } from '../../lib/format';
 
 function ThemeToggle({ className = '' }: { className?: string }) {
   const { dark, toggle } = useTheme();
   const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
-  return <button type="button" onClick={toggle} title={label} aria-label={label} className={`rounded-lg p-1.5 transition-colors ${className}`}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>;
+  return <button type="button" onClick={toggle} title={label} aria-label={label} className={`rounded-lg p-1.5 transition-colors ${className}`}><Swap id={dark} className="align-middle">{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Swap></button>;
 }
 
 export function AdminLogin() {
@@ -31,14 +31,14 @@ export function AdminLogin() {
   return (
     <div className="relative flex min-h-full items-center justify-center bg-stone-900 p-4 dark:bg-stone-950">
       <ThemeToggle className="absolute right-4 top-4 text-stone-400 hover:bg-white/10 hover:text-white" />
-      <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-8">
+      <form onSubmit={submit} className="card anim-page w-full max-w-sm space-y-4 p-8">
         <div className="text-center"><Logo /><p className="muted mt-1 text-xs">Staff console</p></div>
         {step === 'pw' && <>
           <Field label="Email"><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>
           <Field label="Password"><input className="input" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></Field>
         </>}
-        {step === 'setup' && setup && <div className="text-center text-sm"><p>Two-factor authentication is required. Scan this with an authenticator app:</p><img src={setup.qr} alt="" className="mx-auto my-3 h-44 w-44 rounded bg-white p-2" /><p className="muted break-all font-mono text-xs">{setup.secret}</p></div>}
-        {step !== 'pw' && <Field label="6-digit code"><input className="input text-center font-mono tracking-[0.4em]" inputMode="numeric" maxLength={6} autoFocus value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '') })} /></Field>}
+        {step === 'setup' && setup && <div className="anim-step text-center text-sm"><p>Two-factor authentication is required. Scan this with an authenticator app:</p><img src={setup.qr} alt="" className="mx-auto my-3 h-44 w-44 rounded bg-white p-2" /><p className="muted break-all font-mono text-xs">{setup.secret}</p></div>}
+        {step !== 'pw' && <div className="anim-step"><Field label="6-digit code"><input className="input text-center font-mono tracking-[0.4em]" inputMode="numeric" maxLength={6} autoFocus value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '') })} /></Field></div>}
         <ErrorNote error={err} />
         <Button className="w-full">{step === 'pw' ? 'Continue' : 'Verify'}</Button>
       </form>
@@ -116,7 +116,7 @@ export function AdminPayments() {
             ))}</tbody></table>
         )}
       </Card>
-      {review && <ReviewModal p={review} onClose={() => { setReview(null); reload(); }} />}
+      <Presence>{review && <ReviewModal p={review} onClose={() => { setReview(null); reload(); }} />}</Presence>
     </div>
   );
 }
@@ -130,7 +130,7 @@ function ReviewModal({ p, onClose }: { p: any; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title={`${p.tenant_name} · ${p.plan_name} · ${money(p.amount_usd)}`} wide>
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-lg bg-stone-100 p-2 dark:bg-stone-800">{!url ? <Spinner /> : p.receipt_mime === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="text-brand-600">Open PDF receipt</a> : <img src={url} alt="Receipt" className="max-h-[60vh] w-full object-contain" />}</div>
+        <div className="rounded-lg bg-stone-100 p-2 dark:bg-stone-800">{!url ? <Spinner /> : p.receipt_mime === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="text-brand-600">Open PDF receipt</a> : <img src={url} alt="Receipt" className="anim-fade max-h-[60vh] w-full object-contain" />}</div>
         <div className="space-y-3 text-sm">
           <p><span className="muted">Method:</span> {p.method === 'crypto' ? 'USDT (TRC20)' : 'Bank transfer'}</p>
           {p.crypto_tx_id && <p className="break-all"><span className="muted">TXID:</span> <span className="font-mono">{p.crypto_tx_id}</span></p>}
@@ -262,7 +262,7 @@ export function AdminPlans() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Plans & pricing" subtitle="Changes apply to new purchases and renewals. Existing customers keep their current quota until their next approval." />
-      {note && <p className={`mb-4 rounded-lg px-4 py-2 text-sm ${note.ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'}`}>{note.text}</p>}
+      {note && <p className={`anim-drop mb-4 rounded-lg px-4 py-2 text-sm ${note.ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'}`}>{note.text}</p>}
       <Card pad={false}><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Plan</th><th className="th">Price (USD)</th><th className="th">Messages / month</th><th className="th">Seats</th><th className="th">Public</th><th className="th" /></tr></thead>
         <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.plans.map((p: any) => (
           <tr key={p.key}><td className="td"><input className="input" value={val(p, 'name')} onChange={(e) => set(p, 'name', e.target.value)} /><p className="muted mt-1 font-mono text-xs">{p.key}</p></td>
@@ -284,7 +284,7 @@ function BonusRow({ b, onSaved }: { b: any; onSaved: () => void }) {
   const [state, setState] = useState<string | null>(null);
   const valid = v.trim() !== '' && Number.isInteger(Number(v)) && Number(v) >= 0;
   return <tr><td className="td font-mono">{b.plan_key}</td><td className="td"><input className="input max-w-[200px]" type="number" min={0} value={v} onChange={(e) => { setV(e.target.value); setState(null); }} /></td>
-    <td className="td"><Button size="sm" variant="secondary" disabled={!valid || Number(v) === b.bonus_messages} onClick={async () => { try { await api.put(`/api/admin/referral-bonus/${b.plan_key}`, { bonus_messages: Number(v) }); setState('Saved'); onSaved(); } catch (e: any) { setState(e.message); } }}>Save</Button>{state && <span className="muted ml-2 text-xs">{state}</span>}</td></tr>;
+    <td className="td"><Button size="sm" variant="secondary" disabled={!valid || Number(v) === b.bonus_messages} onClick={async () => { try { await api.put(`/api/admin/referral-bonus/${b.plan_key}`, { bonus_messages: Number(v) }); setState('Saved'); onSaved(); } catch (e: any) { setState(e.message); } }}>Save</Button>{state && <span className="anim-badge inline-block muted ml-2 text-xs">{state}</span>}</td></tr>;
 }
 
 export function AdminSettings() {
@@ -306,7 +306,7 @@ function SettingsCard({ k, title, fields, value, onSaved }: { k: string; title: 
   return (
     <Card title={title}>
       <div className="grid gap-3 sm:grid-cols-2">{fields.map((f) => <Field key={f} label={f.replace(/_/g, ' ')}><input className="input" value={v[f] ?? ''} onChange={(e) => { setV({ ...v, [f]: e.target.value }); setOk(false); }} /></Field>)}</div>
-      <Button className="mt-4" onClick={async () => { setErr(null); try { await api.put(`/api/admin/settings/${k}`, v); setOk(true); onSaved(); } catch (e: any) { setErr(e.message); } }}>{ok ? 'Saved' : 'Save'}</Button>
+      <Button className="mt-4" onClick={async () => { setErr(null); try { await api.put(`/api/admin/settings/${k}`, v); setOk(true); onSaved(); } catch (e: any) { setErr(e.message); } }}><Swap id={ok}>{ok ? 'Saved' : 'Save'}</Swap></Button>
       <div className="mt-2"><ErrorNote error={err} /></div>
     </Card>
   );
