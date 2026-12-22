@@ -67,13 +67,13 @@ export function Dashboard() {
         <Card><Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body={can('connect_pages') ? 'Connect a Facebook Page to see its numbers here.' : 'Ask your admin to give you a Page.'} action={can('connect_pages') && <Link to="/pages"><Button>Connect a Page</Button></Link>} /></Card>
       ) : (
         <div className={`min-w-0 space-y-4 transition-opacity ${stale ? 'opacity-50' : ''}`}>
-            <div className={`grid grid-cols-2 gap-3 ${stats.received ? 'xl:grid-cols-4' : ''}`}>
+            {/* One slim strip of headline numbers. Reply rate and times have their own row below. */}
+            <div className={`card grid divide-stone-200 dark:divide-stone-800 ${stats.received ? 'sm:grid-cols-3 sm:divide-x' : 'sm:grid-cols-2 sm:divide-x'} max-sm:divide-y`}>
               {stats.received && <Tile label="Messages received" value={fmt(stats.received.now)} change={stats.received} before={before} />}
               <Tile label={data.own_only ? 'Messages you sent' : 'Messages sent'} value={fmt(stats.sent.now)} change={stats.sent} before={before} note={stats.sent.failed > 0 && `${fmt(stats.sent.failed)} failed`} />
               <Tile label="New leads" value={fmt(stats.new_leads.now)} change={stats.new_leads} before={before} note={`${fmt(stats.new_leads.total)} in total`} />
-              {stats.replies && <Tile label="Reply rate" value={asked ? `${Math.round((stats.replies.answered / asked) * 100)}%` : '—'}
-                note={!asked ? 'No customer messages yet' : stats.replies.median_seconds == null ? 'None answered yet' : `Usually answered in ${duration(stats.replies.median_seconds)}`} />}
             </div>
+            {stats.replies && asked > 0 && <ReplySpeed r={stats.replies} before={before} />}
             <div className={`grid gap-4 ${waiting?.total ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''}`}>
               <Card title="Messages over time" actions={<div className="flex items-center gap-4 text-xs">
                 {stats.received && <Key color="var(--chart-in)">Received</Key>}<Key color="var(--chart-out)">Sent</Key>
@@ -97,7 +97,6 @@ export function Dashboard() {
                 </Card>
               )}
             </div>
-            {stats.replies && asked > 0 && <ReplySpeed r={stats.replies} before={before} />}
             {lower > 0 && (
               <div className={`grid items-start gap-4 ${lower > 1 ? 'xl:grid-cols-2' : ''}`}>
                 {campaigns && (
@@ -157,33 +156,24 @@ function ReplySpeed({ r, before }: { r: any; before: string }) {
   const avgChange = r.average_seconds != null && r.average_seconds_before ? Math.round(((r.average_seconds - r.average_seconds_before) / r.average_seconds_before) * 100) : null;
   const pct = (n: number) => `${Math.round((n / r.asked) * 100)}%`;
   return (
-    <Card title="Reply speed">
-      <div className="grid gap-6">
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div><dt className="muted text-xs">Reply rate</dt><dd className="mt-0.5 flex items-baseline gap-2"><span className="text-2xl font-medium tabular-nums">{Math.round(rate * 100)}%</span>
-            {pts != null && pts !== 0 && <span className={`text-xs font-medium ${pts > 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${Math.round(rateBefore! * 100)}% ${before}`}>{pts > 0 ? '+' : ''}{pts} pts</span>}</dd>
-            <dd className="muted text-xs">{fmt(r.answered)} of {fmt(r.asked)} questions answered</dd></div>
-          <div><dt className="muted text-xs">Average reply time</dt><dd className="mt-0.5 flex items-baseline gap-2"><span className="text-2xl font-medium tabular-nums">{r.average_seconds == null ? '—' : duration(r.average_seconds)}</span>
-            {avgChange != null && avgChange !== 0 && <span className={`text-xs font-medium ${avgChange < 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${duration(r.average_seconds_before)} ${before}`}>{avgChange < 0 ? 'faster' : 'slower'} by {Math.abs(avgChange)}%</span>}</dd></div>
-          <div><dt className="muted text-xs">Usual reply time</dt><dd className="mt-0.5 text-2xl font-medium tabular-nums">{r.median_seconds == null ? '—' : duration(r.median_seconds)}</dd>
-            <dd className="muted text-xs">Half of answers are faster</dd></div>
-        </dl>
-        <div className="min-w-0">
-          <p className="muted mb-2 text-xs">How long customers waited for an answer</p>
-          <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={SPEED.map((x) => `${x.label}: ${counts[x.key]}`).join(', ')}>
-            {SPEED.filter((x) => counts[x.key] > 0).map((x) => <span key={x.key} className={`${x.cls} first:rounded-l-full last:rounded-r-full`} style={{ flexGrow: counts[x.key] }} title={`${x.label}: ${fmt(counts[x.key])} (${pct(counts[x.key])})`} />)}
-          </div>
-          <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm sm:grid-cols-3 xl:grid-cols-5">
-            {SPEED.map((x) => (
-              <li key={x.key} className="min-w-0">
-                <span className="flex items-center gap-2 text-xs text-stone-600 dark:text-stone-400"><span className={`h-2 w-2 shrink-0 rounded-full ${x.cls}`} />{x.label}</span>
-                <span className="mt-0.5 block tabular-nums"><span className="font-medium">{pct(counts[x.key])}</span> <span className="muted text-xs">{fmt(counts[x.key])}</span></span>
-              </li>
-            ))}
-          </ul>
+    <section className="card flex flex-col gap-4 px-5 py-4 lg:flex-row lg:items-center lg:gap-8">
+      <h2 className="sr-only">Reply speed</h2>
+      <dl className="flex shrink-0 gap-6">
+        <div><dt className="muted text-xs">Reply rate</dt><dd className="flex items-baseline gap-1.5"><span className="text-lg font-medium tabular-nums">{Math.round(rate * 100)}%</span>
+          {pts != null && pts !== 0 && <span className={`text-xs font-medium ${pts > 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${Math.round(rateBefore! * 100)}% ${before}. ${fmt(r.answered)} of ${fmt(r.asked)} questions answered.`}>{pts > 0 ? '+' : ''}{pts} pts</span>}</dd></div>
+        <div><dt className="muted text-xs">Average reply</dt><dd className="flex items-baseline gap-1.5"><span className="text-lg font-medium tabular-nums">{r.average_seconds == null ? '—' : duration(r.average_seconds)}</span>
+          {avgChange != null && avgChange !== 0 && <span className={`text-xs font-medium ${avgChange < 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${duration(r.average_seconds_before)} ${before}`}>{avgChange < 0 ? '↓' : '↑'}{Math.abs(avgChange)}%</span>}</dd></div>
+        <div title="Half of answers are faster than this"><dt className="muted text-xs">Usual reply</dt><dd className="text-lg font-medium tabular-nums">{r.median_seconds == null ? '—' : duration(r.median_seconds)}</dd></div>
+      </dl>
+      <div className="min-w-0 flex-1">
+        <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={`How long customers waited for an answer. ${SPEED.map((x) => `${x.label}: ${counts[x.key]}`).join(', ')}`}>
+          {SPEED.filter((x) => counts[x.key] > 0).map((x) => <span key={x.key} className={x.cls} style={{ flexGrow: counts[x.key] }} title={`${x.label}: ${fmt(counts[x.key])} (${pct(counts[x.key])})`} />)}
         </div>
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-600 dark:text-stone-400">
+          {SPEED.map((x) => <li key={x.key} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${x.cls}`} />{x.label} <span className="font-medium tabular-nums text-stone-900 dark:text-stone-100">{pct(counts[x.key])}</span></li>)}
+        </ul>
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -229,11 +219,13 @@ function PagePicker({ pages, value, onChange }: { pages: any[]; value: string; o
 function Tile({ label, value, change, before, note }: { label: string; value: ReactNode; change?: { now: number; before: number }; before?: string; note?: ReactNode }) {
   const pct = change?.before ? Math.round(((change.now - change.before) / change.before) * 100) : null;
   return (
-    <div className="card px-4 py-3.5">
-      <p className="muted text-sm">{label}</p>
-      <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2"><span className="text-2xl font-medium leading-none tracking-[-0.01em]">{value}</span>
-        {pct !== null && <span className="muted inline-flex items-center text-xs" title={`${fmt(change!.before)} ${before}`}>{pct > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : pct < 0 ? <ArrowDownRight className="h-3.5 w-3.5" /> : null}{pct === 0 ? 'No change' : `${Math.abs(pct)}%`}</span>}</p>
-      <p className="muted mt-2 min-h-4 text-xs">{note || (pct !== null ? `${fmt(change!.before)} ${before}` : null)}</p>
+    <div className="px-5 py-3" title={pct !== null ? `${fmt(change!.before)} ${before}` : undefined}>
+      <p className="muted truncate text-xs">{label}</p>
+      <p className="mt-1 flex items-baseline gap-2">
+        <span className="text-xl font-medium leading-none tabular-nums tracking-[-0.01em]">{value}</span>
+        {pct !== null && <span className="muted inline-flex items-center text-xs">{pct > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : pct < 0 ? <ArrowDownRight className="h-3.5 w-3.5" /> : null}{pct === 0 ? 'No change' : `${Math.abs(pct)}%`}</span>}
+        {note && <span className="muted ml-auto truncate text-xs">{note}</span>}
+      </p>
     </div>
   );
 }
