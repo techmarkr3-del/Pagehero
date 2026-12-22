@@ -199,3 +199,43 @@ export async function dashboard(a: Actor, range: DashboardRange, pageId: string 
     attention: { ...todo, lost_pages: pages.filter((x) => x.lost && (!pageId || x.id === pageId)).length },
   };
 }
+
+/**
+ * What needs someone to act right now, for the bell at the top of every screen.
+ * Each kind is shown only to people who can act on it, and only for their own Pages.
+ */
+export async function alerts(a: Actor) {
+  const out: { kind: string; count: number }[] = [];
+  const add = (kind: string, count: number) => { if (count > 0) out.push({ kind, count }); };
+  await Promise.all([
+    (async () => {
+      if (!a.can('view_inbox')) return;
+      const params: unknown[] = []; const scope = leadScope(a, params);
+      const r = await one(`SELECT count(*)::int n FROM leads l
+          CROSS JOIN LATERAL (SELECT m.direction FROM messages m WHERE m.lead_id=l.id AND (m.direction='in' OR m.kind <> 'template') ORDER BY m.created_at DESC LIMIT 1) last
+         WHERE ${scope} AND last.direction='in' AND l.last_inbound_at > now() - interval '24 hours' AND l.last_inbound_at < now() - interval '20 hours'`, params);
+      add('closing_chats', r.n);
+    })(),
+    (async () => {
+      const params: unknown[] = [];
+      const r = await one(`SELECT count(*)::int n FROM pages p WHERE ${pageScope(a, params)} AND p.status='revoked' AND p.access_token_encrypted <> ''`, params);
+      add('lost_pages', r.n);
+    })(),
+    (async () => {
+      if (a.role !== 'customer_admin') return;
+      add('approvals', (await one(`SELECT count(*)::int n FROM campaigns WHERE tenant_id=$1 AND status='pending_approval'`, [a.tenantId])).n);
+    })(),
+    (async () => {
+      if (!a.can('manage_templates')) return;
+      const params: unknown[] = [a.tenantId]; let where = `tenant_id=$1 AND meta_status='rejected'`;
+      if (a.pageIds) { params.push(a.pageIds); where += ` AND page_id = ANY($${params.length}::uuid[])`; }
+      add('rejected_templates', (await one(`SELECT count(*)::int n FROM templates WHERE ${where}`, params)).n);
+    })(),
+    (async () => {
+      const u = await workspaceUsage(a.tenantId);
+      if (u.limit > 0 && u.remaining < u.limit * 0.1) out.push({ kind: 'low_messages', count: u.remaining });
+    })(),
+  ]);
+  const order = ['closing_chats', 'lost_pages', 'approvals', 'rejected_templates', 'low_messages'];
+  return out.sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind));
+}

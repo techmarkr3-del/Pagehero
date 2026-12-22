@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, ChevronDown, ChevronRight, Layers, Megaphone, Search, Table2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Building2, ChevronDown, Layers, Megaphone, Search, Table2 } from 'lucide-react';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Card, Empty, Loading, StatusBadge, useDismiss, usePageTitle, usePresence } from '../../components/ui';
@@ -25,7 +25,7 @@ export function Dashboard() {
   const [range, setRange] = useState<Range>('month');
   const [table, setTable] = useState(false);
   const { data, error, loading, reload } = useApi<any>(`/api/dashboard?${dates ? `from=${encodeURIComponent(dates.from)}&to=${encodeURIComponent(dates.to)}` : `range=${range}`}&tz_offset=${-((dates && fromYmd(dates.from).getTimezoneOffset()) || new Date().getTimezoneOffset())}${page ? `&page_id=${encodeURIComponent(page)}` : ''}`);
-  const { isAdmin, me, can } = useAuth();
+  const { can } = useAuth();
   const nav = useNavigate();
   usePageTitle('Dashboard');
 
@@ -68,7 +68,6 @@ export function Dashboard() {
         <Card><Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body={can('connect_pages') ? 'Connect a Facebook Page to see its numbers here.' : 'Ask your admin to give you a Page.'} action={can('connect_pages') && <Link to="/pages"><Button>Connect a Page</Button></Link>} /></Card>
       ) : (
         <div className={`min-w-0 space-y-4 transition-opacity ${stale ? 'opacity-50' : ''}`}>
-            {!data.past && <Attention data={data} openChats={() => openChats(data.page_id ?? undefined)} renewsAt={isAdmin ? me?.subscription?.renews_at : null} />}
             <div className={`grid grid-cols-2 gap-3 ${stats.received ? 'xl:grid-cols-4' : ''}`}>
               {stats.received && <Tile label="Messages received" value={fmt(stats.received.now)} change={stats.received} before={before} />}
               <Tile label={data.own_only ? 'Messages you sent' : 'Messages sent'} value={fmt(stats.sent.now)} change={stats.sent} before={before} note={stats.sent.failed > 0 && `${fmt(stats.sent.failed)} failed`} />
@@ -204,31 +203,3 @@ function CampaignRow({ c }: { c: any }) {
   );
 }
 
-/** Things that need someone to act. Takes no room when there are none. */
-function Attention({ data, openChats, renewsAt }: { data: any; openChats: () => void; renewsAt?: string | null }) {
-  const { attention: t, waiting, usage } = data;
-  const days = renewsAt ? Math.ceil((new Date(renewsAt).getTime() - Date.now()) / 86400_000) : null;
-  const items: { text: string; to: string | (() => void) }[] = [];
-  if (waiting?.closing) items.push({ text: `${plural(waiting.closing, 'chat')} about to pass Meta’s 24-hour reply limit`, to: openChats });
-  if (t.lost_pages) items.push({ text: `${plural(t.lost_pages, 'Page')} lost the Facebook connection`, to: '/pages' });
-  if (t.approvals) items.push({ text: `${plural(t.approvals, 'campaign')} waiting for your approval`, to: '/campaigns' });
-  if (t.rejected_templates) items.push({ text: `${plural(t.rejected_templates, 'template')} rejected by Meta`, to: '/library' });
-  if (usage.limit > 0 && usage.remaining < usage.limit * 0.1) items.push({ text: `Only ${fmt(usage.remaining)} messages left this cycle`, to: '/billing' });
-  if (days !== null && days <= 7) items.push({ text: days < 0 ? 'Your plan has expired' : days === 0 ? 'Your plan ends today' : `Your plan ends in ${plural(days, 'day')}`, to: '/billing' });
-  const { isAdmin } = useAuth();
-  // Small chips in the card style: an amber dot carries the warning, the text stays in the normal ink.
-  const cls = 'group inline-flex items-center gap-2 rounded-full border border-stone-200 bg-surface py-1.5 pl-2.5 pr-3 text-sm text-stone-700 shadow-sm dark:bg-stone-900 transition hover:border-amber-300 hover:text-stone-900 dark:border-stone-800 dark:text-stone-200 dark:hover:border-amber-500/40 dark:hover:text-white';
-  if (!items.length) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-2" role="list" aria-label="Needs your attention">
-      {items.map((i) => {
-        const body = <><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"><AlertTriangle className="h-3 w-3" /></span><span>{i.text}</span></>;
-        const arrow = <ChevronRight className="h-3.5 w-3.5 shrink-0 text-stone-400 transition group-hover:translate-x-0.5" />;
-        if (typeof i.to !== 'string') return <button key={i.text} role="listitem" onClick={i.to} className={cls}>{body}{arrow}</button>;
-        // Employees can't open Billing, so they only see the note.
-        if (i.to === '/billing' && !isAdmin) return <span key={i.text} role="listitem" className={cls.replace('group ', '')}>{body}</span>;
-        return <Link key={i.text} role="listitem" to={i.to} className={cls}>{body}{arrow}</Link>;
-      })}
-    </div>
-  );
-}

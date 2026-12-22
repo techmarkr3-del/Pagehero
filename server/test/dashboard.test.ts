@@ -117,6 +117,20 @@ describe('dashboard', () => {
       expect((await A.c.get(`/api/dashboard?${qs}`)).status, qs).toBe(400);
   });
 
+  it('sends bell alerts only for what each person can act on', async () => {
+    const A = await workspace();
+    // Sam wrote 21 hours ago on the first Page, Kim on the second: both chats are about to pass 24 hours.
+    await q(`UPDATE leads SET last_inbound_at = now() - interval '21 hours' WHERE id = ANY($1::uuid[])`, [[A.open, A.other]]);
+    await q(`UPDATE messages SET created_at = now() - interval '21 hours' WHERE lead_id = ANY($1::uuid[])`, [[A.open, A.other]]);
+    await q(`UPDATE pages SET status='revoked' WHERE id=$1`, [A.pages[0].id]);
+    const owner = (await A.c.get('/api/alerts')).body;
+    expect(owner).toEqual(expect.arrayContaining([{ kind: 'closing_chats', count: 2 }, { kind: 'lost_pages', count: 1 }]));
+
+    const emp = await makeEmployee(A.c, ['view_inbox'], [A.pages[1].id]);
+    const mine = (await emp.c.get('/api/alerts')).body;
+    expect(mine).toEqual([{ kind: 'closing_chats', count: 1 }]);
+  });
+
   it('days follow the viewer’s clock', () => {
     // 22 Dec 01:00 in Karachi is still 21 Dec in UTC.
     const now = Date.parse('2026-12-21T20:00:00Z');
