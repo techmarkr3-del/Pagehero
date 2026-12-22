@@ -14,14 +14,15 @@ body{background:#000;overflow:hidden;font-family:Manrope;color:#26302e}
 .o>.disc{position:absolute}.pg{border-radius:24%;overflow:hidden;display:block;flex:none}
 .bd{position:absolute;background:#e11d48;color:#fff;font-weight:700;border-radius:99px;display:grid;place-items:center;box-shadow:0 8px 20px -4px rgb(225 29 72/.6)}
 .chat{width:560px;height:132px;display:flex;align-items:center;gap:20px;padding:0 24px;font-size:25px}.chat b{display:block;font-size:28px;font-weight:700;letter-spacing:-.02em}.chat div div,.chat>div:nth-child(2){white-space:nowrap}
-.win{width:1440px;height:860px;transform-origin:0 0;transform-style:preserve-3d}.win>img{position:absolute;inset:0;width:1440px;height:860px;border-radius:18px}
+/* Laid out at 3x and scaled back in fit(), because the browser draws a tilted layer at its layout size and then stretches it. */
+.win{zoom:3;width:1440px;height:860px;transform-origin:0 0;transform-style:preserve-3d}iframe{position:absolute;left:0;top:0;width:1440px;height:860px;border:0;border-radius:18px;pointer-events:none}
 .win .edge{position:absolute;inset:-3px;border-radius:21px;box-shadow:0 0 0 2px rgb(47 179 149/.65),0 0 70px 6px rgb(47 179 149/.38),0 60px 120px -20px rgb(7 48 42/.45)}
 .hand{width:110px;height:110px;filter:drop-shadow(0 10px 14px rgb(7 48 42/.35));transform-origin:33% 10%}
 .pill{border-radius:99px;display:flex;align-items:center;justify-content:center;gap:24px;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
 .tab{height:92px;border-radius:24px 24px 0 0;background:#fff;box-shadow:0 0 0 2px rgb(31 157 131/.25);display:flex;align-items:center;gap:14px;padding:0 20px;font-size:28px;font-weight:600;white-space:nowrap;width:350px;position:absolute}
 .tab i{font-style:normal;margin-left:auto;background:#e11d48;color:#fff;font-size:21px;font-weight:700;border-radius:20px;padding:4px 12px}
 </style></head><body><div id="stage"></div><script src="assets/ui/meta.js"></script><script>
-const stage=document.getElementById('stage'),AV=n=>`../web/src/assets/avatars/${n}.svg`,UI=n=>`assets/ui/${n}.jpg`,PIC=n=>`assets/pages/${n}.svg`;
+const stage=document.getElementById('stage'),AV=n=>`../web/src/assets/avatars/${n}.svg`,UI=(n,st='')=>`<iframe src="assets/ui/${n}.html" scrolling="no" tabindex="-1" style="${st}"></iframe>`,PIC=n=>`assets/pages/${n}.svg`;
 const $=(h,p)=>{const t=document.createElement('template');t.innerHTML=h.trim();const e=t.content.firstChild;(p||stage).append(e);return e};
 const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,k)=>a+(b-a)*k,P=(v,s,d)=>cl((v-s)/d);
 const out=k=>1-Math.pow(1-cl(k),4),inn=k=>Math.pow(cl(k),3),io=k=>{k=cl(k);return k<.5?8*k**4:1-Math.pow(-2*k+2,4)/2},sm=k=>{k=cl(k);return k*k*(3-2*k)};
@@ -33,6 +34,7 @@ const wrap=e=>{const w=document.createElement('div');w.style.cssText=`position:a
 const put=(e,{x=0,y=0,z=0,rx=0,ry=0,rz=0,s=1,o=1,b=0,c=true})=>{if(c)e=e._w??=wrap(e);if(o<=.002||s<=.002){e.style.visibility='hidden';return}e.style.visibility='visible';e.style.opacity=o>=1?'':o;e.style.filter=b>.3?`blur(${b.toFixed(2)}px)`:'';e.style.transform=`translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,${z.toFixed(2)}px)${c?' translate(-50%,-50%)':''} rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg) rotateZ(${rz.toFixed(3)}deg) scale(${s.toFixed(4)})`};
 // Keyframes: [[t,a,b,...],...] with one ease per segment
 const keys=(v,K,e=io)=>{let i=0;while(i<K.length-2&&v>=K[i+1][0])i++;const a=K[i],b=K[i+1],q=e((v-a[0])/(b[0]-a[0]));return a.slice(1).map((x,j)=>lerp(x,b[j+1],q))};
+const fit=k=>`scale3d(${k/3},${k/3},${1/3})`;
 const upd=[];const layer=(from,to,fn,cls='')=>{const e=$(`<div class="L ${cls}"></div>`),f=fn(e);upd.push(v=>{const on=v>=from&&v<to;e.style.display=on?'block':'none';if(on)f(v)})};
 // Words blur in one by one and leave together. W: [[text,start,class],...]
 const halo=(p,w=900,h=330)=>$(`<div class="L" style="background:radial-gradient(${w}px ${h}px at 50% 50%,#f3f8f7 30%,rgb(243 248 247/.82) 58%,transparent)"></div>`,p);
@@ -87,8 +89,8 @@ layer(7.98,9.75,e=>{const f=$('<div class="L" style="background:radial-gradient(
 let winCam;
 layer(9.2,16.35,e=>{
  const A=$('<div class="L p3"></div>',e),ao=$('<div class="o"></div>',A),ch=Array.from({length:26},(_,i)=>chat(CU[i%9],ao)),hl=halo(e,760,300),w1=words(e,425,176,[['Every',9.42],['chat.',9.72,'g']],10.42),w2=words(e,425,176,[['Every',10.55],['Page.',10.85,'g']],11.42),pp=PG.map(p=>$(`<div class="card" style="width:220px;height:220px;border-radius:53px">${pic(p[0],220)}</div>`,ao));
- const H=$('<div class="L" style="perspective:1900px"></div>',e),ho=$('<div class="o"></div>',H),win=$(`<div class="win"><div class="edge"></div><img src="${UI('inbox-empty')}"><div class="mk" style="position:absolute;left:256px;top:155px;width:319px;height:704px;background:#f3f4f6;border-radius:0"></div><img class="op" src="${UI('inbox-open')}"></div>`,ho),mk=win.querySelector('.mk'),op=win.querySelector('.op');
- const rows=CU.map((c,i)=>$(`<div style="position:absolute;left:256px;top:${155+i*79.5}px;width:319px;height:${i==8?69:79.5}px;overflow:hidden;background:#f3f4f6"><img src="${UI('inbox-empty')}" style="position:absolute;width:1440px;left:-256px;top:${-(155+i*79.5)}px"></div>`,win));win.append(op);
+ const H=$('<div class="L" style="perspective:1900px"></div>',e),ho=$('<div class="o"></div>',H),win=$(`<div class="win"><div class="edge"></div>${UI('inbox-empty')}<div class="mk" style="position:absolute;left:256px;top:155px;width:319px;height:704px;background:#f3f4f6;border-radius:0"></div><div class="op" style="position:absolute;inset:0">${UI('inbox-open')}</div></div>`,ho),mk=win.querySelector('.mk'),op=win.querySelector('.op');
+ const rows=CU.map((c,i)=>$(`<div style="position:absolute;left:256px;top:${155+i*79.5}px;width:319px;height:${i==8?69:79.5}px;overflow:hidden;background:#f3f4f6">${UI('inbox-empty',`position:absolute;width:1440px;left:-256px;top:${-(155+i*79.5)}px`)}</div>`,win));win.append(op);
  const w3=words(e,70,128,[['One',11.72],['shared',11.95],['inbox.',12.3,'g']],13.42),w4=words(e,420,210,[['One',13.92],['place.',14.12,'g']],14.78,{from:1.5});
  const F=$('<div class="L p3"></div>',e),fo=$('<div class="o"></div>',F),ds=CU.map(c=>$(disc(c[0],c[1],250),fo)),w5=words(e,440,165,[['Every',14.92],['customer.',15.2,'g']],15.92);
  return v=>{A.style.display=v<12.4?'':'none';
@@ -97,7 +99,7 @@ layer(9.2,16.35,e=>{
   // Camera on the real inbox: x,y = point looked at, s = zoom, then tilt
   const c=keys(v,[[11.45,720,430,.5,72,0,0],[12.35,720,400,.98,26,-20,5],[13.35,700,400,1.06,17,-13,3],[14.05,720,430,1.32,5,6,-1],[14.8,740,430,1.42,3,9,-2],[15.4,740,430,2.2,0,0,0],[99,740,430,2.2,0,0,0]]);
   const dim=sm(P(v,13.72,.35)),q=inn(P(v,14.72,.5));H.style.opacity=P(v,11.45,.3)*(1-.45*dim)*(1-q);H.style.visibility=v>11.4&&q<1?'':'hidden';H.style.filter=(dim||q)?`blur(${dim*9+q*20}px)`:'';ho.style.top=lerp(620,540,io(P(v,13.4,.6)))+'px';
-  win.style.transform=`rotateX(${c[3]}deg) rotateY(${c[4]}deg) rotateZ(${c[5]}deg) scale(${c[2]}) translate(${-c[0]}px,${-c[1]}px)`;win.style.transformOrigin='0 0';
+  win.style.transform=`rotateX(${c[3]}deg) rotateY(${c[4]}deg) rotateZ(${c[5]}deg) ${fit(c[2])} translate(${-c[0]}px,${-c[1]}px)`;win.style.transformOrigin='0 0';
   rows.forEach((r,i)=>{const s=12.0+i*.13,k=out(P(v,s,.6)),g=1-k;r.style.transform=`translate3d(${g*(i%2?620:-420)}px,${g*-160}px,${g*620+.5}px) rotateZ(${g*(i%2?14:-14)}deg)`;r.style.opacity=P(v,s,.15);r.style.borderRadius=k<.99?'14px':0;r.style.boxShadow=k<.99?`0 ${30*g+4}px ${60*g+10}px -6px rgb(7 48 42/.4)`:'none';r.style.visibility=v>13.75?'hidden':''});mk.style.display=v>13.74?'none':'';op.style.opacity=P(v,13.72,.3);op.style.transform='translateZ(1px)';w3(v);w4(v);
   F.style.display=v>14.6?'':'none';ds.forEach((x,i)=>{const k=pop(P(v,14.8+i*.045,.7)),q=inn(P(v,15.86,.4)),a=i/9*6.283-1.57+(v-14.8)*.16+q*1.6;put(x,{x:Math.cos(a)*lerp(760,0,q),y:Math.sin(a)*lerp(400,0,q),z:Math.sin(a+v)*70-q*400,s:k*lerp(.92,.35,q),o:1-P(v,16.2,.1),b:Math.max((1-k)*12,q*10)})});w5(v)}
 });
@@ -107,14 +109,14 @@ layer(16.0,24.75,e=>{const A=$('<div class="L p3"></div>',e),o=$('<div class="o"
  const rings=[0,1,2].map(()=>$('<div style="width:780px;height:190px;border-radius:120px;border:3px solid #2fb395"></div>',o)),pill=$('<div class="pill card" style="width:780px;height:190px;font-size:84px"><svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="#0f6b5c" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Add your team</span></div>',o);
  const TM=[['cat','#f43f5e'],['fox','#f97316'],['panda','#10b981'],['koala','#3b82f6'],['rabbit','#8b5cf6']],ds=TM.map(t=>$(disc(t[0],t[1],300),o)),h=hand(o);
  const w1=words(e,86,118,[['Decide',17.72],['what',18.0],['each',18.2],['person',18.35],['sees.',18.62,'g']],19.45);
- const H=$('<div class="L" style="perspective:1900px"></div>',e),ho=$('<div class="o"></div>',H),win=$(`<div class="win"><div class="edge"></div>${[1,2,3,4,5,6,7].map(n=>`<img src="${UI('access-'+n)}">`).join('')}</div>`,ho),im=[...win.querySelectorAll('img')],h2=hand(win);h2.style.cssText+=';position:absolute;left:0;top:0;width:46px;height:46px';
+ const H=$('<div class="L" style="perspective:1900px"></div>',e),ho=$('<div class="o"></div>',H),win=$(`<div class="win"><div class="edge"></div>${[1,2,3,4,5,6,7].map(n=>UI('access-'+n)).join('')}</div>`,ho),im=[...win.querySelectorAll('iframe')],h2=hand(win);h2.style.cssText+=';position:absolute;left:0;top:0;width:46px;height:46px';
  const hot=['Which Pages','Which chats','Names','Phone numbers'].map(t=>$(`<div class="pill" style="position:absolute;left:960px;top:930px;height:112px;padding:0 54px;font-size:58px;background:linear-gradient(95deg,#0b594c,#14937a 60%,#35bd9b);color:#fff;box-shadow:0 24px 60px -10px rgb(15 107 92/.6)">${t}</div>`,e));
  const C=[[19.4,860,520],[19.95,909,245],[20.5,909,245],[20.95,752,121],[21.45,752,121],[21.95,922,239],[22.5,922,239],[22.95,926,354],[30,926,354]],ck=[20.0,21.0,22.0,23.0],st=[0,20.04,20.6,21.04,21.5,22.04,23.04];
  return v=>{A.style.display=v<18.6?'':'none';const pr=1-cl(Math.abs(v-16.98)/.12),b=out(P(v,17.02,.4));put(pill,{s:pop(P(v,16.12,.65))*(1-.07*pr)*(1+b*.25),o:1-P(v,17.02,.18),b:b*16,rx:(1-out(P(v,16.12,.6)))*50});
   rings.forEach((r,i)=>{const w=out(P(v,17+i*.07,.7));put(r,{s:1+w*(.16+i*.12),o:w>0?(1-w)*.9:0})});put(h,{x:lerp(760,150,out(P(v,16.35,.6))),y:lerp(560,78,out(P(v,16.35,.6))),rz:lerp(30,-8,out(P(v,16.35,.6))),s:1.35*(1-.14*pr),o:P(v,16.35,.12)*(1-P(v,17.15,.15))});
   const q=io(P(v,17.62,.62));ds.forEach((x,i)=>{const k=pop(P(v,17.0+Math.abs(i-2)*.05,.7)),me=i===2;put(x,{x:(i-2)*350*k*(me?1:1+q*.9),y:Math.sin(v*3+i)*8,z:me?q*420:-q*700,ry:me?q*180*0:(i-2)*-8*q,s:k*(me?1-inn(P(v,17.95,.45))*.6:1),o:me?1-P(v,18.12,.25):1-q,b:me?inn(P(v,17.95,.4))*18:q*16+(1-k)*8})});w1(v);
   const c=keys(v,[[17.85,720,330,.5,60,0,-6],[18.6,700,330,1.02,22,20,-4],[19.4,700,330,1.1,15,14,-3],[19.95,690,205,2.0,8,-9,1.5],[20.55,690,200,2.05,6,-6,1],[21.0,690,150,2.12,7,8,-1.5],[21.45,700,150,2.16,5,6,-1],[21.95,980,196,2.3,5,-9,1.2],[22.5,985,200,2.34,4,-7,1],[23.0,985,236,2.3,4,5,-.8],[24.2,985,226,2.42,2,2,0],[99,985,226,2.42,2,2,0]]),q2=inn(P(v,24.18,.42));
-  H.style.visibility=v>17.85?'':'hidden';H.style.opacity=P(v,17.9,.3)*(1-q2);H.style.filter=q2>.02||v<18.4?`blur(${q2*22+(1-P(v,17.9,.45))*14}px)`:'';ho.style.top=lerp(640,470,io(P(v,19.4,.55)))+'px';win.style.transform=`rotateX(${c[3]+q2*20}deg) rotateY(${c[4]}deg) rotateZ(${c[5]}deg) scale(${c[2]*(1+q2*.5)}) translate(${-c[0]}px,${-c[1]}px)`;
+  H.style.visibility=v>17.85?'':'hidden';H.style.opacity=P(v,17.9,.3)*(1-q2);H.style.filter=q2>.02||v<18.4?`blur(${q2*22+(1-P(v,17.9,.45))*14}px)`:'';ho.style.top=lerp(640,470,io(P(v,19.4,.55)))+'px';win.style.transform=`rotateX(${c[3]+q2*20}deg) rotateY(${c[4]}deg) rotateZ(${c[5]}deg) ${fit(c[2]*(1+q2*.5))} translate(${-c[0]}px,${-c[1]}px)`;
   im.forEach((m,i)=>{m.style.opacity=i===0?1:P(v,st[i],.1);m.style.visibility=i<6&&v>st[i+1]+.12?'hidden':''});const p=keys(v,C),pk=Math.max(...ck.map(t=>1-cl(Math.abs(v-t)/.13)));h2.style.transform=`translate3d(${p[0]-15}px,${p[1]-4}px,2px) scale(${1-.16*pk})`;h2.style.opacity=P(v,19.35,.2);
   hot.forEach((x,i)=>{const s=[19.7,20.68,21.68,22.72][i],n=[20.62,21.6,22.64,24.14][i],k=pop(P(v,s,.55)),z=inn(P(v,n,.2));put(x,{y:(1-k)*60+z*-30,s:k*(1-z*.2),o:1-z,b:(1-out(P(v,s,.3)))*12+z*12})})}
 });
@@ -144,11 +146,11 @@ layer(31.0,33.85,e=>{const w=words(e,150,120,[['Watch',31.1],['them',31.25],['go
 });
 
 // 8. Dashboard fly-over
-layer(33.3,39.75,e=>{const H=$('<div class="L" style="perspective:1900px"></div>',e),ho=$('<div class="o"></div>',H),win=$(`<div class="win"><div class="edge"></div><img src="${UI('dashboard')}"></div>`,ho);
- const Z=[[276,132,566,104],[1143,132,287,104],[1100,253,330,329]],lift=Z.map(z=>$(`<div style="position:absolute;left:${z[0]}px;top:${z[1]}px;width:${z[2]}px;height:${z[3]}px;overflow:hidden;border-radius:12px"><img src="${UI('dashboard')}" style="position:absolute;width:1440px;left:${-z[0]}px;top:${-z[1]}px"></div>`,win));
+layer(33.3,39.75,e=>{const H=$('<div class="L" style="perspective:1900px"></div>',e),ho=$('<div class="o"></div>',H),win=$(`<div class="win"><div class="edge"></div>${UI('dashboard')}</div>`,ho);
+ const Z=[[276,132,566,104],[1143,132,287,104],[1100,253,330,329]],lift=Z.map(z=>$(`<div style="position:absolute;left:${z[0]}px;top:${z[1]}px;width:${z[2]}px;height:${z[3]}px;overflow:hidden;border-radius:12px">${UI('dashboard',`position:absolute;width:1440px;left:${-z[0]}px;top:${-z[1]}px`)}</div>`,win));
  const w=words(e,70,128,[['See',33.55],['how',33.68],['each',33.82],['Page',34.0,'g'],['is',34.3],['doing.',34.42]],35.12),hot=['Messages','Reply times','Still waiting'].map(t=>$(`<div class="pill" style="position:absolute;left:960px;top:930px;height:112px;padding:0 54px;font-size:58px;background:linear-gradient(95deg,#0b594c,#14937a 60%,#35bd9b);color:#fff;box-shadow:0 24px 60px -10px rgb(15 107 92/.6)">${t}</div>`,e));
  return v=>{const c=keys(v,[[33.35,720,430,.45,64,0,8],[34.2,720,420,1.02,25,-19,5],[35.15,720,400,1.12,17,-12,3],[35.75,560,184,2.35,9,11,-2],[36.3,570,184,2.42,7,8,-1.4],[36.85,1190,190,2.6,8,-12,2],[37.6,1200,190,2.68,6,-9,1.4],[38.2,1225,412,2.0,7,9,-1.5],[39.2,1230,418,2.1,4,5,-.8],[99,1230,418,2.1,4,5,-.8]]),q=inn(P(v,39.15,.42));
-  H.style.opacity=P(v,33.4,.25)*(1-q);H.style.filter=q>.02||v<34?`blur(${q*22+(1-P(v,33.4,.5))*16}px)`:'';ho.style.top=lerp(715,470,io(P(v,35.15,.6)))+'px';win.style.transform=`rotateX(${c[3]+q*30}deg) rotateY(${c[4]}deg) rotateZ(${c[5]}deg) scale(${c[2]*(1-q*.6)}) translate(${-c[0]}px,${-c[1]}px)`;
+  H.style.opacity=P(v,33.4,.25)*(1-q);H.style.filter=q>.02||v<34?`blur(${q*22+(1-P(v,33.4,.5))*16}px)`:'';ho.style.top=lerp(715,470,io(P(v,35.15,.6)))+'px';win.style.transform=`rotateX(${c[3]+q*30}deg) rotateY(${c[4]}deg) rotateZ(${c[5]}deg) ${fit(c[2]*(1-q*.6))} translate(${-c[0]}px,${-c[1]}px)`;
   lift.forEach((x,i)=>{const s=[35.6,36.72,38.0][i],n=[36.5,37.75,99][i],k=out(P(v,s,.5))*(1-io(P(v,n,.35)));x.style.transform=`translate3d(0,0,${k*42+.2}px)`;x.style.visibility=k>.01?'':'hidden';x.style.boxShadow=`0 0 0 1.5px rgb(47 179 149/${k*.9}),0 0 26px rgb(47 179 149/${k*.5}),0 26px 44px -8px rgb(7 48 42/${k*.45})`});w(v);
   hot.forEach((x,i)=>{const s=[35.5,36.5,37.7][i],n=[36.42,37.6,39.1][i],k=pop(P(v,s,.55)),z=inn(P(v,n,.2));put(x,{y:(1-k)*60-z*30,s:k*(1-z*.2),o:1-z,b:(1-out(P(v,s,.3)))*12+z*12})})}
 });
@@ -162,7 +164,7 @@ layer(39.2,99,e=>{const A=$('<div class="L p3"></div>',e),o=$('<div class="o"></
   ds.forEach((x,i)=>{const k=pop(P(v,41.6+Math.abs(i-4.5)*.07,.8));put(x,{x:(i-4.5)*184,y:420+(1-k)*260+Math.sin(v*2.6+i*.8)*7,s:k,b:(1-k)*8})})}
 });
 window.seek=T=>{const v=T-.5;upd.forEach(f=>f(v))};
-window.ready=Promise.all([document.fonts.load('600 40px Manrope'),...[...document.images].map(i=>i.decode())]).then(()=>seek(+(new URLSearchParams(location.search).get('t')||0)));
+window.ready=new Promise(r=>document.readyState==='complete'?r():addEventListener('load',r)).then(()=>Promise.all([document.fonts.load('600 40px Manrope'),...[...document.images].map(i=>i.decode())])).then(()=>new Promise(r=>setTimeout(r,600))).then(()=>seek(+(new URLSearchParams(location.search).get('t')||0)));
 // Open scene.html?play=1 for a silent live preview
 if(location.search.includes('play'))ready.then(()=>{const t0=performance.now();(function f(){seek((performance.now()-t0)/1000%45.5);requestAnimationFrame(f)})()});
 </script></body></html>

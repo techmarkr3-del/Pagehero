@@ -3,9 +3,25 @@
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
 const OUT = path.join(__dirname, '../assets/ui'); const B = 'http://localhost:5173';
 (async () => {
-  const b = await chromium.launch(); const x = await b.newContext({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 3 }); const p = await x.newPage();
+  const b = await chromium.launch(); const x = await b.newContext({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 }); const p = await x.newPage();
   await p.addInitScript(() => { localStorage.theme = 'light'; addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*{caret-color:transparent!important} a[href*="wa.me"],.fixed.bottom-6.right-6,.fixed.bottom-5.right-5{display:none!important}'; document.head.append(s); }); });
-  const meta = {}; const shot = async (n, o = {}) => { await p.evaluate(() => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) if (w.currentNode.data.startsWith('m_mock_')) w.currentNode.data = 'm_' + w.currentNode.data.slice(7); }); return p.screenshot({ path: `${OUT}/${n}.jpg`, type: 'jpeg', quality: 90, ...o }); };
+  const meta = {};
+  // Saves the screen as live HTML, not a picture, so text, icons and charts stay sharp at any zoom.
+  let css = '';
+  const shot = async (n) => {
+    const r = await p.evaluate(() => {
+      document.querySelectorAll('input,textarea').forEach((i) => { i.setAttribute('value', i.value); if (i.checked) i.setAttribute('checked', ''); else i.removeAttribute('checked'); });
+      document.querySelectorAll('select').forEach((s) => [...s.options].forEach((o) => o.toggleAttribute('selected', o.selected)));
+      const scrolled = [...document.querySelectorAll('body *')].filter((e) => e.scrollTop > 2 && !e.dataset.s).map((e) => { const y = e.scrollTop; [...e.children].forEach((c) => { c.dataset.top = y; }); return y; });
+      const sheets = [...document.styleSheets].map((s) => { try { return [...s.cssRules].map((x) => x.cssText).join('\n'); } catch { return ''; } }).join('\n');
+      return { html: document.body.outerHTML, cls: document.documentElement.className, sheets, scrolled };
+    });
+    if (r.scrolled.length) console.log(n, 'has scrolled areas', r.scrolled);
+    if (r.sheets.length > css.length) css = r.sheets;
+    const html = r.html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/(https?:\/\/localhost:5173)?\/src\/assets\/avatars\//g, '../../../web/src/assets/avatars/').replace(/"\/favicon\.svg/g, '"../../../web/public/favicon.svg')
+      .replace(/<img[^>]*sample-customer[^>]*>/g, '<span class="cust"><img src="../../../web/src/assets/avatars/dog.svg" alt=""></span>');
+    fs.writeFileSync(`${OUT}/${n}.html`, `<!doctype html><html lang="en" class="${r.cls}"><head><meta charset="utf-8"><link rel="stylesheet" href="app.css"></head>${html}</html>\n`);
+  };
   const box = async (l) => { const r = await l.boundingBox(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10); };
   await p.goto(B + '/auth'); await p.waitForSelector('input[type=email]');
   await p.fill('input[type=email]', 'owner@demo.pagehero.test'); await p.fill('input[type=password]', 'demo12345'); await p.keyboard.press('Enter'); await p.waitForURL(/dashboard|inbox|app/); await p.waitForTimeout(1500);
@@ -26,5 +42,7 @@ const OUT = path.join(__dirname, '../assets/ui'); const B = 'http://localhost:51
 
   await p.goto(B + '/dashboard'); await p.waitForSelector('text=Messages over time'); await p.waitForTimeout(2000); await shot('dashboard');
 
+  const fonts = [['Manrope', 'manrope'], ['Geist Mono', 'geist-mono']].map(([f, k]) => `@font-face{font-family:"${f}";src:url(../fonts/${k}-latin-wght-normal.woff2);font-weight:100 900}`).join('\n');
+  fs.writeFileSync(OUT + '/app.css', `${fonts}\n${css}\n*,*::before,*::after{animation:none!important;transition:none!important}\nhtml,body{overflow:hidden}\n::-webkit-scrollbar{display:none}\n.cust{display:block;width:100%;height:100%;background:#f59e0b;position:relative;overflow:hidden;border-radius:inherit}.cust img{position:absolute;left:0;bottom:-4%;width:100%;height:96%;object-fit:contain;object-position:bottom}\n`);
   fs.writeFileSync(OUT + '/meta.js', 'window.UI_META=' + JSON.stringify(meta)); console.log(meta); await b.close();
 })();

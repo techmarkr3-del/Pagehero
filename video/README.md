@@ -9,8 +9,8 @@
 | `render.cjs` | Renders the frames, or single stills |
 | `assets/pages` | Logos made for the three sample Pages |
 | `build.sh` | Renders, mixes and encodes the video |
-| `capture/capture.cjs` | Takes the product screenshots in `assets/ui` from the local app |
+| `capture/capture.cjs` | Saves the app's screens to `assets/ui` as live HTML (vector text, icons and charts), so close-ups stay sharp |
 
-Rebuild with `./video/build.sh`. It needs ffmpeg, Python with numpy, and Playwright with Chromium.
+Rebuild with `./video/build.sh`, or `UHD=out-4k.mp4 ./video/build.sh` to also get a 4K copy. It needs ffmpeg, Python with numpy, and Playwright with Chromium.
 
-The screens are the real app running locally on the demo workspace, with extra sample chats added to that local database. All names and numbers are sample data. Customers use the animal avatars as profile pictures. The avatars come from `web/src/assets/avatars`. Font: Manrope (SIL Open Font License 1.1).
+The screens are the real app running locally on the demo workspace, with extra sample chats added to that local database. All names and numbers are sample data. Customers use the animal avatars as profile pictures. The avatars come from `web/src/assets/avatars`. The app's sample customer photo is replaced with an avatar. Fonts: Manrope and Geist Mono (both SIL Open Font License 1.1).
