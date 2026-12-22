@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Volume2, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, Loader2, MessageSquare, Pencil, Upload, Volume2, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
@@ -156,7 +156,7 @@ function AccountRows() {
           <SoundRow kind="message" label="New messages" />
           <SoundRow kind="notification" label="Notifications" />
         </div>
-        <p className="muted mt-3 text-xs">Your own sound can be any audio file up to 10 MB. The first {MAX_CLIP_SECONDS} seconds play.</p>
+        <p className="muted mt-3 text-xs">Upload any audio file up to 10 MB as your own sound. The first {MAX_CLIP_SECONDS} seconds play.</p>
       </SettingCard>
     </>
   );
@@ -176,25 +176,23 @@ function SoundRow({ kind, label }: { kind: SoundKind; label: string }) {
     setErr(null); setBusy(true);
     try { await uploadSound(kind, file); sync(); previewSound(kind, 'custom'); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
-  const linkClass = 'text-xs text-brand-600 hover:underline disabled:opacity-50';
+  const iconClass = 'shrink-0 rounded-lg p-2 text-stone-500 transition-colors hover:bg-stone-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-stone-800';
   return (
     <div className="py-2.5 last:pb-0">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <label htmlFor={`sound-${kind}`} className="block text-sm">{label}</label>
-          <div className="mt-0.5 flex gap-3">
-            <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} aria-label={`${own ? 'Replace your' : 'Upload your own'} sound for ${label.toLowerCase()}`} className={linkClass}>{busy ? 'Saving…' : own ? 'Replace' : 'Upload your own'}</button>
-            {own && !busy && <button type="button" onClick={() => { setErr(null); removeSound(kind); sync(); }} aria-label={`Remove your sound for ${label.toLowerCase()}`} className={linkClass}>Remove</button>}
-          </div>
+          {own && !busy && <button type="button" onClick={() => { setErr(null); removeSound(kind); sync(); }} aria-label={`Remove your sound for ${label.toLowerCase()}`} className="mt-0.5 block text-xs text-brand-600 hover:underline">Remove my sound</button>}
           <input ref={fileRef} type="file" accept="audio/*" hidden aria-label={`Sound file for ${label.toLowerCase()}`} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
-        <select id={`sound-${kind}`} className="input !w-36 truncate" value={sound} onChange={(e) => pick(e.target.value)}>
+        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} title={own ? 'Replace your sound' : 'Upload your own sound'} aria-label={`${own ? 'Replace your' : 'Upload your own'} sound for ${label.toLowerCase()}`} className={iconClass}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}</button>
+        <select id={`sound-${kind}`} className="input !w-28 truncate sm:!w-36" value={sound} onChange={(e) => pick(e.target.value)}>
           {own && <option value="custom">{own.name}</option>}
           {SOUNDS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           <option value="none">No sound</option>
         </select>
-        <button type="button" disabled={sound === 'none'} onClick={() => previewSound(kind, sound)} title="Play sound" aria-label={`Play the sound for ${label.toLowerCase()}`}
-          className="rounded-lg p-2 text-stone-500 transition-colors hover:bg-stone-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-stone-800"><Volume2 className="h-4 w-4" /></button>
+        <button type="button" disabled={sound === 'none'} onClick={() => previewSound(kind, sound)} title="Play sound" aria-label={`Play the sound for ${label.toLowerCase()}`} className={iconClass}><Volume2 className="h-4 w-4" /></button>
       </div>
       <ErrorNote error={err} />
     </div>
