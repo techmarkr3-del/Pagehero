@@ -3,12 +3,13 @@ import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import path from 'node:path';
 import { q, one, tx } from '../db.js';
-import { leadScope, pageScope } from '../lib/actor.js';
+import { assertPageAccess, leadScope } from '../lib/actor.js';
+import { dashboard, datesProblem, type DashboardRange } from '../services/dashboard.js';
 import { workspaceUsage } from '../lib/quota.js';
 import { pageQuery, parse, z } from '../lib/validate.js';
 import { ROLE_COLORS } from '../lib/access.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
-import { presentLead, presentPage, visibilityFor } from '../lib/masking.js';
+import { presentLead, visibilityFor } from '../lib/masking.js';
 import { audit } from '../lib/audit.js';
 import { issueToken } from '../lib/tokens.js';
 import { sendEmail } from '../lib/email.js';
@@ -23,36 +24,18 @@ export const workspace = Router();
 // ───── Dashboard ─────
 workspace.get('/dashboard', async (req, res) => {
   const a = req.actor!; a.require('view_dashboard');
-  const range = ({ day: '1 day', week: '7 days', month: '30 days' } as Record<string, string>)[String(req.query.range)] ?? '30 days';
-  const lp: unknown[] = []; const ls = leadScope(a, lp);
-  const pp: unknown[] = []; const ps = pageScope(a, pp);
-  const sentScope = a.role === 'employee' && !a.can('view_employee_activity') ? ' AND sent_by_user_id=$3' : '';
-  const sentParams = [a.tenantId, range, ...(sentScope ? [a.userId] : [])];
-  const [sent, failed, leadsCount, pagesCount, templatesCount, campaignsCount, recentPages, series] = await Promise.all([
-    one(`SELECT count(*)::int n FROM message_logs WHERE tenant_id=$1 AND status='sent' AND sent_at > now() - $2::interval${sentScope}`, sentParams),
-    one(`SELECT count(*)::int n FROM message_logs WHERE tenant_id=$1 AND status='failed' AND sent_at > now() - $2::interval${sentScope}`, sentParams),
-    one(`SELECT count(*)::int n FROM leads l WHERE ${ls}`, lp),
-    one(`SELECT count(*)::int n FROM pages p WHERE ${ps} AND p.status='active'`, pp),
-    one(`SELECT count(*)::int n FROM templates WHERE tenant_id=$1 AND meta_status='approved'`, [a.tenantId]),
-    one(`SELECT count(*)::int n FROM campaigns WHERE tenant_id=$1 AND created_at > now() - $2::interval`, [a.tenantId, range]),
-    q(`SELECT p.*, (SELECT count(*)::int FROM leads l WHERE l.page_id=p.id) AS lead_count FROM pages p WHERE ${ps} AND p.status='active' ORDER BY p.created_at DESC LIMIT 5`, pp),
-    q(`SELECT date_trunc($3, sent_at) AS bucket, count(*) FILTER (WHERE status='sent')::int AS sent, count(*) FILTER (WHERE status='failed')::int AS failed
-         FROM message_logs WHERE tenant_id=$1 AND sent_at > now() - $2::interval${sentScope ? ' AND sent_by_user_id=$4' : ''} GROUP BY 1 ORDER BY 1`,
-      [a.tenantId, range, range === '1 day' ? 'hour' : 'day', ...(sentScope ? [a.userId] : [])]),
-  ]);
-  const v = visibilityFor(a);
-  const out: any = {
-    usage: await workspaceUsage(a.tenantId),
-    stats: { sent: sent.n, failed: failed.n, leads: leadsCount.n, pages: pagesCount.n, approvedTemplates: templatesCount.n, campaigns: campaignsCount.n },
-    pages: recentPages.map((p) => presentPage(p, v)),
-    series,
-  };
-  if (a.role === 'customer_admin') {
-    out.team = await one(`SELECT count(*) FILTER (WHERE status='active')::int AS active, count(*) FILTER (WHERE status='invited')::int AS invited FROM users WHERE tenant_id=$1 AND role='employee'`, [a.tenantId]);
-    out.activity = await q(`SELECT al.action, al.created_at, al.actor_role, u.name, u.email FROM audit_logs al LEFT JOIN users u ON u.id=al.actor_user_id
-                             WHERE al.tenant_id=$1 AND al.actor_role='employee' ORDER BY al.created_at DESC LIMIT 10`, [a.tenantId]);
+  const pageId = req.query.page_id ? String(req.query.page_id) : null;
+  if (pageId) await assertPageAccess(a, pageId);
+  const given = Math.trunc(Number(req.query.tz_offset));
+  const offset = Math.abs(given) <= 14 * 60 ? given : 0;
+  let range: DashboardRange = (['day', 'week', 'month'] as const).find((r) => r === req.query.range) ?? 'month';
+  if (req.query.from || req.query.to) {
+    const from = String(req.query.from ?? ''), to = String(req.query.to ?? '');
+    const problem = datesProblem(from, to, offset);
+    if (problem) throw badRequest(problem);
+    range = { from, to };
   }
-  res.json(out);
+  res.json(await dashboard(a, range, pageId, offset));
 });
 
 workspace.get('/search', async (req, res) => {

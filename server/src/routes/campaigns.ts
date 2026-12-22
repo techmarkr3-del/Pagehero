@@ -10,19 +10,13 @@ import { detectPromotional } from '../lib/templateValidation.js';
 import { config } from '../config.js';
 import { pageName, presentLead, visibilityFor } from '../lib/masking.js';
 import { notify } from '../lib/notify.js';
+import { campaignScope } from '../lib/campaignScope.js';
 
 export const campaigns = Router();
 
-const ownScope = (a: Actor, params: unknown[]) => {
-  params.push(a.tenantId);
-  let s = `c.tenant_id=$${params.length}`;
-  if (a.role === 'employee' && !a.can('view_employee_activity')) { params.push(a.userId); s += ` AND c.created_by=$${params.length}`; }
-  return s;
-};
-
 async function loadCampaign(a: Actor, id: string) {
   const params: unknown[] = [id];
-  const c = await one(`SELECT c.* FROM campaigns c WHERE c.id::text=$1 AND ${ownScope(a, params)}`, params);
+  const c = await one(`SELECT c.* FROM campaigns c WHERE c.id::text=$1 AND ${campaignScope(a, params)}`, params);
   if (!c) throw notFound('Campaign not found');
   return c;
 }
@@ -35,7 +29,7 @@ campaigns.get('/', async (req, res) => {
   const rows = await q(`SELECT c.*, t.name AS template_name, u.name AS created_by_name,
                           (SELECT json_agg(json_build_object('id', p.id, 'name', p.name)) FROM campaign_pages cp JOIN pages p ON p.id=cp.page_id WHERE cp.campaign_id=c.id) AS page_names
                           FROM campaigns c JOIN templates t ON t.id=c.template_id LEFT JOIN users u ON u.id=c.created_by
-                         WHERE ${ownScope(a, params)} ORDER BY c.created_at DESC LIMIT ${limit} OFFSET ${offset}`, params);
+                         WHERE ${campaignScope(a, params)} ORDER BY c.created_at DESC LIMIT ${limit} OFFSET ${offset}`, params);
   const v = visibilityFor(a);
   res.json(rows.map((r) => ({ ...r, page_names: (r.page_names ?? []).map((p: any) => pageName(p.name, p.id, v)) })));
 });
