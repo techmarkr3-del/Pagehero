@@ -169,7 +169,6 @@ export function AppShell() {
                   </div>
                   <nav className="mt-1 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-stone-400">
                     <MenuItem to="/profile" icon={<UserRound />} onClick={() => setYou(false)}>View profile</MenuItem>
-                    {isAdmin && <MenuItem to="/referrals" icon={<Gift />} onClick={() => setYou(false)}>Invite a business</MenuItem>}
                     <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" onClick={() => setYou(false)} className={menuRow}><Headset />Help and support</a>
                     <button onClick={toggleTheme} className={menuRow}>{dark ? <Sun /> : <Moon />}{dark ? 'Light mode' : 'Dark mode'}</button>
                   </nav>
