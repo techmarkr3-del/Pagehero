@@ -16,7 +16,7 @@ import { Inbox } from './pages/app/Inbox';
 import { Library } from './pages/app/Library';
 import { CampaignDetail, CampaignList, CampaignWizard } from './pages/app/Campaigns';
 import { Logs } from './pages/app/Logs';
-import { Activity, Billing, Profile, Referrals } from './pages/app/Account';
+import { Activity, Billing, Profile, Referrals, SettingsPage } from './pages/app/Account';
 import { Employees } from './pages/app/Team';
 import { AdminAccount, AdminAccounts, AdminAudit, AdminLayout, AdminLogin, AdminOverview, AdminPayments, AdminPlans, AdminSettings } from './pages/admin/Admin';
 
@@ -85,6 +85,7 @@ export default function App() {
         <Route path="/campaigns/:id" element={<Need any={['view_campaign_results']} what="campaign results"><CampaignDetail /></Need>} />
         <Route path="/logs" element={<Need any={['view_logs']} what="message logs"><Logs /></Need>} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="/referrals" element={<AdminOnly><Referrals /></AdminOnly>} />
         <Route path="/employees" element={<AdminOnly><Employees /></AdminOnly>} />
         {/* What employees can see is now set on each employee. Old links land there. */}

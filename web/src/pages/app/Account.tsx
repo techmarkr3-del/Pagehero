@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, Pencil, Upload, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
@@ -44,6 +44,79 @@ export function Referrals() {
 }
 
 export function Profile() {
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      <ProfileHeader />
+      <UsageTiles />
+      <AccountRows />
+    </div>
+  );
+}
+
+/** Account settings: your email, password and Facebook Pages. */
+export function SettingsPage() {
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      <PageHeader title="Settings" />
+      <AccountRows />
+    </div>
+  );
+}
+
+/** Your picture, name and email, with Edit beside the name. */
+function ProfileHeader() {
+  const { me } = useAuth();
+  const [editing, setEditing] = useState(false);
+  if (!me) return null;
+  const premium = me.subscription?.status === 'active';
+  const name = me.user.name || me.user.email;
+  return (
+    <div className="flex items-center gap-5 pb-2 pt-2">
+      <button type="button" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile picture" className="shrink-0 rounded-full">
+        <PremiumFrame on={premium} title={`${me.tenant.plan_name} plan`}><Avatar name={name} src={me.user.avatar} size={80} /></PremiumFrame>
+      </button>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="truncate text-2xl font-semibold tracking-tight">{me.user.name || 'Add your name'}</h1>
+          <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1.5 rounded-md bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"><Pencil className="h-3.5 w-3.5" />Edit</button>
+          {premium && <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"><Crown className="h-3.5 w-3.5" />{me.tenant.plan_name}</span>}
+        </div>
+        <p className="muted mt-1 truncate text-sm">{me.user.email}</p>
+        <p className="muted mt-0.5 truncate text-xs">{me.user.role === 'customer_admin' ? 'Owner' : 'Employee'}{me.tenant?.name ? ` · ${me.tenant.name}` : ''}</p>
+      </div>
+      {editing && <ProfileEditor onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+const compact = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n ?? 0);
+
+/** Messages left this cycle, with a way to get more. */
+function UsageTiles() {
+  const { me, isAdmin } = useAuth();
+  if (!me) return null;
+  const { used, limit } = me.usage;
+  const left = Math.max(0, limit - used);
+  const pctLeft = limit ? Math.round((left / limit) * 100) : 0;
+  return (
+    <div>
+      <div className="card flex flex-col p-5">
+        <p className="muted flex items-center gap-2 text-sm"><MessageSquare className="h-4 w-4" />Messages</p>
+        <div className="mt-4 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xl font-semibold tabular-nums">{compact(left)} left</p>
+            <p className="muted text-xs">{pctLeft}% of {fmt(limit)} this cycle</p>
+          </div>
+          {isAdmin && <Link to="/billing" className="shrink-0 rounded-lg bg-stone-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 dark:bg-white dark:text-stone-900 dark:hover:bg-stone-200">{me.subscription?.status === 'active' ? 'Get more' : 'Upgrade'}</Link>}
+        </div>
+        <span className="relative mt-4 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700" title={`${fmt(used)} of ${fmt(limit)} used`}><span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out ${100 - pctLeft > 90 ? 'bg-rose-500' : 100 - pctLeft > 75 ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${Math.max(100 - pctLeft, used ? 2 : 0)}%` }} /></span>
+      </div>
+    </div>
+  );
+}
+
+/** Email, password and Facebook Pages, one card each, opening in place. */
+function AccountRows() {
   const { me, refresh, can } = useAuth();
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
@@ -55,82 +128,50 @@ export function Profile() {
     e?.preventDefault(); setErr({ ...err, [k]: '' }); setMsg({ ...msg, [k]: '' });
     try { await fn(); setMsg({ ...msg, [k]: ok }); setOpen(null); refresh(); } catch (x: any) { setErr({ ...err, [k]: x.message }); }
   };
+  const connected = (pages.data ?? []).filter((p) => p.status === 'active').length;
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <PageHeader title="Profile" />
-      <ProfileCard />
-      <Card pad={false}>
-        <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-          <Row label="Email" value={me?.user.email} action={open === 'email' ? null : <RowButton onClick={() => setOpen('email')}>Change</RowButton>}>
-            {open === 'email' && (
-              <form onSubmit={run('email', () => api.post('/api/profile/email', { email }), 'Check the new inbox for a confirmation link.')} className="mt-3">
-                <div className="flex gap-2"><input className="input" type="email" placeholder="new@email.com" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button></div>
-                <p className="muted mt-1.5 text-xs">We'll email a link to the new address. Nothing changes until you click it.</p>
-              </form>
-            )}
-            {msg.email && <p className="mt-2 text-sm text-emerald-600">{msg.email}</p>}<ErrorNote error={err.email} />
-          </Row>
-          <Row label="Password" value="••••••••" action={open === 'pw' ? null : <RowButton onClick={() => setOpen('pw')}>Change</RowButton>}>
-            {open === 'pw' && (
-              <form onSubmit={run('pw', () => api.post('/api/profile/password', pw), 'Password updated. Other sessions were signed out.')} className="mt-3 space-y-2">
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input className="input" type="password" placeholder="Current password" aria-label="Current password" autoFocus value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} required />
-                  <input className="input" type="password" placeholder="New password (8+ characters)" aria-label="New password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required />
-                </div>
-                <div className="flex flex-wrap items-center gap-2"><Button>Update</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
-                  <button type="button" className="ml-auto text-sm text-brand-600" onClick={() => run('pw', () => api.post('/api/profile/password-reset-email'), 'Reset link sent to your email.')()}>Email me a reset link</button></div>
-              </form>
-            )}
-            {msg.pw && <p className="mt-2 text-sm text-emerald-600">{msg.pw}</p>}<ErrorNote error={err.pw} />
-          </Row>
-          {can('view_pages') && <Row label="Facebook" value={`${(pages.data ?? []).filter((p) => p.status === 'active').length} Pages connected`}
-            action={<Link to="/pages" className="text-sm font-medium text-brand-600">{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
-        </ul>
-      </Card>
-    </div>
-  );
-}
-
-function Row({ label, value, action, children }: { label: string; value?: ReactNode; action?: ReactNode; children?: ReactNode }) {
-  return (
-    <li className="px-5 py-3.5">
-      <div className="flex items-center gap-3 text-sm"><span className="w-24 shrink-0 text-stone-500 dark:text-stone-400">{label}</span><span className="min-w-0 flex-1 truncate">{value}</span>{action}</div>
-      {children}
-    </li>
-  );
-}
-const RowButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className="text-sm font-medium text-brand-600">{children}</button>;
-
-/** Who you are, at a glance. The pencil opens the editor for your name and picture. */
-function ProfileCard() {
-  const { me } = useAuth();
-  const [editing, setEditing] = useState(false);
-  if (!me) return null;
-  const name = me.user.name || me.user.email;
-  const role = me.user.role === 'customer_admin' ? 'Owner' : 'Employee';
-  const premium = me.subscription?.status === 'active';
-  return (
-    <Card>
-      <div className="flex items-center gap-3">
-        <button type="button" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile picture" className="shrink-0 rounded-full">
-          <PremiumFrame on={premium} title={`${me.tenant.plan_name} plan`}><Avatar name={name} src={me.user.avatar} size={44} /></PremiumFrame>
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 font-semibold"><span className="truncate">{me.user.name || 'Add your name'}</span>
-            <button type="button" onClick={() => setEditing(true)} title="Edit profile" aria-label="Edit profile" className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-stone-400 transition-colors hover:bg-stone-100 hover:text-brand-600 dark:hover:bg-stone-800"><Pencil className="h-3.5 w-3.5" /></button></p>
-          <p className="muted flex items-center gap-2 truncate text-xs"><Badge tone={me.user.role === 'customer_admin' ? 'green' : undefined}>{role}</Badge>{me.tenant?.name && <span className="truncate">{me.tenant.name}</span>}</p>
-        </div>
-        {/* A paid plan earns the crown; anyone else gets a way to upgrade. */}
-        {premium ? (
-          <Link to="/billing" title={`${me.tenant.plan_name} plan`} className="flex shrink-0 items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"><Crown className="h-3.5 w-3.5" />{me.tenant.plan_name}</Link>
-        ) : me.user.role === 'customer_admin' && (
-          <Link to="/billing" className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-300 hover:bg-amber-50 dark:text-amber-300 dark:ring-amber-500/40 dark:hover:bg-amber-500/10"><Crown className="h-3.5 w-3.5" />Go premium</Link>
+    <>
+      <SettingCard title="Email" text={me?.user.email} action={open !== 'email' && <ActionButton onClick={() => setOpen('email')}>Change</ActionButton>}>
+        {open === 'email' && (
+          <form onSubmit={run('email', () => api.post('/api/profile/email', { email }), 'Check the new inbox for a confirmation link.')}>
+            <div className="flex gap-2"><input className="input" type="email" placeholder="new@email.com" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button></div>
+            <p className="muted mt-1.5 text-xs">We'll email a link to the new address. Nothing changes until you click it.</p>
+          </form>
         )}
-      </div>
-      {editing && <ProfileEditor onClose={() => setEditing(false)} />}
-    </Card>
+        {msg.email && <p className="text-sm text-emerald-600">{msg.email}</p>}<ErrorNote error={err.email} />
+      </SettingCard>
+      <SettingCard title="Password" text="Change the password you sign in with." action={open !== 'pw' && <ActionButton onClick={() => setOpen('pw')}>Change</ActionButton>}>
+        {open === 'pw' && (
+          <form onSubmit={run('pw', () => api.post('/api/profile/password', pw), 'Password updated. Other sessions were signed out.')} className="space-y-2">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input className="input" type="password" placeholder="Current password" aria-label="Current password" autoFocus value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} required />
+              <input className="input" type="password" placeholder="New password (8+ characters)" aria-label="New password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required />
+            </div>
+            <div className="flex flex-wrap items-center gap-2"><Button>Update</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
+              <button type="button" className="ml-auto text-sm text-brand-600" onClick={() => run('pw', () => api.post('/api/profile/password-reset-email'), 'Reset link sent to your email.')()}>Email me a reset link</button></div>
+          </form>
+        )}
+        {msg.pw && <p className="text-sm text-emerald-600">{msg.pw}</p>}<ErrorNote error={err.pw} />
+      </SettingCard>
+      {can('view_pages') && <SettingCard title="Facebook Pages" text={`${connected} ${connected === 1 ? 'Page' : 'Pages'} connected to Page Hero.`}
+        action={<Link to="/pages" className={actionClass}>{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
+    </>
   );
 }
+
+function SettingCard({ title, text, action, children }: { title: string; text?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <section className="card px-5 py-4">
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1"><h2 className="font-semibold">{title}</h2>{text && <p className="muted mt-0.5 truncate text-sm">{text}</p>}</div>
+        {action}
+      </div>
+      {children && <div className="mt-3 empty:hidden">{children}</div>}
+    </section>
+  );
+}
+const actionClass = 'shrink-0 rounded-lg border border-stone-200 bg-white px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
+const ActionButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className={actionClass}>{children}</button>;
 
 /** Edit your name and picture: upload and crop a photo, or pick an animal avatar. Nothing is saved until Save. */
 function ProfileEditor({ onClose }: { onClose: () => void }) {
