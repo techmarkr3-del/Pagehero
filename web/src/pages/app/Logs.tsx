@@ -4,29 +4,11 @@ import { Check, ChevronDown, ScrollText, X } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Card, Collapse, CopyButton, Empty, Loading, PageHeader, SlideTabs } from '../../components/ui';
-import { dt, fmt } from '../../lib/format';
+import { byDay, dt, fmt } from '../../lib/format';
 import { PagePicker } from './Dashboard';
 
 type Status = '' | 'sent' | 'failed';
 const SIZE = 50;
-
-/** "Today", "Yesterday" or the date, for the heading above each day's messages. */
-function dayLabel(d: Date) {
-  const now = new Date();
-  const back = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n).toDateString();
-  if (d.toDateString() === back(0)) return 'Today';
-  if (d.toDateString() === back(1)) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } as const : {}) });
-}
-
-function byDay(items: any[]) {
-  const days: { label: string; items: any[] }[] = [];
-  for (const l of items) {
-    const label = dayLabel(new Date(l.sent_at));
-    if (days.at(-1)?.label === label) days.at(-1)!.items.push(l); else days.push({ label, items: [l] });
-  }
-  return days;
-}
 
 export function Logs() {
   const { can } = useAuth();
@@ -54,7 +36,7 @@ export function Logs() {
             body={status === 'failed' ? 'Everything you sent was accepted.' : status || page ? 'Try another status or Page.' : 'Replies and campaign messages show up here once you send them.'} />
         ) : (
           <div className={`transition-opacity duration-150 ${loading ? 'opacity-60' : ''}`}>
-            {byDay(data.items).map((d) => (
+            {byDay<any>(data.items, (l) => l.sent_at).map((d) => (
               <section key={d.label} className="border-stone-200 not-last:border-b dark:border-stone-800">
                 <h2 className="muted border-b border-stone-200 bg-stone-50 px-4 py-2 text-xs font-medium sm:px-5 dark:border-stone-800 dark:bg-stone-950/40">{d.label}</h2>
                 <ul className="divide-y divide-stone-200 dark:divide-stone-800">

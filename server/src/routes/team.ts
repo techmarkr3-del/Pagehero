@@ -326,11 +326,32 @@ team.post('/employees/preview', async (req, res) => {
   res.json({ preview: presentLead({ ...sample, labels: [] }, visibilityFor(hypothetical)) });
 });
 
+/** The tabs of the Activity log, each by the first part of an action's name ("auth.login" → "auth"). */
+const ACTIVITY_GROUPS: Record<string, string[]> = {
+  sign_ins: ['auth'],
+  team: ['employee', 'access_template'],
+  messaging: ['campaign', 'template', 'lead', 'page'],
+  account: ['account', 'profile', 'payment'],
+};
 team.get('/audit', async (req, res) => {
   const a = req.actor!;
   const { limit, offset } = pageQuery(req.query);
-  const rows = await q(`SELECT al.id, al.action, al.actor_role, al.resource_type, al.resource_id, al.metadata_json, al.ip_address, al.created_at, u.name AS actor_name, u.email AS actor_email
-                          FROM audit_logs al LEFT JOIN users u ON u.id=al.actor_user_id
-                         WHERE al.tenant_id=$1 AND al.actor_role <> 'super_admin' ORDER BY al.created_at DESC LIMIT ${limit} OFFSET ${offset}`, [a.tenantId]);
-  res.json(rows);
+  const params: unknown[] = [a.tenantId];
+  let where = `al.tenant_id=$1 AND al.actor_role <> 'super_admin'`;
+  if (req.query.group) {
+    const group = String(req.query.group);
+    if (!Object.hasOwn(ACTIVITY_GROUPS, group)) throw badRequest('Unknown group');
+    params.push(ACTIVITY_GROUPS[group]); where += ` AND split_part(al.action, '.', 1) = ANY($${params.length})`;
+  }
+  const total = (await one(`SELECT count(*)::int n FROM audit_logs al WHERE ${where}`, params)).n;
+  // target_name is who or what the action was done to: an employee, lead, Page or campaign.
+  const items = await q(`SELECT al.id, al.action, al.actor_role, al.metadata_json, al.ip_address, al.user_agent, al.created_at,
+                                u.name AS actor_name, u.email AS actor_email, u.avatar AS actor_avatar, COALESCE(tu.name, l.name, p.name, c.name) AS target_name
+                           FROM audit_logs al LEFT JOIN users u ON u.id=al.actor_user_id
+                           LEFT JOIN users tu ON al.resource_type='user' AND tu.id::text=al.resource_id AND tu.tenant_id=al.tenant_id
+                           LEFT JOIN leads l ON al.resource_type='lead' AND l.id::text=al.resource_id AND l.tenant_id=al.tenant_id
+                           LEFT JOIN pages p ON al.resource_type='page' AND p.id::text=al.resource_id AND p.tenant_id=al.tenant_id
+                           LEFT JOIN campaigns c ON al.resource_type='campaign' AND c.id::text=al.resource_id AND c.tenant_id=al.tenant_id
+                          WHERE ${where} ORDER BY al.created_at DESC, al.id DESC LIMIT ${limit} OFFSET ${offset}`, params);
+  res.json({ total, items });
 });
