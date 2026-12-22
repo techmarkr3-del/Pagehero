@@ -6,7 +6,7 @@ import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { getSound, previewSound, setSound, SOUNDS, type SoundKind } from '../../lib/sounds';
+import { customSound, getSound, MAX_CLIP_SECONDS, previewSound, removeSound, setSound, SOUNDS, uploadSound, type SoundKind } from '../../lib/sounds';
 import { Avatar, Badge, PremiumFrame, Button, Card, Collapse, CopyButton, ErrorNote, Field, Fill, Modal, PageHeader, Loading, Presence, Stat, StatusBadge, Swap, Tabs } from '../../components/ui';
 import { ago, dt, fmt, money } from '../../lib/format';
 
@@ -156,24 +156,47 @@ function AccountRows() {
           <SoundRow kind="message" label="New messages" />
           <SoundRow kind="notification" label="Notifications" />
         </div>
+        <p className="muted mt-3 text-xs">Your own sound can be any audio file up to 10 MB. The first {MAX_CLIP_SECONDS} seconds play.</p>
       </SettingCard>
     </>
   );
 }
 
-/** Pick the sound for one kind of alert. Choosing one plays it. */
+/** Pick the sound for one kind of alert, or upload one. Choosing a sound plays it. */
 function SoundRow({ kind, label }: { kind: SoundKind; label: string }) {
   const [sound, setChoice] = useState(() => getSound(kind));
-  const pick = (key: string) => { setSound(kind, key); setChoice(key); previewSound(key); };
+  const [own, setOwn] = useState(() => customSound(kind));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const sync = () => { setChoice(getSound(kind)); setOwn(customSound(kind)); };
+  const pick = (key: string) => { setErr(null); setSound(kind, key); setChoice(key); previewSound(kind, key); };
+  const upload = async (file?: File) => {
+    if (!file) return;
+    setErr(null); setBusy(true);
+    try { await uploadSound(kind, file); sync(); previewSound(kind, 'custom'); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  };
+  const linkClass = 'text-xs text-brand-600 hover:underline disabled:opacity-50';
   return (
-    <div className="flex items-center gap-2 py-2.5 last:pb-0">
-      <label htmlFor={`sound-${kind}`} className="min-w-0 flex-1 text-sm">{label}</label>
-      <select id={`sound-${kind}`} className="input !w-36" value={sound} onChange={(e) => pick(e.target.value)}>
-        {SOUNDS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-        <option value="none">No sound</option>
-      </select>
-      <button type="button" disabled={sound === 'none'} onClick={() => previewSound(sound)} title="Play sound" aria-label={`Play the sound for ${label.toLowerCase()}`}
-        className="rounded-lg p-2 text-stone-500 transition-colors hover:bg-stone-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-stone-800"><Volume2 className="h-4 w-4" /></button>
+    <div className="py-2.5 last:pb-0">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <label htmlFor={`sound-${kind}`} className="block text-sm">{label}</label>
+          <div className="mt-0.5 flex gap-3">
+            <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} aria-label={`${own ? 'Replace your' : 'Upload your own'} sound for ${label.toLowerCase()}`} className={linkClass}>{busy ? 'Saving…' : own ? 'Replace' : 'Upload your own'}</button>
+            {own && !busy && <button type="button" onClick={() => { setErr(null); removeSound(kind); sync(); }} aria-label={`Remove your sound for ${label.toLowerCase()}`} className={linkClass}>Remove</button>}
+          </div>
+          <input ref={fileRef} type="file" accept="audio/*" hidden aria-label={`Sound file for ${label.toLowerCase()}`} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+        </div>
+        <select id={`sound-${kind}`} className="input !w-36 truncate" value={sound} onChange={(e) => pick(e.target.value)}>
+          {own && <option value="custom">{own.name}</option>}
+          {SOUNDS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          <option value="none">No sound</option>
+        </select>
+        <button type="button" disabled={sound === 'none'} onClick={() => previewSound(kind, sound)} title="Play sound" aria-label={`Play the sound for ${label.toLowerCase()}`}
+          className="rounded-lg p-2 text-stone-500 transition-colors hover:bg-stone-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-stone-800"><Volume2 className="h-4 w-4" /></button>
+      </div>
+      <ErrorNote error={err} />
     </div>
   );
 }
