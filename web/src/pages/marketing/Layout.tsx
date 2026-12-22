@@ -13,7 +13,7 @@ export function MarketingLayout() {
   return (
     <div className="min-h-full bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-hair bg-paper/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-6">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-6 px-6">
           <Link to="/" className="text-ink"><Logo /></Link>
           <nav className="hidden items-center text-sm md:flex">
             <a href="/#features" className={navLink}>Features</a>
@@ -26,14 +26,14 @@ export function MarketingLayout() {
               className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-paper-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
               {dark ? <Sun className="h-4 w-4" strokeWidth={1.75} /> : <Moon className="h-4 w-4" strokeWidth={1.75} />}
             </button>
-            <Link to="/auth" className={`${navLink} text-sm`}>Sign in</Link>
-            <Link to="/auth?tab=signup" className="inline-flex h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper">Start free trial</Link>
+            <Link to="/auth" className={`${navLink} whitespace-nowrap text-sm`}>Sign in</Link>
+            <Link to="/auth?tab=signup" className="hidden h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper sm:inline-flex">Start free trial</Link>
           </div>
         </div>
       </header>
       <Outlet />
       <footer className="border-t border-hair">
-        <div className="mx-auto grid max-w-6xl gap-12 px-6 py-16 md:grid-cols-4">
+        <div className="mx-auto grid max-w-[1280px] gap-12 px-6 py-16 md:grid-cols-4">
           <div className="md:col-span-2">
             <Logo />
             <p className="mt-4 max-w-sm text-sm leading-6 text-ink-2">One workspace for every Facebook Page you run: a shared Messenger inbox, labelled leads, and Utility updates sent at a steady pace.</p>
@@ -56,7 +56,7 @@ export function MarketingLayout() {
             </ul>
           </div>
         </div>
-        <div className="mx-auto max-w-6xl border-t border-hair px-6 py-6 text-xs text-ink-3">© {new Date().getFullYear()} Page Hero. All rights reserved.</div>
+        <div className="mx-auto max-w-[1280px] border-t border-hair px-6 py-6 text-xs text-ink-3">© {new Date().getFullYear()} Page Hero. All rights reserved.</div>
       </footer>
       <SupportWidget number={support.data?.whatsapp} email={support.data?.email} />
     </div>
