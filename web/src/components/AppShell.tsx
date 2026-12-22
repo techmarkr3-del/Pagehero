@@ -9,6 +9,7 @@ import { Avatar, Fill, Logo, PremiumFrame, Swap, useDismiss, usePresence } from 
 import { ago, fmt } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
+import { ring, unlockSounds } from '../lib/sounds';
 
 interface Item { to: string; label: string; icon: ReactNode; show?: boolean }
 
@@ -39,9 +40,16 @@ export function AppShell() {
   const notes = useApi<any[]>('/api/notifications');
   const alertsApi = useApi<{ kind: string; count: number }[]>('/api/alerts');
   const unreadChats = useApi<any>(can('view_inbox') ? '/api/leads?unread=true&limit=1' : null);
-  useRealtime('notification', () => { notes.reload(); refresh(); });
-  useRealtime('message', () => { unreadChats.reload(); alertsApi.reload(); });
   const loc = useLocation();
+  useEffect(unlockSounds, []);
+  // Every session in the workspace hears about a notification, so ring only for one meant for this person.
+  useRealtime('notification', (n) => { notes.reload(); refresh(); if (!n.user_id || n.user_id === me?.user.id) ring('notification'); });
+  useRealtime('message', ({ lead, message }) => {
+    unreadChats.reload(); alertsApi.reload();
+    // No sound for the chat already being read.
+    const reading = document.hasFocus() && loc.pathname.startsWith('/inbox') && new URLSearchParams(loc.search).get('lead') === lead.id;
+    if (message?.direction === 'in' && !reading) ring('message');
+  });
   const bellRef = useDismiss(bell, () => setBell(false));
   const [you, setYou] = useState(false);
   const youRef = useDismiss(you, () => setYou(false));

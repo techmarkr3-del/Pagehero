@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Volume2, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
+import { getSound, previewSound, setSound, SOUNDS, type SoundKind } from '../../lib/sounds';
 import { Avatar, Badge, PremiumFrame, Button, Card, Collapse, CopyButton, ErrorNote, Field, Fill, Modal, PageHeader, Loading, Presence, Stat, StatusBadge, Swap, Tabs } from '../../components/ui';
 import { ago, dt, fmt, money } from '../../lib/format';
 
@@ -47,8 +48,9 @@ export function Profile() {
   const { hash } = useLocation();
   // The picture menu's Settings item links to /profile#account.
   useEffect(() => { if (hash === '#account') document.getElementById('account')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [hash]);
+  // The space at the bottom on phones keeps the support button off the last card.
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-3xl space-y-4 pb-16 lg:pb-0">
       <ProfileHeader />
       <UsageTiles />
       <div id="account" className="scroll-mt-20 space-y-4"><AccountRows /></div>
@@ -149,7 +151,30 @@ function AccountRows() {
       </SettingCard>
       {can('view_pages') && <SettingCard title="Facebook Pages" text={`${connected} ${connected === 1 ? 'Page' : 'Pages'} connected to Page Hero.`}
         action={<Link to="/pages" className={actionClass}>{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
+      <SettingCard title="Sounds" text="Saved on this device.">
+        <div className="divide-y divide-stone-100 dark:divide-stone-800">
+          <SoundRow kind="message" label="New messages" />
+          <SoundRow kind="notification" label="Notifications" />
+        </div>
+      </SettingCard>
     </>
+  );
+}
+
+/** Pick the sound for one kind of alert. Choosing one plays it. */
+function SoundRow({ kind, label }: { kind: SoundKind; label: string }) {
+  const [sound, setChoice] = useState(() => getSound(kind));
+  const pick = (key: string) => { setSound(kind, key); setChoice(key); previewSound(key); };
+  return (
+    <div className="flex items-center gap-2 py-2.5 last:pb-0">
+      <label htmlFor={`sound-${kind}`} className="min-w-0 flex-1 text-sm">{label}</label>
+      <select id={`sound-${kind}`} className="input !w-36" value={sound} onChange={(e) => pick(e.target.value)}>
+        {SOUNDS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+        <option value="none">No sound</option>
+      </select>
+      <button type="button" disabled={sound === 'none'} onClick={() => previewSound(sound)} title="Play sound" aria-label={`Play the sound for ${label.toLowerCase()}`}
+        className="rounded-lg p-2 text-stone-500 transition-colors hover:bg-stone-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-stone-800"><Volume2 className="h-4 w-4" /></button>
+    </div>
   );
 }
 
