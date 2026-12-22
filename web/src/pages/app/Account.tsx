@@ -113,7 +113,7 @@ function UsageTiles() {
             <p className="text-xl font-semibold tabular-nums">{compact(left)} left</p>
             <p className="muted text-xs">{pctLeft}% of {fmt(limit)} this cycle</p>
           </div>
-          {isAdmin && <Link to="/billing" className="shrink-0 rounded-lg bg-stone-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 dark:bg-white dark:text-stone-900 dark:hover:bg-stone-200">{me.subscription?.status === 'active' ? 'Top up' : 'Upgrade'}</Link>}
+          {isAdmin && <Link to="/billing" className="shrink-0 rounded-lg bg-stone-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 dark:bg-white dark:text-stone-900 dark:hover:bg-stone-200">{me.subscription?.status === 'active' ? 'Get more' : 'Upgrade'}</Link>}
         </div>
       </div>
       <div className="card flex min-h-40 flex-col p-5">
