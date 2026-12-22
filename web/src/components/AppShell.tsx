@@ -30,6 +30,9 @@ export function AppShell() {
   useRealtime('message', () => unreadChats.reload());
   const loc = useLocation();
   const bellRef = useDismiss(bell, () => setBell(false));
+  const [you, setYou] = useState(false);
+  const youRef = useDismiss(you, () => setYou(false));
+  const youPanel = usePresence(you);
   const bellPanel = usePresence(bell);
   const drawer = usePresence(mobile);
   // A new screen starts at the top, not where the last one was scrolled to.
@@ -68,6 +71,7 @@ export function AppShell() {
   ];
   const unread = (notes.data ?? []).filter((n) => !n.read_at).length;
   const chats = unreadChats.data?.total ?? 0;
+  const premium = me.subscription?.status === 'active';
   const pct = me.usage.limit ? Math.min(100, Math.round((me.usage.used / me.usage.limit) * 100)) : 0;
 
   const sidebar = (
@@ -95,27 +99,6 @@ export function AppShell() {
           </div>
         ))}
       </nav>
-      <div className="border-t border-stone-200 p-3 dark:border-stone-800">
-        {/* Your picture and name open your profile; the meter is the team's messages this cycle. */}
-        <NavLink to="/profile" title="Your profile" onClick={() => setMobile(false)}
-          className={({ isActive }) => `group block rounded-xl border p-3 transition-colors ${isActive ? 'border-stone-300 bg-stone-50 dark:border-stone-700 dark:bg-stone-800/60' : 'border-stone-200 hover:border-stone-300 hover:bg-stone-50 dark:border-stone-800 dark:hover:border-stone-700 dark:hover:bg-stone-800/40'}`}>
-          <span className="flex items-center gap-2.5">
-            <PremiumFrame on={me.subscription?.status === 'active'} title={`${me.tenant?.plan_name} plan`}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={30} /></PremiumFrame>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium leading-tight">{me.user.name || 'You'}</span>
-              <span className="muted block truncate text-xs leading-tight">{me.tenant?.plan_name ? `${me.tenant.plan_name} plan` : me.user.email}</span>
-            </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-stone-400 transition-transform group-hover:translate-x-0.5" />
-          </span>
-          <span className="mt-3 block" title={`${fmt(me.usage.used)} of ${fmt(me.usage.limit)} messages used this cycle`}>
-            <span className="flex items-baseline justify-between text-[11px]">
-              <span className="text-stone-500 dark:text-stone-400">Messages</span>
-              <span className="tabular-nums text-stone-600 dark:text-stone-300"><b className="font-medium text-stone-900 dark:text-white">{short(me.usage.used)}</b> / {short(me.usage.limit)}</span>
-            </span>
-            <span className="relative mt-1.5 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : pct > 75 ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${Math.max(pct, me.usage.used ? 2 : 0)}%` }} /></span>
-          </span>
-        </NavLink>
-      </div>
     </aside>
   );
 
@@ -150,6 +133,29 @@ export function AppShell() {
                       </Link>
                     ))}
                   </div>
+                </div>
+              )}
+            </div>
+            {/* Your picture, top right: who you are, your plan and this cycle's messages, and a way to your profile. */}
+            <div className="relative" ref={youRef}>
+              <button onClick={() => setYou(!you)} title="Your profile" aria-label="Your profile" aria-expanded={you} className="ml-1 grid place-items-center rounded-full transition-opacity hover:opacity-90">
+                <PremiumFrame on={premium}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={30} /></PremiumFrame>
+              </button>
+              {youPanel.shown && (
+                <div className={`card absolute right-0 z-30 mt-2 w-72 origin-top-right overflow-hidden ${youPanel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
+                  <div className="flex items-center gap-3 p-4">
+                    <PremiumFrame on={premium}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={40} /></PremiumFrame>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{me.user.name || 'You'}</p>
+                      <p className="muted truncate text-xs">{me.user.email}</p>
+                    </div>
+                  </div>
+                  <div className="border-t border-stone-100 px-4 py-3 dark:border-stone-800" title={`${fmt(me.usage.used)} of ${fmt(me.usage.limit)} messages used this cycle`}>
+                    <p className="flex items-baseline justify-between text-xs"><span className="muted">{me.tenant?.plan_name ? `${me.tenant.plan_name} plan · messages` : 'Messages'}</span>
+                      <span className="tabular-nums"><b className="font-medium">{short(me.usage.used)}</b> <span className="muted">/ {short(me.usage.limit)}</span></span></p>
+                    <span className="relative mt-2 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : pct > 75 ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${Math.max(pct, me.usage.used ? 2 : 0)}%` }} /></span>
+                  </div>
+                  <Link to="/profile" onClick={() => setYou(false)} className="flex items-center justify-between border-t border-stone-100 px-4 py-3 text-sm font-medium hover:bg-stone-50 dark:border-stone-800 dark:hover:bg-stone-800">View profile<ChevronRight className="h-4 w-4 text-stone-400" /></Link>
                 </div>
               )}
             </div>
