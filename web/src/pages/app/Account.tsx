@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, Pencil, Settings, Upload, Wallet, X, ChevronRight } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, Pencil, Upload, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
@@ -48,15 +48,23 @@ export function Profile() {
     <div className="mx-auto max-w-2xl space-y-4">
       <PageHeader title="Profile" />
       <ProfileCard />
-      <Link to="/settings" className="card flex items-center gap-3 px-5 py-4 text-sm transition-colors hover:bg-stone-50 dark:hover:bg-stone-800/50">
-        <Settings className="h-4 w-4 text-stone-400" /><span className="flex-1"><span className="block font-medium">Settings</span><span className="muted block text-xs">Email, password and Facebook Pages</span></span><ChevronRight className="h-4 w-4 text-stone-400" />
-      </Link>
+      <AccountRows />
     </div>
   );
 }
 
-/** Account settings: sign-in details, connections, appearance and sign out. */
+/** Account settings: your email, password and Facebook Pages. */
 export function SettingsPage() {
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      <PageHeader title="Settings" />
+      <AccountRows />
+    </div>
+  );
+}
+
+/** Email, password and Facebook Pages as rows that open in place. */
+function AccountRows() {
   const { me, refresh, can } = useAuth();
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
@@ -69,8 +77,6 @@ export function SettingsPage() {
     try { await fn(); setMsg({ ...msg, [k]: ok }); setOpen(null); refresh(); } catch (x: any) { setErr({ ...err, [k]: x.message }); }
   };
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <PageHeader title="Settings" />
       <Card pad={false}>
         <ul className="divide-y divide-stone-100 dark:divide-stone-800">
           <Row label="Email" value={me?.user.email} action={open === 'email' ? null : <RowButton onClick={() => setOpen('email')}>Change</RowButton>}>
@@ -99,7 +105,6 @@ export function SettingsPage() {
             action={<Link to="/pages" className="text-sm font-medium text-brand-600">{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
         </ul>
       </Card>
-    </div>
   );
 }
 
