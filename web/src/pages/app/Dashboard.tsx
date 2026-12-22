@@ -216,17 +216,18 @@ function Attention({ data, openChats, renewsAt }: { data: any; openChats: () => 
   if (usage.limit > 0 && usage.remaining < usage.limit * 0.1) items.push({ text: `Only ${fmt(usage.remaining)} messages left this cycle`, to: '/billing' });
   if (days !== null && days <= 7) items.push({ text: days < 0 ? 'Your plan has expired' : days === 0 ? 'Your plan ends today' : `Your plan ends in ${plural(days, 'day')}`, to: '/billing' });
   const { isAdmin } = useAuth();
-  const cls = 'flex w-full items-center gap-2.5 px-4 py-2 text-left hover:bg-amber-100/60 dark:hover:bg-amber-500/10';
+  // Small chips in the card style: an amber dot carries the warning, the text stays in the normal ink.
+  const cls = 'group inline-flex items-center gap-2 rounded-full border border-stone-200 bg-surface py-1.5 pl-2.5 pr-3 text-sm text-stone-700 shadow-sm dark:bg-stone-900 transition hover:border-amber-300 hover:text-stone-900 dark:border-stone-800 dark:text-stone-200 dark:hover:border-amber-500/40 dark:hover:text-white';
   if (!items.length) return null;
   return (
-    <div className="divide-y divide-amber-200/70 overflow-hidden rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-900 dark:divide-amber-500/20 dark:border-amber-500/25 dark:bg-amber-500/5 dark:text-amber-200">
+    <div className="flex flex-wrap items-center gap-2" role="list" aria-label="Needs your attention">
       {items.map((i) => {
-        const body = <><AlertTriangle className="h-4 w-4 shrink-0" /><span className="flex-1">{i.text}</span></>;
-        const arrow = <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />;
-        if (typeof i.to !== 'string') return <button key={i.text} onClick={i.to} className={cls}>{body}{arrow}</button>;
+        const body = <><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"><AlertTriangle className="h-3 w-3" /></span><span>{i.text}</span></>;
+        const arrow = <ChevronRight className="h-3.5 w-3.5 shrink-0 text-stone-400 transition group-hover:translate-x-0.5" />;
+        if (typeof i.to !== 'string') return <button key={i.text} role="listitem" onClick={i.to} className={cls}>{body}{arrow}</button>;
         // Employees can't open Billing, so they only see the note.
-        if (i.to === '/billing' && !isAdmin) return <p key={i.text} className="flex items-center gap-2.5 px-4 py-2">{body}</p>;
-        return <Link key={i.text} to={i.to} className={cls}>{body}{arrow}</Link>;
+        if (i.to === '/billing' && !isAdmin) return <span key={i.text} role="listitem" className={cls.replace('group ', '')}>{body}</span>;
+        return <Link key={i.text} role="listitem" to={i.to} className={cls}>{body}{arrow}</Link>;
       })}
     </div>
   );
