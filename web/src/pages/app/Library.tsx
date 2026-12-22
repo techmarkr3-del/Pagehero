@@ -6,7 +6,7 @@ import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Badge, Button, Empty, ErrorNote, Loading, Modal, PageHeader, Pop, Presence, SlideTabs, Spinner, statusTone, useDismiss } from '../../components/ui';
 import { CHIP } from '../../components/MessageEditor';
-import { fmt, PERSON_TAGS, renderTemplate, templateTitle, toDraft } from '../../lib/format';
+import { fillsItself, fmt, PERSON_TAGS, renderTemplate, templateTitle, toDraft } from '../../lib/format';
 import { NewTemplate, type Draft } from './NewTemplate';
 
 /** One card: the same template on every Page it was sent for, with each message it compares. */
@@ -123,7 +123,7 @@ export function Library() {
               {f.missing.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Not approved: {f.missing.join(', ')}.{f.reason && ` ${f.reason}`}</p>}
               {f.status === 'rejected' && f.reason && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{f.reason}</p>}
               <div className="mt-4 flex items-center gap-2">
-                {f.approved && can('create_campaigns') && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${f.approved.id}`)}>Start campaign</Button>}
+                {f.approved && fillsItself(f.approved) && can('create_campaigns') && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${f.approved.id}`)}>Start campaign</Button>}
                 {f.draft && manage && <Button size="sm" loading={busy === f.key} onClick={() => act(f, () => api.post(`/api/templates/${f.rows[0].id}/submit`, {}))}>Submit to Meta</Button>}
                 <Button size="sm" variant="secondary" onClick={() => setPreview(f)}>Preview</Button>
                 {manage && <CardMenu title={f.title}

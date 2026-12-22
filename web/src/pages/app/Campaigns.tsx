@@ -5,7 +5,7 @@ import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Badge, Button, Card, Collapse, Empty, ErrorNote, Fill, PageHeader, Loading, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
-import { ago, dt, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
+import { ago, dt, fillsItself, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 
 export function CampaignList() {
   const { data, error, loading, reload } = useApi<any[]>('/api/campaigns');
@@ -117,7 +117,13 @@ export function CampaignWizard() {
   const groups = new Map<string, any[]>();
   for (const t of templates.data ?? []) if (!t.variant_off) groups.set(groupKey(t), [...(groups.get(groupKey(t)) ?? []), t]);
   const ready = (ts: any[]) => ts.filter((t) => pageIds.includes(t.page_id) && pageIds.every((p) => ts.some((x) => x.page_id === p && x.name === t.name))).sort((a, b) => a.name.localeCompare(b.name))[0];
-  const usable = [...groups.entries()].map(([k, ts]) => ({ k, t: ready(ts), messages: new Set(ts.filter((x) => pageIds.includes(x.page_id)).map((x) => x.name)).size })).filter((u) => u.t);
+  const approved = [...groups.entries()].map(([k, ts]) => ({ k, t: ready(ts), messages: new Set(ts.filter((x) => pageIds.includes(x.page_id)).map((x) => x.name)).size })).filter((u) => u.t);
+  // One message goes to everyone, so only customer names can differ. A draft saved with its details typed in keeps them.
+  const draftTpl = (templates.data ?? []).find((x) => x.id === draft.data?.template_id);
+  const saved = (k: string): string[] | null => (draftTpl && groupKey(draftTpl) === k ? draft.data.variable_values : null);
+  const valuesFor = (k: string, t: any) => saved(k) ?? startingValues(t);
+  const usable = approved.filter((u) => fillsItself(u.t) || saved(u.k));
+  const chatOnly = approved.length - usable.length;
   const picked = usable.find((u) => u.k === tplName);
   const chosen = picked?.t;
   const maxDate = localInput(new Date(Date.now() + 3 * 86400000));
@@ -130,8 +136,6 @@ export function CampaignWizard() {
       nav(`/campaigns/${c.id}`);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
-  // Name tags fill themselves in. Only the other details are typed here.
-  const needed = chosen ? Array.from({ length: chosen.variables_count }, (_, i) => i).filter((i) => !chosen.variable_tags?.[i]) : [];
   const needsApproval = me?.user.role === 'employee' && !can('run_campaigns');
   const canNext = [pageIds.length > 0, (count ?? 0) > 0, !!chosen && values.slice(0, chosen.variables_count).every((v) => v?.trim())][step] ?? true;
   const togg = (arr: string[], set: (v: string[]) => void, id: string) => set(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
@@ -171,19 +175,18 @@ export function CampaignWizard() {
         )}
         {step === 2 && (
           <div className="space-y-4">
-            {usable.length === 0 && <p className="muted text-sm">No template is approved on every selected Page. <Link to="/library" className="text-brand-600">Add one in the Library.</Link></p>}
+            {usable.length === 0 && <p className="muted text-sm">{chatOnly ? 'No template is ready for campaigns yet.' : 'No template is approved on every selected Page.'} <Link to="/library" className="text-brand-600">Add one in the Library.</Link></p>}
             <div className="grid gap-3 md:grid-cols-2">
               {usable.map(({ k, t, messages }) => (
                 <label key={k} className={`cursor-pointer rounded-xl border p-4 transition-colors ${tplName === k ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
-                  <input type="radio" className="hidden" checked={tplName === k} onChange={() => { setTplName(k); setValues(startingValues(t)); }} />
-                  <p className="text-sm font-semibold">{templateTitle(t)}{messages > 1 && <span className="muted text-xs font-normal"> · {messages} messages to compare</span>}</p><p className="muted mt-1 text-sm">{sample(t, startingValues(t))}</p>
+                  <input type="radio" className="hidden" checked={tplName === k} onChange={() => { setTplName(k); setValues(valuesFor(k, t)); }} />
+                  <p className="text-sm font-semibold">{templateTitle(t)}{messages > 1 && <span className="muted text-xs font-normal"> · {messages} messages to compare</span>}</p><p className="muted mt-1 text-sm">{sample(t, valuesFor(k, t))}</p>
                 </label>
               ))}
             </div>
+            {chatOnly > 0 && <p className="muted text-xs">{chatOnly === 1 ? '1 template is' : `${chatOnly} templates are`} not shown because {chatOnly === 1 ? 'it needs' : 'they need'} details like an order number or a date. Send {chatOnly === 1 ? 'it' : 'them'} from a chat instead.</p>}
             {chosen && (
               <div key={tplName} className="anim-drop space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
-                {needed.length > 0 && <p className="label">Values <span className="font-normal">: type <code>{'{first_name}'}</code>, <code>{'{last_name}'}</code> or <code>{'{name}'}</code> to insert each lead’s own</span></p>}
-                {needed.map((i) => <input key={i} className="input" placeholder={exampleHint(chosen, i)} aria-label={`Value for {{${i + 1}}}`} value={values[i] ?? ''} onChange={(e) => { const v = [...values]; v[i] = e.target.value; setValues(v); }} />)}
                 <div className="whitespace-pre-wrap rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
                 {picked!.messages > 1 && <p className="muted text-xs">This is message {chosen.variant}. Your customers are split evenly between {picked!.messages} messages, and the campaign shows which one gets more replies.</p>}
               </div>

@@ -58,6 +58,8 @@ export const startingValues = (t: { body_text: string; example_values: string[];
   Array.from({ length: t.variables_count }, (_, i) =>
     t.variable_tags?.[i] ? `{${t.variable_tags[i]}}`
       : t.example_values?.[i] === 'Alex' || new RegExp(`\\b(hi|hello|hey|dear|hola|bonjour|salam)\\s+\\{\\{${i + 1}\\}\\}`, 'i').test(t.body_text) ? name : '');
+/** Every detail in it is a customer's own name, so it can go to many people with nothing to type. */
+export const fillsItself = (t: Parameters<typeof startingValues>[0]) => startingValues(t).every(Boolean);
 export const exampleHint = (t: { example_values: string[] }, i: number) => (t.example_values?.[i] ? `e.g. ${t.example_values[i]}` : `Value for {{${i + 1}}}`);
 /** "Today", "Yesterday" or the date, for the heading above each day's rows. */
 function dayLabel(d: Date) {
