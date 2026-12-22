@@ -4,7 +4,8 @@ import { Check, Download, Megaphone, Plus } from 'lucide-react';
 import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Badge, Button, Card, Collapse, Empty, ErrorNote, Fill, PageHeader, Loading, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
+import { DateTimePick } from '../../components/DateRange';
+import { Avatar, Badge, Button, Card, Empty, ErrorNote, Fill, PageHeader, Loading, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
 import { ago, dt, fillsItself, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 
 export function CampaignList() {
@@ -56,6 +57,9 @@ const sample = (t: any, values: string[]) => renderTemplate(t.body_text, values.
 const groupKey = (t: any): string => t.variant_group ?? `${t.name}|${t.language}`;
 /** What a datetime-local box expects: local time, not UTC. */
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
+/** Tomorrow at 9 in the morning. */
+const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return localInput(d); };
 
 const STEPS = ['Choose Pages', 'Audience', 'Template', 'Review & send'];
 
@@ -126,7 +130,10 @@ export function CampaignWizard() {
   const chatOnly = approved.length - usable.length;
   const picked = usable.find((u) => u.k === tplName);
   const chosen = picked?.t;
+  const minDate = localInput(new Date());
   const maxDate = localInput(new Date(Date.now() + 3 * 86400000));
+
+  const badTime = schedule && (when < minDate || when > maxDate);
 
   const submit = async (launch: boolean) => {
     setErr(null); setBusy(true);
@@ -184,7 +191,7 @@ export function CampaignWizard() {
                 </label>
               ))}
             </div>
-            {chatOnly > 0 && <p className="muted text-xs">{chatOnly === 1 ? '1 template is' : `${chatOnly} templates are`} not shown because {chatOnly === 1 ? 'it needs' : 'they need'} details like an order number or a date. Send {chatOnly === 1 ? 'it' : 'them'} from a chat instead.</p>}
+            {chatOnly > 0 && <p className="muted text-xs">{chatOnly === 1 ? '1 template is' : `${chatOnly} templates are`} not shown because {chatOnly === 1 ? 'it needs' : 'they need'} details like an amount or a date. Send {chatOnly === 1 ? 'it' : 'them'} from a chat instead.</p>}
             {chosen && (
               <div key={tplName} className="anim-drop space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
                 <div className="whitespace-pre-wrap rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
@@ -202,8 +209,8 @@ export function CampaignWizard() {
             <div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
             {can('schedule_campaigns') && (
               <div>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={schedule} onChange={(e) => setSchedule(e.target.checked)} />Schedule for later (up to 3 days ahead)</label>
-                <Collapse open={schedule}><input type="datetime-local" className="input mt-1 max-w-xs" min={localInput(new Date())} max={maxDate} value={when} onChange={(e) => setWhen(e.target.value)} /></Collapse>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={schedule} onChange={(e) => { setSchedule(e.target.checked); if (!when) setWhen(tomorrow()); }} />Schedule for later (up to 3 days ahead)</label>
+                {schedule && <div className="anim-drop mt-2"><DateTimePick value={when} onChange={setWhen} min={minDate} max={maxDate} />{badTime && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">Choose a time between now and 3 days from now.</p>}</div>}
               </div>
             )}
             <label className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
@@ -220,7 +227,7 @@ export function CampaignWizard() {
           {step < 3 ? <Button disabled={!canNext} onClick={() => goTo(step + 1)}>Next</Button> : (
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => submit(false)} loading={busy} disabled={!agree}>Save draft</Button>
-              <Button onClick={() => submit(true)} loading={busy} disabled={!agree || (schedule && !when)}>{needsApproval ? 'Submit for approval' : schedule ? 'Schedule' : `Send to ${fmt(count)}`}</Button>
+              <Button onClick={() => submit(true)} loading={busy} disabled={!agree || badTime}>{needsApproval ? 'Submit for approval' : schedule ? 'Schedule' : `Send to ${fmt(count)}`}</Button>
             </div>
           )}
         </div>

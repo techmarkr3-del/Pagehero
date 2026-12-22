@@ -35,13 +35,16 @@ async function libraryToken(tenantId: string) {
   return p ? decryptSecret(p.access_token_encrypted) : undefined;
 }
 
+/** Order and shipping messages from Meta's library are left out: the product has no shipping. */
+const SHIPPING = /shipp|deliver|dispatch|courier|\border[_ ]|ORDER_|\bships\b|pedido|enviado/i;
+
 templates.get('/library', async (req, res) => {
   const items = await meta.searchLibrary(String(req.query.q ?? ''), req.query.language ? String(req.query.language) : undefined, await libraryToken(req.actor!.tenantId));
-  res.json(items);
+  res.json(items.filter((t) => !SHIPPING.test(`${t.name} ${t.topic} ${t.body}`)));
 });
 
 /** Public, auth-free showcase data for the marketing site. */
-export const publicLibrary = () => MOCK_LIBRARY.slice(0, 8).map((t) => ({ topic: t.topic, name: t.name, body: renderTemplate(t.body, t.example) }));
+export const publicLibrary = () => MOCK_LIBRARY.filter((t) => !SHIPPING.test(`${t.name} ${t.topic} ${t.body}`)).slice(0, 8).map((t) => ({ topic: t.topic, name: t.name, body: renderTemplate(t.body, t.example) }));
 
 templates.post('/validate', (req, res) => {
   const b = parse(z.object({ name: z.string(), body: z.string(), examples: z.array(z.string()).default([]), header: z.string().nullish() }), req.body);

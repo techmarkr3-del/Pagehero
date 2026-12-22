@@ -13,7 +13,7 @@ import { NewTemplate, type Draft } from './NewTemplate';
 interface Family { key: string; title: string; topic: string; rows: any[]; messages: any[]; pages: string[]; status: string; missing: string[]; reason?: string; approved?: any; draft: boolean }
 
 const TOPICS: [string, RegExp][] = [
-  ['Appointments', /appointment|booking|reserv|visit/], ['Shipping', /shipp|deliver|dispatch/], ['Payments', /payment|invoice|refund|receipt|paid/],
+  ['Appointments', /appointment|booking|reserv|visit/], ['Payments', /payment|invoice|refund|receipt|paid/],
   ['Orders', /order|pickup|pick up|collect/], ['Events', /event|class|webinar|ticket stays/], ['Support', /support|ticket|request/], ['Account', /account|member|password|profile/],
 ];
 const topicOf = (t: any) => [t.library_template_name ?? templateTitle(t), t.body_text].map((s) => TOPICS.find(([, r]) => r.test(s.toLowerCase()))?.[0]).find(Boolean) ?? 'Other';
@@ -218,7 +218,7 @@ function ReadyMade({ open, onClose, onAdded }: { open: boolean; onClose: () => v
   return (
     <Modal open={open} onClose={onClose} title="Ready-made templates" wide>
       <div className="space-y-3">
-        <SearchBox value={q} onChange={setQ} label="Search: order, appointment, payment…" />
+        <SearchBox value={q} onChange={setQ} label="Search: account, payment, support…" />
         {topics.length > 1 && <Topics value={on} onChange={setTopic} items={[{ name: 'All' }, ...topics.map((name) => ({ name }))]} />}
       </div>
       {!lib.data ? <Loading error={lib.error} retry={lib.reload} /> : !items.length ? <p className="muted py-10 text-center text-sm">Nothing found. Try another word.</p> : (
