@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
@@ -173,14 +173,17 @@ function SettingCard({ title, text, action, children }: { title: string; text?: 
 const actionClass = 'shrink-0 rounded-lg border border-stone-200 bg-white px-3.5 py-1.5 text-sm font-medium transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
 const ActionButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className={actionClass}>{children}</button>;
 
-/** Edit your name and picture: upload and crop a photo, or pick an animal avatar. Nothing is saved until Save. */
+/** Edit your name and picture: pick an animal avatar on a color, or upload and crop a photo. Nothing is saved until Save. */
 function ProfileEditor({ onClose }: { onClose: () => void }) {
   const { me, refresh } = useAuth();
+  const startAvatar = me?.user.avatar ?? null;
   const [name, setName] = useState(me?.user.name ?? '');
-  const [avatar, setAvatar] = useState<string | null>(me?.user.avatar ?? null);
+  const [avatar, setAvatar] = useState<string | null>(startAvatar);
   const [source, setSource] = useState<string | null>(null);
-  const [color, setColor] = useState(parseAnimal(me?.user.avatar)?.color ?? 'emerald');
+  const [color, setColor] = useState(parseAnimal(startAvatar)?.color ?? 'gray');
+  const [tab, setTab] = useState<'avatar' | 'photo'>(startAvatar?.startsWith('data:') ? 'photo' : 'avatar');
   const [crop, setCrop] = useState<string | null>(null);
+  const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -188,66 +191,93 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
   useEffect(() => { api.get('/api/profile/avatar').then((r) => setSource(r.avatar_source)).catch(() => {}); }, []);
   const isPhoto = !!avatar?.startsWith('data:');
   const animal = parseAnimal(avatar);
+  const changed = name.trim() !== (me?.user.name ?? '') || avatar !== startAvatar;
   const upload = async (f?: File) => {
     if (!f) return;
     if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setErr('Pick a PNG, JPEG or WebP photo.'); return; }
     try { setCrop(await loadPicture(f)); setErr(null); } catch { setErr('That photo couldn’t be read. Try another one.'); }
   };
-  const pickColor = (k: string) => { setColor(k); if (animal) setAvatar(`animal:${animal.animal}:${k}`); };
+  const pickColor = (k: string) => { setColor(k); setAvatar(`animal:${animal?.animal ?? ANIMAL_KEYS[0]}:${k}`); };
   const save = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setErr(null);
+    e.preventDefault(); if (!changed) return onClose();
+    setBusy(true); setErr(null);
     try {
       if (name.trim() !== (me?.user.name ?? '')) await api.put('/api/profile', { name: name.trim() });
-      if (avatar !== (me?.user.avatar ?? null)) await api.put('/api/profile/avatar', { avatar, avatar_source: isPhoto ? source : null });
+      if (avatar !== startAvatar) await api.put('/api/profile/avatar', { avatar, avatar_source: isPhoto ? source : null });
       await refresh(); onClose();
     } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
+  const tabBtn = (k: 'avatar' | 'photo', label: string) => (
+    <button type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+      className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${tab === k ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white' : 'text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200'}`}>{label}</button>
+  );
   return (
     <Modal open onClose={onClose} title="Edit profile">
       <form onSubmit={save} className="space-y-5">
-        <div className="flex items-center gap-4">
-          <button type="button" onClick={() => fileRef.current?.click()} title="Upload a photo" className="group relative shrink-0 rounded-full">
-            <Avatar name={name || me?.user.email || '?'} src={avatar} size={80} />
-            <span className="absolute inset-0 grid place-items-center rounded-full bg-stone-950/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"><Camera className="h-5 w-5" /></span>
-          </button>
-          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Upload a photo" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4" />{isPhoto ? 'Change photo' : 'Upload a photo'}</Button>
-            {isPhoto && source && <Button type="button" variant="secondary" size="sm" onClick={() => setCrop(source)}><Crop className="h-4 w-4" />Crop</Button>}
-            {avatar && <Button type="button" variant="ghost" size="sm" onClick={() => { setAvatar(null); setSource(null); }}><X className="h-4 w-4" />Remove</Button>}
-          </div>
+        {/* Live preview of how your team will see you. */}
+        <div className="flex flex-col items-center gap-2 pt-1">
+          <Avatar name={name || me?.user.email || '?'} src={avatar} size={96} />
+          <p className="max-w-full truncate text-sm font-medium">{name.trim() || 'Your name'}</p>
         </div>
-        {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setAvatar(d); setSource(crop); setCrop(null); }} />}
-        <div>
-          <p className="label">Or pick an avatar</p>
-          <div className="grid w-fit grid-cols-5 gap-2.5">
-            {ANIMAL_KEYS.map((k) => {
-              const on = animal?.animal === k;
-              return (
-                <button key={k} type="button" aria-label={`Avatar ${k}`} aria-pressed={on} onClick={() => setAvatar(`animal:${k}:${color}`)}
-                  className={`block rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-900 ${on ? 'ring-2 ring-brand-600' : 'hover:ring-2 hover:ring-stone-300 dark:hover:ring-stone-600'}`}>
-                  <AnimalAvatar animal={k} color={color} size={44} />
-                </button>
-              );
-            })}
+
+        <div role="tablist" className="flex gap-1 rounded-lg bg-stone-100 p-1 dark:bg-stone-800">{tabBtn('avatar', 'Avatar')}{tabBtn('photo', 'Photo')}</div>
+
+        {tab === 'avatar' ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-5 gap-3">
+              {ANIMAL_KEYS.map((k) => {
+                const on = animal?.animal === k;
+                return (
+                  <button key={k} type="button" aria-label={`Avatar ${k}`} aria-pressed={on} onClick={() => setAvatar(`animal:${k}:${color}`)}
+                    className={`mx-auto block rounded-full ring-offset-2 ring-offset-white transition dark:ring-offset-stone-900 ${on ? 'ring-2 ring-brand-600' : 'opacity-90 hover:scale-105 hover:opacity-100'}`}>
+                    <AnimalAvatar animal={k} color={color} size={52} />
+                  </button>
+                );
+              })}
+            </div>
+            <div>
+              <p className="label">Background</p>
+              <div className="flex flex-wrap gap-2">
+                {COLOR_KEYS.map((k) => (
+                  <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => pickColor(k)}
+                    className={`grid h-7 w-7 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition dark:ring-offset-stone-900 ${color === k ? 'ring-2 ring-brand-600' : 'hover:scale-110'}`}>
+                    {color === k && <Check className={`h-3.5 w-3.5 ${k === 'white' || k === 'gray' ? 'text-stone-800' : 'text-white'}`} strokeWidth={3} />}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-          <p className="label mt-4">Background color</p>
-          <div className="flex flex-wrap gap-2.5">
-            {COLOR_KEYS.map((k) => (
-              <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => pickColor(k)}
-                className={`grid h-7 w-7 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-900 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
-                {color === k && <Check className={`h-3.5 w-3.5 ${k === 'white' || k === 'gray' ? 'text-stone-900' : 'text-white'}`} strokeWidth={3} />}
-              </button>
-            ))}
+        ) : (
+          <div className="space-y-3">
+            <button type="button" onClick={() => fileRef.current?.click()}
+              onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+              onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files?.[0]); }}
+              className={`flex w-full flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-6 text-sm transition-colors ${drag ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-300 hover:border-stone-400 dark:border-stone-700 dark:hover:border-stone-600'}`}>
+              <Upload className="h-5 w-5 text-stone-400" />
+              <span className="font-medium">{isPhoto ? 'Upload a different photo' : 'Upload a photo'}</span>
+              <span className="muted text-xs">Click or drop a PNG, JPEG or WebP</span>
+            </button>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Upload a photo" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+            {isPhoto && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {source && <Button type="button" variant="secondary" size="sm" onClick={() => setCrop(source)}><Crop className="h-4 w-4" />Adjust crop</Button>}
+                <Button type="button" variant="ghost" size="sm" onClick={() => { setAvatar(null); setSource(null); }}><X className="h-4 w-4" />Remove photo</Button>
+              </div>
+            )}
           </div>
-        </div>
+        )}
+        {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setAvatar(d); setSource(crop); setCrop(null); setTab('photo'); }} />}
+
         <Field label="Your name" hint="Your team sees this name and picture.">
           <input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
         <ErrorNote error={err} />
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button loading={busy}>Save</Button>
+        <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-4 dark:border-stone-800">
+          {avatar ? <button type="button" className="text-sm text-stone-500 hover:text-stone-800 dark:hover:text-stone-200" onClick={() => { setAvatar(null); setSource(null); }}>Use initials</button> : <span />}
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button loading={busy} disabled={!changed}>Save</Button>
+          </div>
         </div>
       </form>
     </Modal>
