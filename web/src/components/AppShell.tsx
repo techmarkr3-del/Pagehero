@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search,
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Bell, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, Megaphone, Moon, Search,
   Sun, Tags, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
@@ -13,8 +13,7 @@ import { useTheme } from '../lib/theme';
 interface Item { to: string; label: string; icon: ReactNode; show?: boolean }
 
 export function AppShell() {
-  const { me, can, isAdmin, logout, refresh } = useAuth();
-  const nav = useNavigate();
+  const { me, can, isAdmin, refresh } = useAuth();
   const { dark, toggle: toggleTheme } = useTheme();
   const [palette, setPalette] = useState(false);
   // On wide screens the menu can be hidden for more room; the choice is remembered.
@@ -101,10 +100,13 @@ export function AppShell() {
           <PremiumFrame on={me.subscription?.status === 'active'} title={`${me.tenant?.plan_name} plan`}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={28} /></PremiumFrame>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{me.user.name || 'You'}</span>
-            <span className="muted block truncate text-xs">{me.user.email}</span>
+            {/* Messages used this cycle, shared by the whole team. */}
+            <span className="mt-1 flex items-center gap-2" title={`Messages used this cycle: ${fmt(me.usage.used)} of ${fmt(me.usage.limit)}`}>
+              <span className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-stone-500 dark:text-stone-400">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
+            </span>
           </span>
         </NavLink>
-        <button title="Sign out" onClick={async () => { await logout(); nav('/auth'); }} className="shrink-0 rounded p-1.5 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"><LogOut className="h-4 w-4" /></button>
       </div>
     </aside>
   );
@@ -123,11 +125,6 @@ export function AppShell() {
             <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-white px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
-            <Link to={isAdmin ? '/billing' : '#'} title="Messages used this cycle"
-              className="hidden h-8 items-center gap-3 rounded-lg px-3 text-xs transition-colors hover:bg-stone-100 sm:flex dark:hover:bg-stone-800">
-              <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
-              <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
-            </Link>
             {loc.pathname.startsWith('/inbox') && <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support" className="rounded-lg p-2 text-emerald-600 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"><Headset className="h-4 w-4" /></a>}
             <button onClick={toggleTheme} className="rounded-lg p-2 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800" title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
             <div className="relative" ref={bellRef}>
