@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, Pause, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Search, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, Pause, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useDraft, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { handlesSound } from '../../lib/sounds';
-import { Avatar, Button, Empty, ErrorNote, Loading, Modal, Pop, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, LabelToggle, Loading, Modal, Pop, SearchBox, Select, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { PagePicker } from '../../components/PagePicker';
 import { ago, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 import { calm, useListMotion } from '../../lib/motion';
 import { clock, EmojiPicker, isEmojiOnly, LiveWaveform, MAX_VOICE_SECONDS, useVoiceRecorder, VoicePreview, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
@@ -97,15 +98,12 @@ export function Inbox() {
             <h1 className="flex items-center gap-2 text-base font-semibold"><MessagesSquare className="h-[18px] w-[18px] text-brand-600" />Chats</h1>
             <span className="flex-1" />
             <Tabs value={view} onChange={setView} items={[{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread' }]} />
-            {notifPerm === 'default' && <button title="Enable desktop alerts" onClick={() => Notification.requestPermission().then(setNotifPerm)} className="rounded p-1.5 text-brand-600 hover:bg-stone-100 dark:hover:bg-stone-800"><Bell className="h-4 w-4" /></button>}
+            {notifPerm === 'default' && <IconButton label="Enable desktop alerts" onClick={() => Notification.requestPermission().then(setNotifPerm)}><Bell /></IconButton>}
           </div>
           {/* Search and the Page filter share one row. */}
           <div className="flex gap-2">
-            <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-              <input className="input !h-8 !py-0 !pl-8" placeholder="Search" aria-label="Search name or PSID" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-            <select className="input !h-8 !w-[7.5rem] shrink-0 truncate !py-0 !pl-2.5 !pr-7" aria-label="Page" title="Filter by Page" value={pageId} onChange={(e) => setPageId(e.target.value)}>
-              <option value="">All Pages</option>{pageOptions.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            <SearchBox className="min-w-0 flex-1" label="Search name or PSID" hint="Search" value={search} onChange={setSearch} />
+            <PagePicker className="w-36 shrink-0" align="right" pages={pageOptions} value={pageId} onChange={setPageId} />
           </div>
         </div>
         <div ref={rows} className="relative flex-1 overflow-y-auto" onScroll={(e) => { const el = e.currentTarget; if (more === 'idle' && el.scrollHeight - el.scrollTop - el.clientHeight < 600) loadMore(); }}>
@@ -123,7 +121,7 @@ export function Inbox() {
               </button>
             ))}
           {hasMore && (
-            <button onClick={loadMore} disabled={more === 'loading'} className="muted w-full px-3 py-4 text-center text-xs font-medium hover:text-brand-600">
+            <button onClick={loadMore} disabled={more === 'loading'} className="link w-full justify-center px-3 py-4">
               {more === 'loading' ? 'Loading more…' : more === 'failed' ? 'Could not load more. Try again' : `Showing ${fmt(items.length)} of ${fmt(list.data.total)}. Load more`}
             </button>
           )}
@@ -371,19 +369,19 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFiles(e.dataTransfer.files); }}>
         {dragging && <div className="anim-fade pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-surface/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop photos, videos or PDFs to send</div>}
         <header className="flex items-center gap-2.5 border-b border-stone-200 bg-surface px-3 py-2 sm:px-4 dark:border-stone-800 dark:bg-stone-900">
-          <button onClick={onBack} aria-label="Back to chats" title="Back to chats" className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 md:hidden dark:hover:bg-stone-800"><ArrowLeft className="h-4 w-4" /></button>
-          <button onClick={onToggleList} aria-pressed={!listOpen} aria-label={listOpen ? 'Hide chat list' : 'Show chat list'} title={listOpen ? 'Hide chat list' : 'Show chat list'}
-            className={`hidden rounded-lg p-2 transition-colors md:block ${listOpen ? 'text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800' : 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-white'}`}><Swap id={listOpen} className="align-middle">{listOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}</Swap></button>
+          <span className="md:hidden"><IconButton label="Back to chats" onClick={onBack}><ArrowLeft /></IconButton></span>
+          <span className="hidden md:block"><IconButton label={listOpen ? 'Hide chat list' : 'Show chat list'} on={!listOpen} aria-pressed={!listOpen} onClick={onToggleList}><Swap id={listOpen}>{listOpen ? <PanelLeftClose /> : <PanelLeftOpen />}</Swap></IconButton></span>
           <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={34} />
           <div className="min-w-0 leading-tight"><p className="truncate text-sm font-semibold">{customer}</p><p className="muted flex items-center gap-1 truncate text-xs"><Building2 className="h-3 w-3 shrink-0" />{lead.page_name}</p></div>
           <span className="flex-1" />
-          {msgs.data && (msgs.data.window_open
-            ? <span title="You can reply freely for 24 hours after their last message" className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 sm:inline-flex dark:bg-emerald-500/10 dark:text-emerald-400"><Clock className="h-3.5 w-3.5" />Open</span>
-            : can('send_individual')
-              ? <button onClick={() => setTplOpen(true)} title="Over 24 hours since their last message. Send an approved template" className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 sm:inline-flex dark:bg-amber-500/10 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/20"><Clock className="h-3.5 w-3.5" />Closed<span className="opacity-60">·</span><Zap className="h-3.5 w-3.5" />Template</button>
-              : <span title="Over 24 hours since their last message" className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 sm:inline-flex dark:bg-amber-500/10 dark:text-amber-400"><Clock className="h-3.5 w-3.5" />Closed</span>)}
-          <button onClick={toggleDetails} title={details ? 'Hide details' : 'Show details'} aria-label={details ? 'Hide details' : 'Show details'} aria-pressed={details}
-            className={`hidden rounded-lg p-2 transition-colors xl:block ${details ? 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-white' : 'text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800'}`}><PanelRight className="h-4 w-4" /></button>
+          {msgs.data && (
+            <span className="hidden items-center gap-2 sm:flex">
+              {msgs.data.window_open
+                ? <span title="You can reply freely for 24 hours after their last message"><Badge tone="green"><Clock />Open</Badge></span>
+                : <span title="Over 24 hours since their last message"><Badge tone="yellow"><Clock />Closed</Badge></span>}
+              {!msgs.data.window_open && can('send_individual') && <Button size="sm" variant="secondary" title="Send an approved template" className="!gap-1.5 !px-2.5" onClick={() => setTplOpen(true)}><Zap className="h-3.5 w-3.5" />Template</Button>}
+            </span>)}
+          <span className="hidden xl:block"><IconButton label={details ? 'Hide details' : 'Show details'} on={details} aria-pressed={details} onClick={toggleDetails}><PanelRight /></IconButton></span>
         </header>
         <div className="flex-1 overflow-y-auto px-3 py-5 sm:px-8">
           <div className="mx-auto max-w-3xl">
@@ -556,7 +554,7 @@ function CannedManager({ replies, onSaved, open, onClose }: { replies: any[]; on
           {replies.length > 0 && (
             <ul ref={rows} className="divide-y divide-stone-100 rounded-lg border border-stone-200 text-sm dark:divide-stone-800 dark:border-stone-700">
               {replies.map((c) => <li key={c.id} data-row={c.id} className="flex items-center justify-between gap-3 px-3 py-2"><span className="min-w-0 truncate"><b>{c.title}</b> <span className="muted">{c.body}</span></span>
-                <button onClick={() => remove(c)} title="Delete" aria-label={`Delete ${c.title}`} className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"><Trash2 className="h-4 w-4" /></button></li>)}
+                <IconButton label={`Delete ${c.title}`} danger onClick={() => remove(c)}><Trash2 /></IconButton></li>)}
             </ul>
           )}
           <input className="input" placeholder="Title, e.g. Opening hours" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -625,8 +623,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
       <div className="flex flex-wrap gap-1.5">
         {(labels.data ?? []).map((l) => {
           const on = sel.includes(l.id);
-          return <button key={l.id} disabled={!can('manage_labels')} onClick={() => toggle(l.id)} className="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-default"
-            style={on ? { background: l.color, borderColor: l.color, color: '#fff' } : { borderColor: l.color, color: l.color }}>{l.name}</button>;
+          return <LabelToggle key={l.id} color={l.color} on={on} disabled={!can('manage_labels')} onClick={() => toggle(l.id)}>{l.name}</LabelToggle>;
         })}
         {!labels.data?.length && <p className="muted text-xs">None yet</p>}
       </div>
@@ -677,9 +674,9 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
   return (
     <Modal open={open} onClose={onClose} title="Send template">
       <div className="space-y-3">
-        <select className="input" value={tid} onChange={(e) => { setTid(e.target.value); const x = options.find((o) => o.id === e.target.value); setVals(x ? startingValues(x, lead.name && !lead.name_masked ? lead.name : '{name}') : []); }}>
+        <Select aria-label="Template" value={tid} onChange={(e) => { setTid(e.target.value); const x = options.find((o) => o.id === e.target.value); setVals(x ? startingValues(x, lead.name && !lead.name_masked ? lead.name : '{name}') : []); }}>
           <option value="">Choose a template…</option>{options.map((o) => <option key={o.id} value={o.id}>{templateTitle(o)}{o.variant ? `, message ${o.variant}` : ''}{o.language.startsWith('en') ? '' : ` (${o.language})`}</option>)}
-        </select>
+        </Select>
         {!options.length && <p className="muted text-sm">No approved templates for this Page yet.</p>}
         {t && <>
           {Array.from({ length: t.variables_count }, (_, i) => i).filter((i) => !t.variable_tags?.[i]).map((i) => <input key={i} className="input" placeholder={exampleHint(t, i)} aria-label={`Value for {{${i + 1}}}`} value={vals[i] ?? ''} onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); }} />)}

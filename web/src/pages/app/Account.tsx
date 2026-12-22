@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, Loader2, MessageSquare, Pencil, Upload, Volume2, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
@@ -7,7 +7,7 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { customSound, getSound, MAX_CLIP_SECONDS, previewSound, removeSound, setSound, SOUNDS, uploadSound, type SoundKind } from '../../lib/sounds';
-import { Avatar, Badge, PremiumFrame, Button, Card, Collapse, CopyButton, ErrorNote, Field, Fill, Modal, PageHeader, Loading, Presence, Stat, StatusBadge, Swap, Tabs } from '../../components/ui';
+import { Avatar, Badge, PremiumFrame, Button, ButtonLink, Card, Collapse, CopyButton, ErrorNote, Field, Fill, IconButton, Modal, PageHeader, Loading, Presence, Select, Stat, StatusBadge, Swap, Tabs } from '../../components/ui';
 import { ago, dt, fmt, money } from '../../lib/format';
 
 export function Referrals() {
@@ -74,8 +74,8 @@ function ProfileHeader() {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="truncate text-2xl font-semibold tracking-tight">{me.user.name || 'Add your name'}</h1>
-          <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1.5 rounded-md bg-stone-100 px-2 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"><Pencil className="h-3.5 w-3.5" />Edit</button>
-          {premium && <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"><Crown className="h-3.5 w-3.5" />{me.tenant.plan_name}</span>}
+          <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />Edit</Button>
+          {premium && <Badge tone="yellow"><Crown />{me.tenant.plan_name}</Badge>}
         </div>
         <p className="muted mt-1 truncate text-sm">{me.user.email}</p>
         <p className="muted mt-0.5 truncate text-xs">{me.user.role === 'customer_admin' ? 'Owner' : 'Employee'}{me.tenant?.name ? ` · ${me.tenant.name}` : ''}</p>
@@ -103,7 +103,7 @@ function UsageTiles() {
             <p className="text-xl font-semibold tabular-nums">{compact(left)} left</p>
             <p className="muted text-xs">{pctLeft}% of {fmt(limit)} this cycle</p>
           </div>
-          {isAdmin && <Link to="/billing" className="press shrink-0 rounded-lg bg-stone-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 dark:bg-white dark:text-stone-900 dark:hover:bg-stone-200">{me.subscription?.status === 'active' ? 'Get more' : 'Upgrade'}</Link>}
+          {isAdmin && <ButtonLink to="/billing">{me.subscription?.status === 'active' ? 'Get more' : 'Upgrade'}</ButtonLink>}
         </div>
         <span className="relative mt-4 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700" title={`${fmt(used)} of ${fmt(limit)} used`}><Fill pct={Math.max(100 - pctLeft, used ? 2 : 0)} className={100 - pctLeft > 90 ? 'bg-rose-500' : 100 - pctLeft > 75 ? 'bg-amber-500' : 'bg-brand-600'} /></span>
       </div>
@@ -127,7 +127,7 @@ function AccountRows() {
   const connected = (pages.data ?? []).filter((p) => p.status === 'active').length;
   return (
     <>
-      <SettingRow title="Email" text={me?.user.email} action={open !== 'email' && <ActionButton onClick={() => setOpen('email')}>Change</ActionButton>}>
+      <SettingRow title="Email" text={me?.user.email} action={open !== 'email' && <Button size="sm" variant="secondary" onClick={() => setOpen('email')}>Change</Button>}>
         <Collapse open={open === 'email'}>
           <form onSubmit={run('email', () => api.post('/api/profile/email', { email }), 'Check the new inbox for a confirmation link.')}>
             <div className="flex gap-2"><input className="input" type="email" placeholder="new@email.com" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button></div>
@@ -136,7 +136,7 @@ function AccountRows() {
         </Collapse>
         {msg.email && <p className="anim-drop text-sm text-emerald-600">{msg.email}</p>}<ErrorNote error={err.email} />
       </SettingRow>
-      <SettingRow title="Password" text="••••••••" action={open !== 'pw' && <ActionButton onClick={() => setOpen('pw')}>Change</ActionButton>}>
+      <SettingRow title="Password" text="••••••••" action={open !== 'pw' && <Button size="sm" variant="secondary" onClick={() => setOpen('pw')}>Change</Button>}>
         <Collapse open={open === 'pw'}>
           <form onSubmit={run('pw', () => api.post('/api/profile/password', pw), 'Password updated. Other sessions were signed out.')} className="space-y-2">
             <div className="grid gap-2 sm:grid-cols-2">
@@ -144,13 +144,13 @@ function AccountRows() {
               <input className="input" type="password" placeholder="New password (8+ characters)" aria-label="New password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required />
             </div>
             <div className="flex flex-wrap items-center gap-2"><Button>Update</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
-              <button type="button" className="ml-auto text-sm text-brand-600" onClick={() => run('pw', () => api.post('/api/profile/password-reset-email'), 'Reset link sent to your email.')()}>Email me a reset link</button></div>
+              <button type="button" className="link ml-auto" onClick={() => run('pw', () => api.post('/api/profile/password-reset-email'), 'Reset link sent to your email.')()}>Email me a reset link</button></div>
           </form>
         </Collapse>
         {msg.pw && <p className="anim-drop text-sm text-emerald-600">{msg.pw}</p>}<ErrorNote error={err.pw} />
       </SettingRow>
       {can('view_pages') && <SettingRow title="Facebook Pages" text={`${connected} connected`}
-        action={<Link to="/pages" className={actionClass}>{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
+        action={<ButtonLink to="/pages" size="sm" variant="secondary">{can('connect_pages') ? 'Manage' : 'View'}</ButtonLink>} />}
       {can('view_inbox') && <ReplyAlertRow />}
       <SoundRow kind="message" label="Message sound" />
       <SoundRow kind="notification" label="Notification sound" />
@@ -171,10 +171,10 @@ function ReplyAlertRow() {
   };
   return (
     <SettingRow title="Late reply alert" text="Notify me if no one replies within" action={
-      <select className="input !h-8 !w-28 shrink-0 !py-0 sm:!w-36" aria-label="Notify me if no one replies within" disabled={!data} value={data?.minutes ?? ''} onChange={(e) => pick(e.target.value ? Number(e.target.value) : null)}>
+      <Select className="w-36 shrink-0" aria-label="Notify me if no one replies within" disabled={!data} value={data?.minutes ?? ''} onChange={(e) => pick(e.target.value ? Number(e.target.value) : null)}>
         <option value="">Off</option>
         {WAITS.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
-      </select>}>
+      </Select>}>
       <ErrorNote error={err ?? error} />
     </SettingRow>
   );
@@ -194,23 +194,22 @@ function SoundRow({ kind, label }: { kind: SoundKind; label: string }) {
     setErr(null); setBusy(true);
     try { await uploadSound(kind, file); sync(); previewSound(kind, 'custom'); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
-  const iconClass = 'shrink-0 rounded-lg p-2 text-stone-500 transition-colors hover:bg-stone-100 disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-stone-800';
   return (
     <div className="py-2">
       <div className="flex items-center gap-1.5">
         <div className="min-w-0 flex-1">
           <label htmlFor={`sound-${kind}`} className="block text-sm font-medium">{label}</label>
-          {own && !busy && <button type="button" onClick={() => { setErr(null); removeSound(kind); sync(); }} aria-label={`Remove your ${label.toLowerCase()}`} className="mt-0.5 block text-xs text-brand-600 hover:underline">Remove my sound</button>}
+          {own && !busy && <button type="button" onClick={() => { setErr(null); removeSound(kind); sync(); }} aria-label={`Remove your ${label.toLowerCase()}`} className="link mt-0.5 text-xs">Remove my sound</button>}
           <input ref={fileRef} type="file" accept="audio/*" hidden aria-label={`File for ${label.toLowerCase()}`} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
-        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} title={own ? 'Replace your sound' : 'Upload your own sound'} aria-label={`${own ? 'Replace your' : 'Upload your own'} ${label.toLowerCase()}`} className={iconClass}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}</button>
-        <select id={`sound-${kind}`} className="input !h-8 !w-28 truncate !py-0 sm:!w-36" value={sound} onChange={(e) => pick(e.target.value)}>
+        <IconButton label={`${own ? 'Replace your' : 'Upload your own'} ${label.toLowerCase()}`} disabled={busy} onClick={() => fileRef.current?.click()}>
+          {busy ? <Loader2 className="animate-spin" /> : <Upload />}</IconButton>
+        <Select id={`sound-${kind}`} className="w-36 shrink-0" value={sound} onChange={(e) => pick(e.target.value)}>
           {own && <option value="custom">{own.name}</option>}
           {SOUNDS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           <option value="none">No sound</option>
-        </select>
-        <button type="button" disabled={sound === 'none'} onClick={() => previewSound(kind, sound)} title="Play sound" aria-label={`Play the ${label.toLowerCase()}`} className={iconClass}><Volume2 className="h-4 w-4" /></button>
+        </Select>
+        <IconButton label={`Play the ${label.toLowerCase()}`} disabled={sound === 'none'} onClick={() => previewSound(kind, sound)}><Volume2 /></IconButton>
       </div>
       <ErrorNote error={err} />
     </div>
@@ -228,8 +227,6 @@ function SettingRow({ title, text, action, children }: { title: string; text?: R
     </section>
   );
 }
-const actionClass = 'press shrink-0 rounded-lg border border-stone-200 bg-surface px-3 py-1 text-sm font-medium transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
-const ActionButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className={actionClass}>{children}</button>;
 
 /** Edit your name and picture: pick an animal avatar on a color, or upload and crop a photo. Nothing is saved until Save. */
 function ProfileEditor({ onClose }: { onClose: () => void }) {
@@ -285,9 +282,9 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
               <input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
             </Field>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <button type="button" className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline dark:text-brand-400" onClick={() => fileRef.current?.click()}><Upload className="h-3.5 w-3.5" />{isPhoto ? 'Change photo' : 'Upload photo'}</button>
-              {isPhoto && source && <button type="button" className="inline-flex items-center gap-1 text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-white" onClick={() => setCrop(source)}><Crop className="h-3.5 w-3.5" />Adjust</button>}
-              {avatar && <button type="button" className="inline-flex items-center gap-1 text-stone-500 hover:text-red-600" onClick={() => { setAvatar(null); setSource(null); }}><X className="h-3.5 w-3.5" />Remove</button>}
+              <button type="button" className="link" onClick={() => fileRef.current?.click()}><Upload className="h-3.5 w-3.5" />{isPhoto ? 'Change photo' : 'Upload photo'}</button>
+              {isPhoto && source && <button type="button" className="link" onClick={() => setCrop(source)}><Crop className="h-3.5 w-3.5" />Adjust</button>}
+              {avatar && <button type="button" className="link" onClick={() => { setAvatar(null); setSource(null); }}><X className="h-3.5 w-3.5" />Remove</button>}
             </div>
           </div>
         </div>
@@ -359,7 +356,7 @@ export function Billing() {
             <p className="font-semibold">{p.name}</p>
             <p className="mt-1 text-2xl font-semibold">{p.key === 'custom' ? 'Let’s talk' : <>{money(p.price_usd)}<span className="muted text-sm font-normal">/mo</span></>}</p>
             <ul className="mt-3 flex-1 space-y-1.5 text-xs">{(p.features ?? []).map((f: string) => <li key={f} className="flex gap-1.5"><Check className="h-3.5 w-3.5 shrink-0 text-brand-600" />{f}</li>)}</ul>
-            {p.key === 'custom' ? <a href={`mailto:${data.payment_details.support?.email || 'support@pagehero.example'}?subject=Custom plan`} className="mt-4"><Button variant="secondary" className="w-full">Contact us</Button></a>
+            {p.key === 'custom' ? <ButtonLink href={`mailto:${data.payment_details.support?.email || 'support@pagehero.example'}?subject=Custom plan`} variant="secondary" className="mt-4 w-full">Contact us</ButtonLink>
               : <Button className="mt-4 w-full" variant={p.is_current ? 'secondary' : 'primary'} disabled={!!pending} onClick={() => setPlan(p)}>{p.is_current ? 'Renew' : 'Choose'}</Button>}
           </div>
         ))}
@@ -369,7 +366,7 @@ export function Billing() {
           <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Date</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th">Note</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.payments.map((p: any) => (
               <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td">{p.plan_name}</td><td className="td">{money(p.amount_usd)}</td><td className="td text-xs">{p.method === 'crypto' ? 'USDT TRC20' : 'Bank transfer'}</td><td className="td"><StatusBadge status={p.status} /></td><td className="td muted text-xs">{p.review_note}</td>
-                <td className="td"><button className="text-xs text-brand-600" onClick={async () => { try { const r = await api.get(`/api/billing/payments/${p.id}/receipt`); window.open(r.url, '_blank'); } catch (e: any) { alert(e.message); } }}>Receipt</button></td></tr>
+                <td className="td"><button className="link" onClick={async () => { try { const r = await api.get(`/api/billing/payments/${p.id}/receipt`); window.open(r.url, '_blank'); } catch (e: any) { alert(e.message); } }}>Receipt</button></td></tr>
             ))}</tbody></table>
         )}
       </Card>
@@ -399,7 +396,7 @@ function PaymentModal({ plan, carried, details, qr, onClose }: { plan: any; carr
     <Modal open onClose={onClose} title={`Pay for ${plan.name} · ${money(plan.price_usd)}/month`}>
       {done ? (
         <div className="anim-page py-4 text-center"><Check className="anim-draw mx-auto h-10 w-10 text-emerald-500" /><p className="mt-3 font-semibold">Receipt received</p><p className="muted mt-1 text-sm">{details.support?.sla} We'll notify you as soon as your plan is active.</p>
-          {details.support?.whatsapp && <a className="mt-3 inline-block text-sm text-brand-600" href={`https://wa.me/${details.support.whatsapp.replace(/\D/g, '')}`}>Payment stuck? Message support</a>}</div>
+          {details.support?.whatsapp && <a className="link mt-3" href={`https://wa.me/${details.support.whatsapp.replace(/\D/g, '')}`}>Payment stuck? Message support</a>}</div>
       ) : (
         <div className="space-y-4">
           {carried > 0 && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">The time left on your current plan adds about {carried} {carried === 1 ? 'day' : 'days'} to the new 30 days.</p>}

@@ -4,7 +4,7 @@ import { Check, Download, Megaphone, Plus } from 'lucide-react';
 import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Badge, Button, Card, Collapse, Empty, ErrorNote, Fill, PageHeader, Loading, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Card, Collapse, Empty, ErrorNote, Fill, LabelToggle, PageHeader, Loading, PickCard, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
 import { ago, dt, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 
 export function CampaignList() {
@@ -15,9 +15,9 @@ export function CampaignList() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Campaigns" subtitle="Send a template to many leads."
-        actions={can('create_campaigns') && <Link to="/campaigns/new"><Button><Plus className="h-4 w-4" />New campaign</Button></Link>} />
+        actions={can('create_campaigns') && <ButtonLink to="/campaigns/new"><Plus className="h-4 w-4" />New campaign</ButtonLink>} />
       <Card pad={false}>
-        {error && !data ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Megaphone className="h-5 w-5" />} title="No campaigns yet" body="Send a template to many leads at once." action={can('create_campaigns') && <Link to="/campaigns/new"><Button>Create campaign</Button></Link>} /> : (
+        {error && !data ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Megaphone className="h-5 w-5" />} title="No campaigns yet" body="Send a template to many leads at once." action={can('create_campaigns') && <ButtonLink to="/campaigns/new">Create campaign</ButtonLink>} /> : (
           <div className="overflow-x-auto"><table className="w-full">
             <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Campaign</th><th className="th">Status</th><th className="th">Progress</th><th className="th">Pages</th><th className="th">Created</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
@@ -32,7 +32,7 @@ export function CampaignList() {
                     <td className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
                     <td className="td muted text-xs">{ago(c.created_at)}<br />{c.created_by_name}</td>
                     <td className="td text-right">
-                      {c.status === 'draft' && can('create_campaigns') && <Link to={`/campaigns/new?draft=${c.id}`}><Button size="sm">Continue</Button></Link>}
+                      {c.status === 'draft' && can('create_campaigns') && <ButtonLink size="sm" to={`/campaigns/new?draft=${c.id}`}>Continue</ButtonLink>}
                       {isAdmin && c.status === 'pending_approval' && <Button size="sm" onClick={() => act(c.id, 'approve')}>Approve</Button>}
                       {c.status === 'sending' && can('cancel_campaigns') && <Button size="sm" variant="secondary" onClick={() => act(c.id, 'pause')}>Pause</Button>}
                       {c.status === 'paused' && can('run_campaigns') && <Button size="sm" onClick={() => act(c.id, 'resume')}>Resume</Button>}
@@ -153,10 +153,9 @@ export function CampaignWizard() {
         {step === 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
             {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
-              <label key={p.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors ${pageIds.includes(p.id) ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
-                <input type="checkbox" checked={pageIds.includes(p.id)} onChange={() => togg(pageIds, setPageIds, p.id)} />
-                <Avatar name={p.name} src={p.picture_url} size={32} /><div><p className="font-medium">{p.name}</p><p className="muted text-xs">{fmt(p.lead_count)} leads</p></div>
-              </label>
+              <PickCard key={p.id} many on={pageIds.includes(p.id)} onPick={() => togg(pageIds, setPageIds, p.id)}>
+                <Avatar name={p.name} src={p.picture_url} size={32} /><span className="min-w-0"><span className="block truncate font-medium">{p.name}</span><span className="muted block text-xs">{fmt(p.lead_count)} leads</span></span>
+              </PickCard>
             ))}
             {!pages.data?.length && <p className="muted">Connect a Page first.</p>}
           </div>
@@ -171,13 +170,12 @@ export function CampaignWizard() {
         )}
         {step === 2 && (
           <div className="space-y-4">
-            {usable.length === 0 && <p className="muted text-sm">No template is approved on every selected Page. <Link to="/library" className="text-brand-600">Add one in the Library.</Link></p>}
+            {usable.length === 0 && <p className="muted text-sm">No template is approved on every selected Page. <Link to="/library" className="link">Add one in the Library.</Link></p>}
             <div className="grid gap-3 md:grid-cols-2">
               {usable.map(({ k, t, messages }) => (
-                <label key={k} className={`cursor-pointer rounded-xl border p-4 transition-colors ${tplName === k ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
-                  <input type="radio" className="hidden" checked={tplName === k} onChange={() => { setTplName(k); setValues(startingValues(t)); }} />
-                  <p className="text-sm font-semibold">{templateTitle(t)}{messages > 1 && <span className="muted text-xs font-normal"> · {messages} messages to compare</span>}</p><p className="muted mt-1 text-sm">{sample(t, startingValues(t))}</p>
-                </label>
+                <PickCard key={k} name="template" className="!items-start" on={tplName === k} onPick={() => { setTplName(k); setValues(startingValues(t)); }}>
+                  <span className="min-w-0"><span className="block text-sm font-medium">{templateTitle(t)}{messages > 1 && <span className="muted text-xs font-normal"> · {messages} messages to compare</span>}</span><span className="muted mt-1 block text-sm">{sample(t, startingValues(t))}</span></span>
+                </PickCard>
               ))}
             </div>
             {chosen && (
@@ -230,7 +228,7 @@ function LabelPicker({ labels, sel, onToggle }: { labels: any[]; sel: string[]; 
   if (!labels.length) return <p className="muted text-sm">No labels yet.</p>;
   return <div className="flex flex-wrap gap-2">{labels.map((l) => {
     const on = sel.includes(l.id);
-    return <button key={l.id} onClick={() => onToggle(l.id)} className="rounded-full border px-3 py-1 text-xs font-medium" style={on ? { background: l.color, borderColor: l.color, color: '#fff' } : { borderColor: l.color, color: l.color }}>{l.name} · {l.lead_count}</button>;
+    return <LabelToggle key={l.id} color={l.color} on={on} onClick={() => onToggle(l.id)}>{l.name}<span className="ml-1 tabular-nums opacity-80">{fmt(l.lead_count)}</span></LabelToggle>;
   })}</div>;
 }
 
@@ -294,7 +292,7 @@ export function CampaignDetail() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title={data.name} subtitle={<span className="flex items-center gap-2"><StatusBadge status={data.status} /> created {dt(data.created_at)}</span>}
-        actions={<>{data.status === 'draft' && can('create_campaigns') && <Link to={`/campaigns/new?draft=${id}`}><Button>Continue draft</Button></Link>}{can('export_campaign_results') && <Button variant="secondary" onClick={() => { setExportErr(null); download(`/api/campaigns/${id}/export`, `campaign-${id}.csv`).catch((e) => setExportErr(e.message)); }}><Download className="h-4 w-4" />Export results</Button>}</>} />
+        actions={<>{data.status === 'draft' && can('create_campaigns') && <ButtonLink to={`/campaigns/new?draft=${id}`}>Continue draft</ButtonLink>}{can('export_campaign_results') && <Button variant="secondary" onClick={() => { setExportErr(null); download(`/api/campaigns/${id}/export`, `campaign-${id}.csv`).catch((e) => setExportErr(e.message)); }}><Download className="h-4 w-4" />Export results</Button>}</>} />
       {exportErr && <div className="mb-4"><ErrorNote error={exportErr} /></div>}
       <div className="grid gap-4 sm:grid-cols-4">
         <Stat label="Recipients" value={fmt(data.total_recipients)} /><Stat label="Sent" value={fmt(data.sent_count)} /><Stat label="Failed" value={fmt(data.failed_count)} />

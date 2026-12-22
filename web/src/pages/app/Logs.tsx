@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, ChevronDown, ScrollText, X } from 'lucide-react';
+import { ChevronDown, ScrollText } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Collapse, CopyButton, Empty, Loading, PageHeader, SlideTabs } from '../../components/ui';
+import { Avatar, Button, Card, Collapse, CopyButton, Empty, Loading, PageHeader, SlideTabs, StatusBadge, TabCount } from '../../components/ui';
 import { byDay, dt, fmt } from '../../lib/format';
-import { PagePicker } from './Dashboard';
+import { PagePicker } from '../../components/PagePicker';
 
 type Status = '' | 'sent' | 'failed';
 const SIZE = 50;
@@ -19,7 +19,7 @@ export function Logs() {
   const qs = new URLSearchParams({ limit: String(SIZE), offset: String(offset), ...(status ? { status } : {}), ...(page ? { page_id: page } : {}) });
   const { data, loading, error, reload } = useApi<any>(`/api/logs?${qs}`);
   const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null).data ?? [];
-  const tab = (label: string, n?: number) => <>{label}{n !== undefined && <span className="ml-1.5 text-xs tabular-nums opacity-60">{fmt(n)}</span>}</>;
+  const tab = (label: string, n?: number) => <>{label}<TabCount n={n} /></>;
   const go = (to: number) => { setOffset(to); setOpen(null); };
 
   return (
@@ -28,7 +28,7 @@ export function Logs() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <SlideTabs<Status> label="Status" value={status} onChange={(s) => { setStatus(s); go(0); }}
           items={[{ value: '', label: tab('All', data?.counts.all) }, { value: 'sent', label: tab('Sent', data?.counts.sent) }, { value: 'failed', label: tab('Failed', data?.counts.failed) }]} />
-        {pages.length > 1 && <div className="w-full sm:w-60"><PagePicker pages={pages.map((p) => ({ ...p, unread: 0 }))} value={page} onChange={(id) => { setPage(id); go(0); }} /></div>}
+        {pages.length > 1 && <PagePicker className="w-full sm:w-60" pages={pages} value={page} onChange={(id) => { setPage(id); go(0); }} />}
       </div>
       <Card pad={false} className="overflow-hidden">
         {!data || error ? <Loading error={error} retry={reload} /> : !data.items.length ? (
@@ -78,9 +78,7 @@ function Row({ log: l, open, onToggle }: { log: any; open: boolean; onToggle: ()
         </span>
         <span className="flex shrink-0 flex-col items-end gap-0.5 sm:w-40 sm:flex-row-reverse sm:items-center sm:justify-between sm:gap-3">
           <span className="muted whitespace-nowrap text-xs tabular-nums">{time}</span>
-          <span className={`inline-flex items-center gap-1 text-xs font-medium ${failed ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-            {failed ? <X className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}{failed ? 'Failed' : 'Sent'}
-          </span>
+          <StatusBadge status={failed ? 'failed' : 'sent'} />
         </span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-stone-400 transition-transform duration-200 ease-out ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -99,7 +97,7 @@ function Row({ log: l, open, onToggle }: { log: any; open: boolean; onToggle: ()
             {l.message_id && <Detail label="Message ID" mono wide copy={l.message_id}>{l.message_id}</Detail>}
             {l.error && l.error !== l.reason && <Detail label="Original error" mono wide copy={l.error}>{l.error}</Detail>}
           </dl>
-          {l.lead_id && can('view_inbox') && <Link to={`/inbox?lead=${l.lead_id}`} className="inline-block text-sm font-medium text-brand-600 hover:underline">Open chat</Link>}
+          {l.lead_id && can('view_inbox') && <Link to={`/inbox?lead=${l.lead_id}`} className="link">Open chat</Link>}
         </div>
       </Collapse>
     </li>

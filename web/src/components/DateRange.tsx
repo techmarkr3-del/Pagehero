@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useDismiss, usePresence } from './ui';
+import { dropdownClass, IconButton, useDismiss, usePresence } from './ui';
 
 export interface Dates { from: string; to: string }
 const MAX_DAYS = 366;
@@ -47,12 +47,11 @@ export function DateRange<R extends string>({ value, onChange, range, ranges, on
     ['Last month', { from: ymd(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)), to: ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 0)) }],
   ];
   const quick = (on: boolean) => `whitespace-nowrap rounded-lg px-1 py-1.5 text-xs font-medium transition-colors ${on ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700'}`;
-  const nav = 'grid h-8 w-8 place-items-center rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-30 dark:hover:bg-stone-800';
 
   return (
     <div className="relative" ref={box}>
       <button onClick={() => (open ? close() : show())} aria-expanded={open} aria-label={`Dates: ${label}`}
-        className="flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border border-stone-200 bg-surface px-3 text-sm font-medium shadow-sm transition-colors hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800">
+        className={`${dropdownClass} whitespace-nowrap px-3`}>
         <CalendarDays className="h-4 w-4 text-stone-400" />{label}<ChevronDown className={`h-4 w-4 text-stone-400 transition-transform duration-200 ease-out ${open ? 'rotate-180' : ''}`} />
       </button>
       {panel.shown && (
@@ -62,9 +61,9 @@ export function DateRange<R extends string>({ value, onChange, range, ranges, on
             {shortcuts.map(([name, d]) => { const on = value?.from === d.from && value.to === d.to; return <button key={name} aria-pressed={on} onClick={() => choose(d.from, d.to)} className={quick(on)}>{name}</button>; })}
           </div>
           <div className="mb-2 flex items-center justify-between">
-            <button className={nav} aria-label="Month before" onClick={() => flip(new Date(y, m - 1, 1), -1)}><ChevronLeft className="h-4 w-4" /></button>
+            <IconButton label="Month before" onClick={() => flip(new Date(y, m - 1, 1), -1)}><ChevronLeft /></IconButton>
             <p key={`${y}-${m}`} className="anim-step text-sm font-medium" style={{ '--step-from': `${way * 8}px` } as CSSProperties} aria-live="polite">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>
-            <button className={nav} aria-label="Next month" disabled={lastShown} onClick={() => flip(new Date(y, m + 1, 1), 1)}><ChevronRight className="h-4 w-4" /></button>
+            <IconButton label="Next month" disabled={lastShown} onClick={() => flip(new Date(y, m + 1, 1), 1)}><ChevronRight /></IconButton>
           </div>
           <div key={`${y}-${m}`} style={{ '--step-from': `${way * 12}px` } as CSSProperties} className="anim-step grid grid-cols-7 gap-y-0.5 text-center text-sm" onMouseLeave={() => start && setHover(start)}>
             {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => <span key={d} className="muted pb-1 text-xs">{d}</span>)}

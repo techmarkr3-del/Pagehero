@@ -3,7 +3,7 @@ import { Check, ChevronDown, Plus, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, ErrorNote, Modal, SlideTabs } from '../../components/ui';
+import { Avatar, Button, ErrorNote, IconButton, Modal, SlideTabs } from '../../components/ui';
 import { MessageEditor } from '../../components/MessageEditor';
 import { fillTags, toMeta } from '../../lib/format';
 
@@ -100,14 +100,13 @@ function Panel({ copy, onSent }: { copy?: Draft | null; onSent: () => void }) {
               <div className="mb-2.5 flex flex-wrap items-center gap-2">
                 <SlideTabs label="Message" value={String(at)} onChange={(v) => setAt(Number(v))} items={d.texts.map((_, i) => ({ value: String(i), label: d.texts.length > 2 ? LETTERS[i] : `Message ${LETTERS[i]}` }))} />
                 {d.texts.length < MAX_MESSAGES && <Button size="sm" variant="ghost" onClick={addMessage}><Plus className="h-3.5 w-3.5" />Add</Button>}
-                <button type="button" title={`Remove message ${LETTERS[at]}`} aria-label={`Remove message ${LETTERS[at]}`} onClick={() => { change({ ...d, texts: d.texts.filter((_, i) => i !== at) }); setAt(Math.max(0, at - 1)); }}
-                  className="ml-auto grid h-8 w-8 place-items-center rounded-lg text-stone-400 hover:bg-stone-100 hover:text-rose-600 dark:hover:bg-stone-800"><X className="h-4 w-4" /></button>
+                <IconButton danger className="ml-auto" label={`Remove message ${LETTERS[at]}`} onClick={() => { change({ ...d, texts: d.texts.filter((_, i) => i !== at) }); setAt(Math.max(0, at - 1)); }}><X /></IconButton>
               </div>
             )}
             <MessageEditor key={`${at}/${d.texts.length}`} label={many ? `Message ${LETTERS[at]}` : 'Message'} placeholder="Hi, your order is ready to collect…" maxLength={MAX_BODY} value={text}
               onChange={(v) => change({ ...d, texts: d.texts.map((t, i) => (i === at ? v : t)) })} />
             <p className="muted mt-2 text-xs">Names fill in from each customer’s Facebook profile.</p>
-            {!many && comparable && <button type="button" onClick={addMessage} className="mt-3 flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:underline dark:text-brand-300"><Plus className="h-3.5 w-3.5" />Try a second message and compare replies</button>}
+            {!many && comparable && <button type="button" onClick={addMessage} className="link mt-3"><Plus className="h-4 w-4" />Try a second message and compare replies</button>}
           </Step>
         </div>
         <aside className="rounded-2xl bg-stone-50 p-4 md:self-start dark:bg-stone-950/60">
