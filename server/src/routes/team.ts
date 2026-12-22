@@ -26,7 +26,7 @@ team.get('/permissions', (_req, res) => res.json({ permissions: PERMISSIONS, adm
 
 team.get('/employees', async (req, res) => {
   const a = req.actor!;
-  const rows = await q(`SELECT u.id, u.email, u.name, u.status, u.created_at, u.last_login_at,
+  const rows = await q(`SELECT u.id, u.email, u.name, u.avatar, u.status, u.created_at, u.last_login_at,
       COALESCE((SELECT json_agg(ep.page_id) FROM employee_pages ep WHERE ep.user_id=u.id), '[]') AS page_ids,
       (SELECT count(*)::int FROM employee_leads el WHERE el.user_id=u.id) AS assigned_leads,
       COALESCE((SELECT json_agg(permission_key) FROM employee_permissions WHERE user_id=u.id AND enabled), '[]') AS permissions,

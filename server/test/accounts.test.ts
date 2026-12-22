@@ -105,6 +105,39 @@ describe('sign-up and sign-in', () => {
   });
 });
 
+describe('profile photo', () => {
+  const pic = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
+  it('saves, shows to the team and removes the person\'s photo', async () => {
+    const O = await signup();
+    const emp = await makeEmployee(O.c, ['view_inbox'], []);
+    expect((await emp.c.put('/api/profile/avatar').send({ avatar: pic, avatar_source: pic })).status).toBe(200);
+    expect((await emp.c.get('/api/auth/me')).body.user.avatar).toBe(pic);
+    expect((await emp.c.get('/api/profile/avatar')).body.avatar_source).toBe(pic);
+    const list = (await O.c.get('/api/team/employees')).body;
+    expect((list.employees ?? list).find((e: any) => e.id === emp.id).avatar).toBe(pic);
+    expect((await emp.c.put('/api/profile/avatar').send({ avatar: null })).status).toBe(200);
+    expect((await emp.c.get('/api/auth/me')).body.user.avatar).toBeNull();
+    expect((await emp.c.get('/api/profile/avatar')).body.avatar_source).toBeNull();
+  });
+
+  it('saves an animal avatar instead of a photo', async () => {
+    const O = await signup();
+    await O.c.put('/api/profile/avatar').send({ avatar: pic, avatar_source: pic });
+    expect((await O.c.put('/api/profile/avatar').send({ avatar: 'animal:fox:blue', avatar_source: pic })).status).toBe(200);
+    expect((await O.c.get('/api/auth/me')).body.user.avatar).toBe('animal:fox:blue');
+    expect((await O.c.get('/api/profile/avatar')).body.avatar_source).toBeNull();
+    expect((await O.c.put('/api/profile/avatar').send({ avatar: 'animal:dragon:blue' })).status).toBe(400);
+    expect((await O.c.put('/api/profile/avatar').send({ avatar: 'animal:fox:plaid' })).status).toBe(400);
+  });
+
+  it('refuses anything that is not a small PNG, JPEG or WebP picture', async () => {
+    const O = await signup();
+    expect((await O.c.put('/api/profile/avatar').send({ avatar: 'https://example.com/me.png' })).status).toBe(400);
+    expect((await O.c.put('/api/profile/avatar').send({ avatar: 'data:image/svg+xml;base64,PHN2Zz4=' })).status).toBe(400);
+    expect((await O.c.put('/api/profile/avatar').send({ avatar: 'data:image/png;base64,' + 'A'.repeat(50_000) })).status).toBe(400);
+  });
+});
+
 describe('invites', () => {
   it('stores invite emails in lower case and refuses your own or a teammate\'s email', async () => {
     const A = await signup();
