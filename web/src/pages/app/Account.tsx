@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
@@ -181,7 +181,6 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
   const [avatar, setAvatar] = useState<string | null>(startAvatar);
   const [source, setSource] = useState<string | null>(null);
   const [color, setColor] = useState(parseAnimal(startAvatar)?.color ?? 'gray');
-  const [tab, setTab] = useState<'avatar' | 'photo'>(startAvatar?.startsWith('data:') ? 'photo' : 'avatar');
   const [crop, setCrop] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -207,26 +206,35 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
       await refresh(); onClose();
     } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
-  const tabBtn = (k: 'avatar' | 'photo', label: string) => (
-    <button type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-      className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${tab === k ? 'bg-white text-stone-900 shadow-sm dark:bg-stone-700 dark:text-white' : 'text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200'}`}>{label}</button>
-  );
   return (
     <Modal open onClose={onClose} title="Edit profile">
       <form onSubmit={save} className="space-y-5">
-        {/* Live preview of how your team will see you. */}
-        <div className="flex items-center gap-4">
-          <Avatar name={name || me?.user.email || '?'} src={avatar} size={80} />
+        {/* Your picture and name. Click or drop on the picture to upload a photo. */}
+        <div className="flex items-start gap-4">
+          <div className="shrink-0 text-center">
+            <button type="button" onClick={() => fileRef.current?.click()} title="Upload a photo" aria-label="Upload a photo"
+              onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+              onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files?.[0]); }}
+              className={`group relative block rounded-full ring-offset-2 ring-offset-white dark:ring-offset-stone-900 ${drag ? 'ring-2 ring-brand-600' : ''}`}>
+              <Avatar name={name || me?.user.email || '?'} src={avatar} size={80} />
+              <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 opacity-0 transition-opacity group-hover:opacity-100"><Camera className="h-6 w-6 text-white" /></span>
+              <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-brand-600 text-white shadow dark:border-stone-900"><Camera className="h-3.5 w-3.5" /></span>
+            </button>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+          </div>
           <div className="min-w-0 flex-1">
-            <Field label="Your name" hint="Your team sees this name and picture.">
+            <Field label="Your name">
               <input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
             </Field>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <button type="button" className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline dark:text-brand-400" onClick={() => fileRef.current?.click()}><Upload className="h-3.5 w-3.5" />{isPhoto ? 'Change photo' : 'Upload photo'}</button>
+              {isPhoto && source && <button type="button" className="inline-flex items-center gap-1 text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-white" onClick={() => setCrop(source)}><Crop className="h-3.5 w-3.5" />Adjust</button>}
+              {avatar && <button type="button" className="inline-flex items-center gap-1 text-stone-500 hover:text-red-600" onClick={() => { setAvatar(null); setSource(null); }}><X className="h-3.5 w-3.5" />Remove</button>}
+            </div>
           </div>
         </div>
 
-        <div role="tablist" className="flex gap-1 rounded-lg bg-stone-100 p-1 dark:bg-stone-800">{tabBtn('avatar', 'Avatar')}{tabBtn('photo', 'Photo')}</div>
-
-        {tab === 'avatar' ? (
+        <p className="label -mb-2">Or pick an avatar</p>
           <div className="space-y-4">
             <div className="grid grid-cols-5 gap-3">
               {ANIMAL_KEYS.map((k) => {
@@ -251,30 +259,11 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           </div>
-        ) : (
-          <div className="space-y-3">
-            <button type="button" onClick={() => fileRef.current?.click()}
-              onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
-              onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files?.[0]); }}
-              className={`flex w-full flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-6 text-sm transition-colors ${drag ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-300 hover:border-stone-400 dark:border-stone-700 dark:hover:border-stone-600'}`}>
-              <Upload className="h-5 w-5 text-stone-400" />
-              <span className="font-medium">{isPhoto ? 'Upload a different photo' : 'Upload a photo'}</span>
-              <span className="muted text-xs">Click or drop a PNG, JPEG or WebP</span>
-            </button>
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label="Upload a photo" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
-            {isPhoto && (
-              <div className="flex flex-wrap justify-center gap-2">
-                {source && <Button type="button" variant="secondary" size="sm" onClick={() => setCrop(source)}><Crop className="h-4 w-4" />Adjust crop</Button>}
-                <Button type="button" variant="ghost" size="sm" onClick={() => { setAvatar(null); setSource(null); }}><X className="h-4 w-4" />Remove photo</Button>
-              </div>
-            )}
-          </div>
-        )}
-        {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setAvatar(d); setSource(crop); setCrop(null); setTab('photo'); }} />}
+        {crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setAvatar(d); setSource(crop); setCrop(null); }} />}
 
         <ErrorNote error={err} />
         <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-4 dark:border-stone-800">
-          {avatar ? <button type="button" className="text-sm text-stone-500 hover:text-stone-800 dark:hover:text-stone-200" onClick={() => { setAvatar(null); setSource(null); }}>Use initials</button> : <span />}
+          <p className="muted text-xs">Your team sees this name and picture.</p>
           <div className="flex gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             <Button loading={busy} disabled={!changed}>Save</Button>
