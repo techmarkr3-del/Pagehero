@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Upload, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
@@ -44,25 +44,19 @@ export function Referrals() {
 }
 
 export function Profile() {
+  const { hash } = useLocation();
+  // The picture menu's Settings item links to /profile#account.
+  useEffect(() => { if (hash === '#account') document.getElementById('account')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [hash]);
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <ProfileHeader />
       <UsageTiles />
-      <AccountRows />
+      <div id="account" className="scroll-mt-20 space-y-4"><AccountRows /></div>
     </div>
   );
 }
 
 /** Account settings: your email, password and Facebook Pages. */
-export function SettingsPage() {
-  return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title="Settings" />
-      <AccountRows />
-    </div>
-  );
-}
-
 /** Your picture, name and email, with Edit beside the name. */
 function ProfileHeader() {
   const { me } = useAuth();

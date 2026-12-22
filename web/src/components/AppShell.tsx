@@ -168,7 +168,7 @@ export function AppShell() {
                   </div>
                   <nav className="mt-1 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-stone-400">
                     <MenuItem to="/profile" icon={<UserRound />} onClick={() => setYou(false)}>View profile</MenuItem>
-                    <MenuItem to="/settings" icon={<Settings />} onClick={() => setYou(false)}>Settings</MenuItem>
+                    <MenuItem to="/profile#account" icon={<Settings />} onClick={() => setYou(false)}>Settings</MenuItem>
                     <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" onClick={() => setYou(false)} className={menuRow}><Headset />Help and support</a>
                     <button role="switch" aria-checked={dark} onClick={toggleTheme} className={menuRow}><Moon /><span className="flex-1">Dark mode</span>
                       <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${dark ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-600'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-[left] duration-200 ${dark ? 'left-[18px]' : 'left-0.5'}`} /></span></button>
