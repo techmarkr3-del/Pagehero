@@ -4,6 +4,7 @@ import { generateSync } from 'otplib';
 import { client, connectPages, inbound, makeEmployee, setSeats, setup, signup, uniq } from './helpers.js';
 import { one, q } from '../src/db.js';
 import { claimBulk } from '../src/lib/queue.js';
+import { fillPersonTags } from '../src/lib/personTags.js';
 import { isTronAddress } from '../src/lib/tron.js';
 import { launchCampaign } from '../src/services/campaigns.js';
 import { runOnce } from '../src/worker.js';
@@ -171,6 +172,27 @@ describe('drafts and template values', () => {
     expect((await send(['{name}', '#1', 'Friday'])).status).toBeLessThan(300);
     const m = await one(`SELECT body FROM messages WHERE lead_id=$1 AND direction='out' ORDER BY created_at DESC LIMIT 1`, [S.leads[0]]);
     expect(m.body).toContain('Customer 0');
+  });
+
+  it('first and last name tags are kept with the template and filled in for each customer', async () => {
+    const S = await shop(1);
+    const body = 'Hi {{1}}, your order {{2}} is ready. It is booked under the family name {{3}} at our counter.';
+    const make = (tags: unknown) => S.c.post('/api/templates').send({ name: uniq('tagged').replace(/[^a-z0-9_]/gi, '_').toLowerCase(), body, examples: ['Alex', '#1', 'Khan'], tags, page_ids: [S.page.id], submit: true });
+    expect((await make(['city', null, null])).status).toBe(400);
+    const id = (await make(['first_name', null, 'last_name'])).body.ids[0];
+    expect((await S.c.get('/api/templates')).body.find((t: any) => t.id === id).variable_tags).toEqual(['first_name', null, 'last_name']);
+    await q(`UPDATE templates SET meta_status='approved' WHERE id=$1`, [id]);
+    const c = await S.send({ template_id: id, variable_values: ['{first_name}', '#7', '{last_name}'] });
+    expect(c.status).toBe(201);
+    await drain();
+    const m = await one(`SELECT body FROM messages WHERE lead_id=$1 AND direction='out' ORDER BY created_at DESC LIMIT 1`, [S.leads[0]]);
+    expect(m.body).toBe('Hi Customer, your order #7 is ready. It is booked under the family name 0 at our counter.');
+  });
+
+  it('someone with one name, or none, never gets an empty value', () => {
+    expect(fillPersonTags('{first_name}|{last_name}|{name}', 'Cher')).toBe('Cher|Cher|Cher');
+    expect(fillPersonTags('{first_name}|{last_name}|{name}', ' Ana  de Souza ')).toBe('Ana|de Souza|Ana de Souza');
+    expect(fillPersonTags('{first_name}|{name}', '')).toBe('there|there');
   });
 });
 

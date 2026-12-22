@@ -53,7 +53,7 @@ workspace.get('/search', async (req, res) => {
     const cond = v.fullName ? `(lower(l.name) LIKE $${params.length} OR l.psid LIKE $${params.length})` : `l.psid LIKE $${params.length}`;
     leadsOut = (await q(`SELECT l.id, l.name, l.psid, l.page_id, l.profile_pic_url FROM leads l WHERE ${scope} AND ${cond} LIMIT 8`, params)).map((l) => presentLead({ ...l, labels: [] }, v));
   }
-  const templatesOut = await q(`SELECT id, name, meta_status FROM templates WHERE tenant_id=$1 AND (lower(name) LIKE $2 OR lower(body_text) LIKE $2) LIMIT 5`, [a.tenantId, `%${term}%`]);
+  const templatesOut = await q(`SELECT id, COALESCE(title, name) AS name, meta_status FROM templates WHERE tenant_id=$1 AND rejection_reason IS DISTINCT FROM 'Archived' AND (lower(COALESCE(title, name)) LIKE $2 OR lower(body_text) LIKE $2) LIMIT 5`, [a.tenantId, `%${term}%`]);
   const ownOnly = a.role === 'employee' && !a.can('view_employee_activity');
   const campaignsOut = a.can('view_campaign_results') ? await q(`SELECT id, name, status FROM campaigns WHERE tenant_id=$1 AND lower(name) LIKE $2 ${ownOnly ? 'AND created_by=$3' : ''} LIMIT 5`,
     [a.tenantId, `%${term}%`, ...(ownOnly ? [a.userId] : [])]) : [];
@@ -79,7 +79,7 @@ workspace.get('/logs', async (req, res) => {
   }
   const rows = await q(`SELECT ml.id, ml.page_id, ml.lead_id, ml.campaign_id, ml.kind, ml.status, ml.message_id, ml.error, ml.sent_at,
                                p.name AS page_name, p.picture_url AS page_picture_url, l.name, l.psid, l.profile_pic_url,
-                               t.name AS template_name, c.name AS campaign_name, u.name AS sent_by
+                               COALESCE(t.title, t.name) AS template_name, c.name AS campaign_name, u.name AS sent_by
                           FROM message_logs ml LEFT JOIN pages p ON p.id=ml.page_id LEFT JOIN leads l ON l.id=ml.lead_id
                           LEFT JOIN templates t ON t.id=ml.template_id LEFT JOIN campaigns c ON c.id=ml.campaign_id LEFT JOIN users u ON u.id=ml.sent_by_user_id
                          WHERE ${where} ORDER BY ml.sent_at DESC LIMIT ${limit} OFFSET ${offset}`, params);

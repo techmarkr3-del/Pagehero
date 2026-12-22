@@ -10,6 +10,7 @@ import { presentPage, visibilityFor } from '../lib/masking.js';
 import { ingestWebhook } from '../services/webhooks.js';
 import { parse, z } from '../lib/validate.js';
 import { requireUser } from '../lib/session.js';
+import { enqueue } from '../lib/queue.js';
 
 export const pages = Router();
 
@@ -57,6 +58,7 @@ pagesCallback.get('/callback', requireUser, async (req, res) => {
                              RETURNING id`,
         [a.tenantId, a.userId, p.id, p.name, p.category ?? null, p.picture_url ?? null, p.link ?? null, encryptSecret(p.access_token)]);
       try { await meta.subscribePage(p.id, p.access_token); } catch (e) { console.error('[pages] subscribe failed for', p.id, (e as Error).message); }
+      await enqueue('add_templates_to_page', { pageId: row.id });
       await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'page.connected', resourceType: 'page', resourceId: row.id, metadata: { fb_page_id: p.id, name: p.name }, req });
     }
     res.clearCookie('ph_oauth', { path: '/api/pages' });

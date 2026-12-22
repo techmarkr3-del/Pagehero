@@ -4,8 +4,8 @@ import { Check, Download, Megaphone, Plus } from 'lucide-react';
 import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Collapse, Empty, ErrorNote, Fill, PageHeader, Loading, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
-import { ago, dt, exampleHint, fmt, renderTemplate, startingValues } from '../../lib/format';
+import { Avatar, Badge, Button, Card, Collapse, Empty, ErrorNote, Fill, PageHeader, Loading, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
+import { ago, dt, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 
 export function CampaignList() {
   const { data, error, loading, reload } = useApi<any[]>('/api/campaigns');
@@ -26,7 +26,7 @@ export function CampaignList() {
                 const pct = c.total_recipients ? Math.round((done / c.total_recipients) * 100) : 0;
                 return (
                   <tr key={c.id}>
-                    <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted font-mono text-xs">{c.template_name}</p></td>
+                    <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted text-xs">{c.template_name}</p></td>
                     <td className="td"><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</td>
                     <td className="td w-56"><div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={pct} /></div><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
                     <td className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
@@ -51,7 +51,9 @@ export function CampaignList() {
 }
 
 /** A sample of the message, with a stand-in where each customer's name goes. */
-const sample = (t: any, values: string[]) => renderTemplate(t.body_text, values.map((v) => v.replace(/\{name\}/g, '[customer’s name]')));
+const sample = (t: any, values: string[]) => renderTemplate(t.body_text, values.map(showTags));
+/** The same template on several Pages, with every message it compares, is one choice. */
+const groupKey = (t: any): string => t.variant_group ?? `${t.name}|${t.language}`;
 /** What a datetime-local box expects: local time, not UTC. */
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
@@ -84,7 +86,11 @@ export function CampaignWizard() {
   // Preselect from "Send bulk" in the Library.
   useEffect(() => {
     const t = (templates.data ?? []).find((x) => x.id === sp.get('template'));
-    if (t && !tplName) { setTplName(`${t.name}|${t.language}`); setValues(startingValues(t)); if (t.page_id) setPageIds([t.page_id]); }
+    if (!t || tplName) return;
+    setTplName(groupKey(t)); setValues(startingValues(t));
+    // Approved on one Page only: that is the one. Otherwise the choice is theirs.
+    const on = [...new Set((templates.data ?? []).filter((x) => groupKey(x) === groupKey(t)).map((x) => x.page_id as string))];
+    if (on.length === 1) setPageIds(on);
   }, [templates.data]);
 
   // "Continue" on a draft: fill in everything it was saved with.
@@ -97,7 +103,7 @@ export function CampaignWizard() {
     const t = templates.data.find((x) => x.id === d.template_id);
     setPageIds(d.page_ids.filter((id: string) => pages.data!.some((p) => p.id === id && p.status === 'active')));
     setInclude(d.include_label_ids); setExclude(d.exclude_label_ids); setName(d.name);
-    if (t) { setTplName(`${t.name}|${t.language}`); setValues(d.variable_values); }
+    if (t) { setTplName(groupKey(t)); setValues(d.variable_values); }
     if (d.scheduled_at && new Date(d.scheduled_at) > new Date()) { setSchedule(true); setWhen(localInput(new Date(d.scheduled_at))); }
     setFilled(true);
   }, [draft.data, pages.data, templates.data, filled]);
@@ -107,21 +113,25 @@ export function CampaignWizard() {
     api.post('/api/campaigns/audience-preview', { page_ids: pageIds, include_label_ids: include, exclude_label_ids: exclude }).then((r) => setCount(r.count)).catch(() => setCount(null));
   }, [pageIds, include, exclude]);
 
-  // A template "name|language" is usable only if it is approved on every selected Page.
+  // A template is usable only if one of its messages is approved on every selected Page.
   const groups = new Map<string, any[]>();
-  for (const t of templates.data ?? []) { const k = `${t.name}|${t.language}`; groups.set(k, [...(groups.get(k) ?? []), t]); }
-  const usable = [...groups.entries()].filter(([, ts]) => pageIds.every((p) => ts.some((t) => t.page_id === p)));
-  const chosen = groups.get(tplName)?.find((t) => pageIds.includes(t.page_id)) ?? groups.get(tplName)?.[0];
+  for (const t of templates.data ?? []) if (!t.variant_off) groups.set(groupKey(t), [...(groups.get(groupKey(t)) ?? []), t]);
+  const ready = (ts: any[]) => ts.filter((t) => pageIds.includes(t.page_id) && pageIds.every((p) => ts.some((x) => x.page_id === p && x.name === t.name))).sort((a, b) => a.name.localeCompare(b.name))[0];
+  const usable = [...groups.entries()].map(([k, ts]) => ({ k, t: ready(ts), messages: new Set(ts.filter((x) => pageIds.includes(x.page_id)).map((x) => x.name)).size })).filter((u) => u.t);
+  const picked = usable.find((u) => u.k === tplName);
+  const chosen = picked?.t;
   const maxDate = localInput(new Date(Date.now() + 3 * 86400000));
 
   const submit = async (launch: boolean) => {
     setErr(null); setBusy(true);
     try {
-      const c = await (draftId ? api.put : api.post)(`/api/campaigns${draftId ? `/${draftId}` : ''}`, { name: name || `${chosen.name} · ${new Date().toLocaleDateString()}`, template_id: chosen.id, page_ids: pageIds, include_label_ids: include, exclude_label_ids: exclude,
+      const c = await (draftId ? api.put : api.post)(`/api/campaigns${draftId ? `/${draftId}` : ''}`, { name: name || `${templateTitle(chosen)} · ${new Date().toLocaleDateString()}`, template_id: chosen.id, page_ids: pageIds, include_label_ids: include, exclude_label_ids: exclude,
         variable_values: values.slice(0, chosen.variables_count), schedule_at: schedule && when ? new Date(when).toISOString() : null, compliance_confirmed: agree, launch });
       nav(`/campaigns/${c.id}`);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
+  // Name tags fill themselves in. Only the other details are typed here.
+  const needed = chosen ? Array.from({ length: chosen.variables_count }, (_, i) => i).filter((i) => !chosen.variable_tags?.[i]) : [];
   const needsApproval = me?.user.role === 'employee' && !can('run_campaigns');
   const canNext = [pageIds.length > 0, (count ?? 0) > 0, !!chosen && values.slice(0, chosen.variables_count).every((v) => v?.trim())][step] ?? true;
   const togg = (arr: string[], set: (v: string[]) => void, id: string) => set(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
@@ -163,18 +173,19 @@ export function CampaignWizard() {
           <div className="space-y-4">
             {usable.length === 0 && <p className="muted text-sm">No template is approved on every selected Page. <Link to="/library" className="text-brand-600">Add one in the Library.</Link></p>}
             <div className="grid gap-3 md:grid-cols-2">
-              {usable.map(([k, ts]) => (
+              {usable.map(({ k, t, messages }) => (
                 <label key={k} className={`cursor-pointer rounded-xl border p-4 transition-colors ${tplName === k ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 dark:border-stone-700'}`}>
-                  <input type="radio" className="hidden" checked={tplName === k} onChange={() => { setTplName(k); setValues(startingValues(ts[0])); }} />
-                  <p className="font-mono text-sm font-semibold">{ts[0].name} <span className="muted font-sans text-xs">{ts[0].language}</span></p><p className="muted mt-1 text-sm">{ts[0].body_text}</p>
+                  <input type="radio" className="hidden" checked={tplName === k} onChange={() => { setTplName(k); setValues(startingValues(t)); }} />
+                  <p className="text-sm font-semibold">{templateTitle(t)}{messages > 1 && <span className="muted text-xs font-normal"> · {messages} messages to compare</span>}</p><p className="muted mt-1 text-sm">{sample(t, startingValues(t))}</p>
                 </label>
               ))}
             </div>
             {chosen && (
               <div key={tplName} className="anim-drop space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
-                <p className="label">Values <span className="font-normal">: type <code>{'{name}'}</code> to insert each lead’s name</span></p>
-                {Array.from({ length: chosen.variables_count }).map((_, i) => <input key={i} className="input" placeholder={exampleHint(chosen, i)} aria-label={`Value for {{${i + 1}}}`} value={values[i] ?? ''} onChange={(e) => { const v = [...values]; v[i] = e.target.value; setValues(v); }} />)}
-                <div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
+                {needed.length > 0 && <p className="label">Values <span className="font-normal">: type <code>{'{first_name}'}</code>, <code>{'{last_name}'}</code> or <code>{'{name}'}</code> to insert each lead’s own</span></p>}
+                {needed.map((i) => <input key={i} className="input" placeholder={exampleHint(chosen, i)} aria-label={`Value for {{${i + 1}}}`} value={values[i] ?? ''} onChange={(e) => { const v = [...values]; v[i] = e.target.value; setValues(v); }} />)}
+                <div className="whitespace-pre-wrap rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
+                {picked!.messages > 1 && <p className="muted text-xs">This is message {chosen.variant}. Your customers are split evenly between {picked!.messages} messages, and the campaign shows which one gets more replies.</p>}
               </div>
             )}
           </div>
@@ -183,7 +194,7 @@ export function CampaignWizard() {
           <div className="space-y-5">
             <input className="input" placeholder="Campaign name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
             <div className="grid gap-4 sm:grid-cols-3">
-              <Stat label="Recipients" value={fmt(count)} /><Stat label="Pages" value={pageIds.length} /><Stat label="Template" value={<span className="font-mono text-base">{chosen.name}</span>} />
+              <Stat label="Recipients" value={fmt(count)} /><Stat label="Pages" value={pageIds.length} /><Stat label="Template" value={<span className="text-base">{templateTitle(chosen)}</span>} />
             </div>
             <div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
             {can('schedule_campaigns') && (
@@ -223,6 +234,55 @@ function LabelPicker({ labels, sel, onToggle }: { labels: any[]; sel: string[]; 
   })}</div>;
 }
 
+/** Two messages differ for sure when chance alone would rarely give this gap (95% on both sides). */
+function clearlyAhead(a: any, b: any) {
+  if (!a.sent || !b.sent) return false;
+  const all = (a.replied + b.replied) / (a.sent + b.sent);
+  const spread = Math.sqrt(all * (1 - all) * (1 / a.sent + 1 / b.sent));
+  return spread > 0 && (a.replied / a.sent - b.replied / b.sent) / spread > 1.96;
+}
+
+/** Which of the compared messages gets more replies, and the choice to go on with one of them. */
+function MessageResults({ campaign, onChange }: { campaign: any; onChange: () => void }) {
+  const { can } = useAuth();
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const rate = (m: any) => (m.sent ? m.replied / m.sent : 0);
+  const ranked = [...campaign.messages].sort((a: any, b: any) => rate(b) - rate(a));
+  const [first, second] = ranked;
+  const on = campaign.messages.filter((m: any) => !m.variant_off);
+  const only = on.length === 1 ? on[0] : null;
+  const leads = !!second && rate(first) > rate(second);
+  const sure = leads && clearlyAhead(first, second);
+  const use = async (variant: string | null) => {
+    setErr(null); setBusy(true);
+    try { await api.post(`/api/campaigns/${campaign.id}/use-message`, { variant }); onChange(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="Which message gets more replies" className="mt-6">
+      <div className="space-y-5">
+        {campaign.messages.map((m: any) => {
+          const pct = Math.round(rate(m) * 100);
+          const best = leads && m === first;
+          return (
+            <div key={m.variant}>
+              <div className="flex items-center justify-between gap-3"><p className="flex items-center gap-2 text-sm font-medium">Message {m.variant}{best && <Badge tone={sure ? 'green' : 'blue'}>{sure ? 'Best' : 'Ahead'}</Badge>}</p><p className="text-lg font-medium tabular-nums">{pct}%</p></div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={pct} className={best ? 'bg-brand-600' : 'bg-stone-400'} /></div>
+              <p className="muted mt-2 text-xs tabular-nums">{fmt(m.sent)} sent · {fmt(m.replied)} replied</p>
+              <p className="mt-2 whitespace-pre-wrap text-sm text-stone-600 dark:text-stone-300">{sample(m, startingValues(m))}</p>
+            </div>
+          );
+        })}
+        <ErrorNote error={err} />
+        <div className="flex flex-col gap-3 border-t border-stone-200 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-stone-800">
+          <p className="muted text-sm">{only ? `Only message ${only.variant} is used from now on.` : sure ? `Message ${first.variant} gets more replies.` : leads ? `Message ${first.variant} is ahead, but it is too early to be sure.` : 'No message is ahead yet.'} Replies count for 7 days.</p>
+          {can('manage_templates') && (only ? <Button variant="secondary" loading={busy} onClick={() => use(null)}>Compare them again</Button> : leads && <Button variant={sure ? 'primary' : 'secondary'} loading={busy} onClick={() => use(first.variant)}>Use only message {first.variant}</Button>)}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export function CampaignDetail() {
   const { id } = useParams();
   const { data, error, reload } = useApi<any>(`/api/campaigns/${id}`);
@@ -240,6 +300,7 @@ export function CampaignDetail() {
         <Stat label="Recipients" value={fmt(data.total_recipients)} /><Stat label="Sent" value={fmt(data.sent_count)} /><Stat label="Failed" value={fmt(data.failed_count)} />
         <Stat label="Progress" value={`${data.total_recipients ? Math.round((done / data.total_recipients) * 100) : 0}%`} hint={data.status === 'sending' ? 'Sending at a steady pace…' : data.completed_at ? `Finished ${ago(data.completed_at)}` : undefined} />
       </div>
+      {data.messages && <MessageResults campaign={data} onChange={reload} />}
       {data.failure_reasons.length > 0 && (
         <Card title="Failure reasons (from Meta)" className="mt-6">
           <ul className="space-y-2 text-sm">{data.failure_reasons.map((f: any) => <li key={f.error} className="flex justify-between gap-4"><span className="text-rose-600">{f.error}</span><b>{f.n}</b></li>)}</ul>

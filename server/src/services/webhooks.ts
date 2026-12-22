@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { STOP } from '../lib/optOut.js';
 import { q, one } from '../db.js';
 import { config } from '../config.js';
 import { decryptSecret, safeEqual, sha256 } from '../lib/crypto.js';
@@ -59,10 +60,12 @@ function eventKey(pageId: string, ev: any) {
 export async function applyTemplateStatus(metaTemplateId: string, event: string, reason?: string) {
   const status = ({ APPROVED: 'approved', REJECTED: 'rejected', PENDING: 'pending', DISABLED: 'rejected', PAUSED: 'rejected' } as Record<string, string>)[event.toUpperCase()];
   if (!status) return;
-  const rows = await q(`UPDATE templates SET meta_status=$2, rejection_reason=$3 WHERE meta_template_id=$1 RETURNING tenant_id, id, name`,
+  const rows = await q(`UPDATE templates SET meta_status=$2, rejection_reason=$3 WHERE meta_template_id=$1 RETURNING tenant_id, id, name, language, variant_group, COALESCE(title, name) AS title`,
     [metaTemplateId, status, status === 'rejected' ? reason ?? 'Rejected by Meta' : null]);
   for (const t of rows) {
-    await notify(t.tenant_id, { kind: 'template_status', title: `Template “${t.name}” ${status}`, body: reason ?? '', link: '/library' });
+    // Each Page and each compared message has its own copy, so say it once for them all.
+    const said = await one(`SELECT 1 FROM templates WHERE tenant_id=$1 AND (name=$2 AND language=$3 OR variant_group=$6) AND meta_status=$4 AND id<>$5`, [t.tenant_id, t.name, t.language, status, t.id, t.variant_group]);
+    if (!said) await notify(t.tenant_id, { kind: 'template_status', title: `Template “${t.title}” ${status}`, body: reason ?? '', link: '/library' });
     publishTenantEvent(t.tenant_id, 'template', { id: t.id, status }).catch(() => {});
   }
 }
@@ -125,8 +128,6 @@ async function handleMessaging(fbPageId: string, ev: any) {
   }
 }
 
-// Only a message that says nothing else counts, so "please stop by at 5" stays an ordinary message.
-const STOP = /^\s*(stop|stop all|stopall|unsubscribe|opt ?out|stop messag(es|ing)( me)?)\s*[.!]*\s*$/i;
 const START = /^\s*(start|unstop|subscribe)\s*[.!]*\s*$/i;
 
 /** STOP takes the customer out of all campaigns and labels them "Opted out", so the team sees it. START undoes both. */
