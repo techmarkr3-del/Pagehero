@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, ChevronRight, Gift, Layers, Megaphone, Search, Table2 } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Building2, ChevronRight, Layers, Megaphone, Search, Table2 } from 'lucide-react';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Card, Empty, Loading, StatusBadge, Tabs, usePageTitle } from '../../components/ui';
@@ -35,7 +35,7 @@ export function Dashboard() {
   if (!data || (stale && error && !loading)) return <Loading error={loading ? null : error} retry={page ? () => setPage('') : reload} />;
 
   const current = data.pages.find((p: any) => p.id === data.page_id);
-  const { stats, waiting, campaigns, team, usage } = data;
+  const { stats, waiting, campaigns, team } = data;
   const asked = stats.replies?.asked ?? 0;
   const openChats = (id?: string) => {
     if (id) localStorage.chatPage = id; else localStorage.removeItem('chatPage');
@@ -53,9 +53,8 @@ export function Dashboard() {
         <Card><Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body={can('connect_pages') ? 'Connect a Facebook Page to see its numbers here.' : 'Ask your admin to give you a Page.'} action={can('connect_pages') && <Link to="/pages"><Button>Connect a Page</Button></Link>} /></Card>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[272px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-0 lg:space-y-4">
+          <aside className="lg:sticky lg:top-0">
             <PageList pages={data.pages} value={page} onChange={setPage} />
-            <div className="hidden lg:block"><Quota usage={usage} isAdmin={isAdmin} /></div>
           </aside>
           <div className={`min-w-0 space-y-4 transition-opacity ${stale ? 'opacity-50' : ''}`}>
             {current && (
@@ -123,7 +122,6 @@ export function Dashboard() {
                 )}
               </div>
             )}
-            <div className="lg:hidden"><Quota usage={usage} isAdmin={isAdmin} /></div>
           </div>
         </div>
       )}
@@ -224,18 +222,6 @@ function Attention({ data, openChats, renewsAt }: { data: any; openChats: () => 
         if (i.to === '/billing' && !isAdmin) return <p key={i.text} className="flex items-center gap-2.5 px-4 py-2">{body}</p>;
         return <Link key={i.text} to={i.to} className={cls}>{body}{arrow}</Link>;
       })}
-    </div>
-  );
-}
-
-function Quota({ usage, isAdmin }: { usage: any; isAdmin: boolean }) {
-  const pct = usage.limit ? Math.min(100, (usage.used / usage.limit) * 100) : 0;
-  return (
-    <div className="card p-4 text-sm">
-      <p className="flex items-baseline justify-between"><span className="font-medium">Messages left</span><span className="tabular-nums">{fmt(usage.remaining)}</span></p>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><div className={`h-full rounded-full ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></div>
-      <p className="muted mt-1.5 text-xs tabular-nums">{fmt(usage.used)} of {fmt(usage.limit)} used, all Pages</p>
-      {isAdmin && <Link to="/referrals" className="mt-3 flex items-start gap-2 border-t border-stone-200 pt-3 text-xs font-medium text-brand-600 dark:border-stone-800"><Gift className="h-4 w-4 shrink-0" />Invite a business, get up to 100,000 messages</Link>}
     </div>
   );
 }
