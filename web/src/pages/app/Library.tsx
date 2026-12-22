@@ -139,7 +139,7 @@ function BrowseModal({ open, onClose }: { open: boolean; onClose: () => void }) 
 }
 
 function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [f, setF] = useState({ name: '', language: 'en_US', header: '', body: 'Hi {{1}}, your order {{2}} is confirmed. We will message you here when it ships.' });
+  const [f, setF] = useState({ name: '', header: '', body: 'Hi {{1}}, your order {{2}} is confirmed. We will message you here when it ships.' });
   const [examples, setExamples] = useState<string[]>(['Alex', '#10482']);
   const [issues, setIssues] = useState<any[]>([]);
   const [pages, setPages] = useState<string[]>([]);
@@ -160,7 +160,6 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-3">
           <Field label="Template name" hint="Lowercase letters, numbers and underscores"><input className="input font-mono" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} placeholder="order_confirmation" /></Field>
-          <Field label="Language"><select className="input" value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>{['en_US', 'en_GB', 'es_ES', 'fr_FR', 'de_DE', 'pt_BR', 'ar', 'ur', 'hi'].map((l) => <option key={l}>{l}</option>)}</select></Field>
           <Field label="Header (optional)"><input className="input" maxLength={60} value={f.header} onChange={(e) => setF({ ...f, header: e.target.value })} /></Field>
           <Field label="Body" hint="Use {{1}}, {{2}}… for values. Keep it transactional, with no offers or discounts."><textarea className="input" rows={5} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
           {Array.from({ length: vars }).map((_, i) => (
