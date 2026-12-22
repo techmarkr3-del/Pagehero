@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Bell, CalendarClock, Check, ChevronDown, CreditCard, Image as ImageIcon, EyeOff, Link2, LockKeyhole, Package, Phone, ScrollText, Search, Send, ShieldCheck, StickyNote, Store, Truck, UserRound, Zap } from 'lucide-react';
+import { ArrowRight, Bell, CalendarClock, Check, ChevronDown, CreditCard, Image as ImageIcon, EyeOff, Link2, LockKeyhole, Phone, ScrollText, Search, Send, ShieldCheck, StickyNote, Store, UserRound, Zap } from 'lucide-react';
 import { ANIMALS, AnimalAvatar } from '../../components/animals';
 import { useApi } from '../../lib/hooks';
 import { fmt, money } from '../../lib/format';
@@ -186,19 +186,19 @@ function HeroToasts() {
 }
 
 const updates = [
-  { icon: Package, from: 'Northwind Coffee Co.', text: 'Hi Alex, thanks for your order #10482. We will let you know as soon as it ships.', at: 'lg:col-span-7' },
+  { icon: UserRound, from: 'Northwind Coffee Co.', text: 'Hi Alex, your account is ready to use. Reply here if you need any help.', at: 'lg:col-span-7' },
   { icon: CalendarClock, from: 'Harbor Dental Clinic', text: 'Reminder: Alex, your appointment is on June 3 at 2:30 PM.', at: 'lg:col-span-5' },
   { icon: CreditCard, from: 'Bluebird Fitness Studio', text: 'Hi Alex, we received your payment of $45.00. Thank you.', at: 'lg:col-span-5' },
-  { icon: Truck, from: 'Northwind Coffee Co.', text: 'Good news Alex: order #10482 has shipped and should arrive by Friday.', at: 'lg:col-span-7' },
+  { icon: Phone, from: 'Northwind Coffee Co.', text: 'Hi Alex, we received your support request. Someone from our team will reply here soon.', at: 'lg:col-span-7' },
 ];
 
-/** Order, booking and payment updates, shown as oversized Messenger bubbles. */
+/** Account, booking, payment and support updates, shown as oversized Messenger bubbles. */
 function Updates() {
   const [ref, seen] = useSeen<HTMLDivElement>();
   return (
     <section id="features" className="mx-auto max-w-[1280px] px-6 py-20 sm:py-32">
       <Reveal><h2 className={`max-w-4xl ${h2}`}>Send the updates customers wait for</h2>
-      <p className={lead}>Orders, bookings and payments, sent to people who have already messaged your Page.</p></Reveal>
+      <p className={lead}>Account, booking and payment updates, sent to people who have already messaged your Page.</p></Reveal>
       <div ref={ref} className="mt-10 grid gap-4 sm:mt-14 lg:grid-cols-12">
         {updates.map((u, i) => (
           <div key={u.text} style={{ transitionDelay: `${i * 90}ms` }}

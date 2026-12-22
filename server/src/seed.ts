@@ -1,10 +1,9 @@
 import bcrypt from 'bcryptjs';
-import { q, one, pool, tx } from './db.js';
+import { q, one, pool, tx, type Queryable } from './db.js';
 import { migrate } from './migrate.js';
 import { encryptSecret } from './lib/crypto.js';
 import { PRESETS } from './lib/permissions.js';
 import { AGENT_ACCESS, cleanPermissions, saveAccess } from './lib/access.js';
-import { MOCK_LIBRARY } from './meta/client.js';
 
 export const PLANS = [
   { key: 'starter', name: 'Starter', price_usd: 10, monthly_message_quota: 35000, employee_seat_limit: 1, support_tier: 'standard', sort: 1,
@@ -39,9 +38,36 @@ export async function seedBase() {
   }
 }
 
+/** Everyday account and support messages. Each needs only the customer's first name, so all of them work in a campaign. */
+const DEMO_TEMPLATES = [
+  ['account_ready', 'Account ready', 'Hi {{1}}, your account is ready to use. Reply here if you need any help.'],
+  ['account_details_updated', 'Account details updated', 'Hi {{1}}, the details on your account were updated. Reply here if this was not you.'],
+  ['support_request_received', 'Support request received', 'Hi {{1}}, we received your support request. Someone from our team will reply here soon.'],
+];
+
+async function addDemoTemplates(tenantId: string, ownerId: string, pageIds: string[], db: Queryable) {
+  for (const [name, title, body] of DEMO_TEMPLATES) for (const pid of pageIds) {
+    await q(`INSERT INTO templates (tenant_id, page_id, name, title, source, meta_template_id, meta_status, body_text, example_values, variables_count, variable_tags, created_by)
+             VALUES ($1,$2,$3,$4,'page_owned',$5,'approved',$6,'["Alex"]',1,'["first_name"]',$7)`, [tenantId, pid, name, title, `tmpl_seed_${name}_${pid.slice(0, 6)}`, body, ownerId], db);
+  }
+}
+
+/** Demo workspaces made earlier came with order and shipping templates. Swaps them for the ones above, once. Ones a campaign still needs stay. */
+async function swapDemoTemplates(tenantId: string, ownerId: string) {
+  await tx(async (db) => {
+    const old = await q(`UPDATE templates t SET meta_status='rejected', rejection_reason='Archived'
+                          WHERE t.tenant_id=$1 AND t.meta_template_id LIKE 'tmpl_seed_%' AND t.name IN ('order_confirmation','shipping_update','delivery_confirmation') AND t.rejection_reason IS DISTINCT FROM 'Archived'
+                            AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.template_id=t.id AND c.status IN ('draft','pending_approval','scheduled','sending','paused')) RETURNING t.id`, [tenantId], db);
+    if (!old.length || (await one(`SELECT 1 FROM templates WHERE tenant_id=$1 AND name=$2`, [tenantId, DEMO_TEMPLATES[0][0]], db))) return;
+    const pages = await q(`SELECT id FROM pages WHERE tenant_id=$1 AND status='active'`, [tenantId], db);
+    await addDemoTemplates(tenantId, ownerId, pages.map((p) => p.id), db);
+  });
+}
+
 /** Demo workspace: owner + one employee, three Pages, leads, conversations, labels and approved templates. */
 export async function seedDemo() {
-  if (await one(`SELECT 1 FROM users WHERE email='owner@demo.pagehero.test'`)) return console.log('demo already seeded');
+  const had = await one(`SELECT id, tenant_id FROM users WHERE email='owner@demo.pagehero.test'`);
+  if (had) { await swapDemoTemplates(had.tenant_id, had.id); return console.log('demo already seeded'); }
   const pw = await bcrypt.hash('demo12345', 12);
   await tx(async (db) => {
     const plan = await one(`SELECT * FROM plans WHERE key='basic'`, [], db);
@@ -80,13 +106,7 @@ export async function seedDemo() {
       await q('INSERT INTO lead_labels VALUES ($1,$2)', [l.id, labelRows[i % labelRows.length].id], db);
       if (i < 3 && page === pageIds[0]) await q('INSERT INTO employee_leads VALUES ($1,$2)', [emp.id, l.id], db);
     }
-    for (const lib of MOCK_LIBRARY.slice(0, 3)) {
-      for (const pid of pageIds) {
-        await q(`INSERT INTO templates (tenant_id, page_id, name, language, source, library_template_name, meta_template_id, meta_status, body_text, example_values, variables_count, created_by)
-                 VALUES ($1,$2,$3,$4,'general_library',$3,$5,'approved',$6,$7,$8,$9)`,
-          [t.id, pid, lib.name, lib.language, `tmpl_seed_${lib.name}_${pid.slice(0, 6)}`, lib.body, JSON.stringify(lib.example), lib.example.length, owner.id], db);
-      }
-    }
+    await addDemoTemplates(t.id, owner.id, pageIds, db);
     await q(`INSERT INTO canned_replies (tenant_id, title, body) VALUES ($1,'Opening hours','We are open 8am–6pm Monday to Saturday.'), ($1,'Thanks','Thanks for reaching out! We will get back to you shortly.')`, [t.id], db);
   });
   console.log('demo workspace: owner@demo.pagehero.test / demo12345 (employee: agent@demo.pagehero.test / demo12345)');
