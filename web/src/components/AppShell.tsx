@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, LogOut, Megaphone, Moon, Search,
-  Sun, Tags, User, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Bell, ChevronRight, Crown, LogOut, Settings, UserRound, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, Megaphone, Moon, Search,
+  Sun, Tags, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
@@ -11,6 +11,8 @@ import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
 
 interface Item { to: string; label: string; icon: ReactNode; show?: boolean }
+
+const short = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n ?? 0);
 
 export function AppShell() {
   const { me, can, isAdmin, logout, refresh } = useAuth();
@@ -29,6 +31,9 @@ export function AppShell() {
   useRealtime('message', () => unreadChats.reload());
   const loc = useLocation();
   const bellRef = useDismiss(bell, () => setBell(false));
+  const [you, setYou] = useState(false);
+  const youRef = useDismiss(you, () => setYou(false));
+  const youPanel = usePresence(you);
   const bellPanel = usePresence(bell);
   const drawer = usePresence(mobile);
   // A new screen starts at the top, not where the last one was scrolled to.
@@ -62,12 +67,12 @@ export function AppShell() {
       { to: '/referrals', label: 'Referrals', icon: <Gift />, show: isAdmin },
       { to: '/employees', label: 'Employees', icon: <Users />, show: isAdmin },
       { to: '/activity', label: 'Activity log', icon: <History />, show: isAdmin },
-      { to: '/profile', label: 'Profile', icon: <User /> },
       { to: '/billing', label: 'Billing', icon: <CreditCard />, show: isAdmin },
     ] },
   ];
   const unread = (notes.data ?? []).filter((n) => !n.read_at).length;
   const chats = unreadChats.data?.total ?? 0;
+  const premium = me.subscription?.status === 'active';
   const pct = me.usage.limit ? Math.min(100, Math.round((me.usage.used / me.usage.limit) * 100)) : 0;
 
   const sidebar = (
@@ -95,14 +100,6 @@ export function AppShell() {
           </div>
         ))}
       </nav>
-      <div className="flex items-center gap-3 border-t border-stone-200 p-4 dark:border-stone-800">
-        <Link to="/profile" title="Your profile" onClick={() => setMobile(false)} className="shrink-0 rounded-full"><PremiumFrame on={me.subscription?.status === 'active'} title={`${me.tenant?.plan_name} plan`}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={28} /></PremiumFrame></Link>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{me.user.name || 'You'}</p>
-          <p className="muted truncate text-xs">{me.user.email}</p>
-        </div>
-        <button title="Sign out" onClick={async () => { await logout(); nav('/auth'); }} className="rounded p-1.5 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"><LogOut className="h-4 w-4" /></button>
-      </div>
     </aside>
   );
 
@@ -120,13 +117,7 @@ export function AppShell() {
             <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-white px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
-            <Link to={isAdmin ? '/billing' : '#'} title="Messages used this cycle"
-              className="hidden h-8 items-center gap-3 rounded-lg px-3 text-xs transition-colors hover:bg-stone-100 sm:flex dark:hover:bg-stone-800">
-              <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : 'bg-brand-600'}`} style={{ width: `${pct}%` }} /></span>
-              <span className="font-mono tabular-nums text-stone-500 dark:text-stone-400">{fmt(me.usage.used)} / {fmt(me.usage.limit)}</span>
-            </Link>
             {loc.pathname.startsWith('/inbox') && <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support" className="rounded-lg p-2 text-emerald-600 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"><Headset className="h-4 w-4" /></a>}
-            <button onClick={toggleTheme} className="rounded-lg p-2 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800" title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
             <div className="relative" ref={bellRef}>
               <button onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} className="relative rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800" title="Notifications">
                 <Bell className="h-4 w-4" />{unread > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500" />}
@@ -141,6 +132,48 @@ export function AppShell() {
                         <p className="text-sm font-medium">{n.title}</p>{n.body && <p className="muted text-xs">{n.body}</p>}<p className="muted mt-0.5 text-[11px]">{ago(n.created_at)}</p>
                       </Link>
                     ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            {/* Your picture, top right: who you are, your plan and this cycle's messages, and a way to your profile. */}
+            <div className="relative" ref={youRef}>
+              <button onClick={() => setYou(!you)} title="Your profile" aria-label="Your profile" aria-expanded={you} className="ml-1 grid place-items-center rounded-full transition-opacity hover:opacity-90">
+                <PremiumFrame on={premium}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={30} /></PremiumFrame>
+              </button>
+              {youPanel.shown && (
+                <div className={`card absolute right-0 z-30 mt-2 w-80 origin-top-right overflow-hidden p-2 ${youPanel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
+                  <Link to="/profile" onClick={() => setYou(false)} className="flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800">
+                    <PremiumFrame on={premium}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={40} /></PremiumFrame>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{me.user.name || 'You'}</span>
+                      <span className="muted block truncate text-xs">{premium ? `${me.tenant.plan_name} plan` : me.subscription?.status === 'trial' ? 'Free trial' : 'No active plan'}</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-stone-400" />
+                  </Link>
+                  <div className="mt-1 rounded-xl bg-stone-100 p-3 dark:bg-stone-800/70">
+                    <Link to={isAdmin ? '/billing' : '#'} onClick={() => isAdmin && setYou(false)} className="block" title={`${fmt(me.usage.used)} of ${fmt(me.usage.limit)} messages used this cycle`}>
+                      <span className="flex items-baseline justify-between text-xs"><span className="font-medium">Messages</span>
+                        <span className="muted tabular-nums">{short(Math.max(0, me.usage.limit - me.usage.used))} left</span></span>
+                      <span className="relative mt-2 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><span className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out ${pct > 90 ? 'bg-rose-500' : pct > 75 ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${Math.max(pct, me.usage.used ? 2 : 0)}%` }} /></span>
+                      <span className="muted mt-1.5 block text-[11px] tabular-nums">{fmt(me.usage.used)} of {fmt(me.usage.limit)} used this cycle</span>
+                    </Link>
+                    {isAdmin && (
+                      <div className="mt-3 flex items-center gap-2 border-t border-stone-200 pt-3 dark:border-stone-700">
+                        <Crown className="h-4 w-4 shrink-0 text-amber-500" />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{premium ? `${me.tenant.plan_name} plan` : 'Go premium'}</span>
+                        <Link to="/billing" onClick={() => setYou(false)} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${premium ? 'bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-200 dark:ring-stone-700' : 'bg-amber-400 text-stone-950 hover:bg-amber-300'}`}>{premium ? 'Manage' : 'Upgrade'}</Link>
+                      </div>
+                    )}
+                  </div>
+                  <nav className="mt-1 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-stone-400">
+                    <MenuItem to="/profile" icon={<UserRound />} onClick={() => setYou(false)}>View profile</MenuItem>
+                    <MenuItem to="/settings" icon={<Settings />} onClick={() => setYou(false)}>Settings</MenuItem>
+                    <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" onClick={() => setYou(false)} className={menuRow}><Headset />Help and support</a>
+                    <button onClick={toggleTheme} className={menuRow}>{dark ? <Sun /> : <Moon />}{dark ? 'Light mode' : 'Dark mode'}</button>
+                  </nav>
+                  <div className="mt-1 border-t border-stone-100 pt-1 dark:border-stone-800">
+                    <button onClick={async () => { setYou(false); await logout(); nav('/auth'); }} className={menuRow}><LogOut className="h-4 w-4 text-stone-400" />Sign out</button>
                   </div>
                 </div>
               )}
@@ -167,6 +200,10 @@ function VerifyBanner() {
   );
 }
 
+const menuRow = 'flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm text-stone-700 transition-colors hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800';
+function MenuItem({ to, icon, onClick, children }: { to: string; icon: ReactNode; onClick: () => void; children: ReactNode }) {
+  return <Link to={to} onClick={onClick} className={menuRow}>{icon}{children}</Link>;
+}
 const supportHref = (number?: string, email?: string) => number ? `https://wa.me/${number.replace(/\D/g, '')}` : `mailto:${email || 'support@pagehero.example'}`;
 
 export function SupportWidget({ number, email }: { number?: string; email?: string }) {
