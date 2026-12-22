@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Bell, CalendarClock, Check, ChevronDown, CircleCheck, CreditCard, Eye, EyeOff, Link2, ListChecks, Package, Phone, Search, Send, ShieldCheck, StickyNote, Store, Tag, Truck, UserRound, Zap } from 'lucide-react';
+import { ArrowRight, Bell, CalendarClock, Check, ChevronDown, CircleCheck, CreditCard, Image as ImageIcon, Link2, ListChecks, Package, Phone, Search, Send, ShieldCheck, StickyNote, Store, Tag, Truck, UserRound, Zap } from 'lucide-react';
 import { AnimalAvatar } from '../../components/animals';
 import { useApi } from '../../lib/hooks';
 import { fmt, money } from '../../lib/format';
@@ -242,17 +242,19 @@ function Campaign() {
   );
 }
 
-/** The same customer as the owner sees them, and as an employee with details hidden sees them. */
+const accessParts = [['name', UserRound, 'Name'], ['photo', ImageIcon, 'Photo'], ['phone', Phone, 'Phone'], ['page', Store, 'Page']] as const;
+
+/** A working copy of the access settings: each switch changes what the sample employee sees. Hidden text matches how the app masks it. */
 function TeamView() {
-  const [hidden, setHidden] = useState(true);
-  const rows = [[Phone, hidden ? '+•••••••••42' : '+15550100142'], [Store, hidden ? 'No******* ****** ***' : 'Northwind Coffee Co.']] as const;
+  const [show, setShow] = useState({ name: false, photo: false, phone: false, page: true });
+  const soft = 'anim-fade inline-block';
   return (
     <section className="overflow-hidden border-b border-hair bg-paper-card">
-      <div className="mx-auto grid max-w-[1280px] gap-14 px-6 pt-20 sm:pt-32 lg:grid-cols-2 lg:gap-20">
+      <div className="mx-auto grid max-w-[1280px] gap-12 px-6 pt-20 sm:pt-32 lg:grid-cols-2 lg:gap-20">
         <div className="flex flex-col justify-between gap-14">
           <div>
             <h2 className={h2}>Your team sees only what you allow</h2>
-            <p className={lead}>Hide names, photos and phone numbers from any employee.</p>
+            <p className={lead}>Turn a switch on or off to see what changes for Sam.</p>
           </div>
           <div aria-hidden className="hidden items-end lg:flex">
             {([['fox', 'orange'], ['panda', 'emerald'], ['koala', 'blue']] as const).map(([a, c], i) => (
@@ -261,23 +263,48 @@ function TeamView() {
           </div>
         </div>
         <div className="pb-20 sm:pb-32">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-paper-raised p-1" role="group" aria-label="Whose view to show">
-            {([[false, Eye, 'You see'], [true, EyeOff, 'Employee sees']] as const).map(([v, Icon, label]) => (
-              <button key={label} onClick={() => setHidden(v)} aria-pressed={hidden === v}
-                className={`flex h-12 items-center justify-center gap-2 rounded-lg font-medium ${hidden === v ? 'bg-field text-field-ink' : 'text-ink-2 hover:text-ink'} ${focus}`}>
-                <Icon className="h-5 w-5" strokeWidth={1.75} />{label}
-              </button>
-            ))}
-          </div>
-          <div key={String(hidden)} aria-live="polite" className="anim-nudge mt-4 rounded-[32px] border border-hair bg-paper p-7 sm:p-10">
-            <div className="h-36 w-36 overflow-hidden rounded-full bg-paper-raised">
-              {hidden ? <span className="grid h-full place-items-center text-ink-3"><UserRound className="h-16 w-16" strokeWidth={1.25} /><span className="sr-only">Photo hidden</span></span>
-                : <img src={sampleCustomer} alt="Sample customer" className="h-full w-full object-cover" />}
+          <div className="overflow-hidden rounded-[28px] border border-hair bg-paper-card shadow-[0_40px_80px_-32px_rgb(7_48_42/0.45)]">
+            <div className="flex items-center gap-3 bg-field px-5 py-4 text-field-ink sm:px-7">
+              <AnimalAvatar animal="panda" color="emerald" size={44} />
+              <p className="text-lg font-medium">What Sam sees</p>
+              <span className="ml-auto text-sm opacity-80">Inbox agent</span>
             </div>
-            <p className="mt-8 text-[34px] font-medium leading-tight tracking-[-0.03em] sm:text-5xl">{hidden ? 'Ma** ******' : 'Maya Torres'}</p>
-            <ul className="mt-8 space-y-4 text-lg text-ink-2">
-              {rows.map(([Icon, v]) => <li key={v} className="flex items-center gap-3 tabular-nums"><Icon className="h-5 w-5 text-ink-3" strokeWidth={1.75} />{v}</li>)}
-            </ul>
+
+            <div className="bg-paper px-5 py-7 sm:px-7 sm:py-9">
+              <div className="flex items-center gap-4 sm:gap-6">
+                <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full bg-paper-raised text-ink-3 sm:h-28 sm:w-28">
+                  {show.photo ? <img src={sampleCustomer} alt="Sample customer" className="anim-fade h-full w-full object-cover" /> : <UserRound className="anim-fade h-10 w-10 sm:h-14 sm:w-14" strokeWidth={1.25} />}
+                </span>
+                <div className="min-w-0">
+                  <p className="whitespace-nowrap text-[28px] font-medium leading-tight tracking-[-0.03em] sm:text-[40px]"><span key={String(show.name)} className={soft}>{show.name ? 'Maya Torres' : 'Ma** ******'}</span></p>
+                  <p className="mt-2 flex items-center gap-2 text-ink-2"><Phone className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.75} /><span key={String(show.phone)} className={soft}>{show.phone ? '+15550100142' : '+•••••••••42'}</span></p>
+                  <p className="mt-1 flex items-center gap-2 text-ink-2"><Store className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.75} /><span key={String(show.page)} className={soft}>{show.page ? 'Northwind Coffee Co.' : 'No******* ****** ***'}</span></p>
+                </div>
+              </div>
+              <div className="mt-7 space-y-2">
+                <p className="w-fit max-w-[85%] rounded-2xl rounded-bl-[4px] bg-paper-card px-4 py-3">Hi, it’s <span key={String(show.name)} className={soft}>{show.name ? 'Maya' : 'Ma**'}</span>. Is my order ready?</p>
+                <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-[4px] bg-accent px-4 py-3 text-white dark:text-paper">Yes, you can pick it up from 5 pm.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 border-t border-hair p-4 sm:grid-cols-4 sm:p-5" role="group" aria-label="What Sam can see">
+              {accessParts.map(([k, Icon, label]) => {
+                const on = show[k];
+                return (
+                  <button key={k} role="switch" aria-checked={on} onClick={() => setShow((s) => ({ ...s, [k]: !s[k] }))}
+                    className={`rounded-2xl p-4 text-left ${on ? 'bg-accent-soft' : 'bg-paper hover:bg-paper-raised'} ${focus}`}>
+                    <span className="flex items-center justify-between">
+                      <Icon className={`h-6 w-6 ${on ? 'text-accent' : 'text-ink-3'}`} strokeWidth={1.5} />
+                      <span className={`flex h-6 w-10 items-center rounded-full p-0.5 transition-colors duration-200 ${on ? 'bg-accent' : 'bg-ink-3/50'}`}>
+                        <span className={`h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${on ? 'translate-x-4' : ''}`} />
+                      </span>
+                    </span>
+                    <span className="mt-4 block font-medium">{label}</span>
+                    <span aria-hidden className="block text-sm text-ink-2">{on ? 'Shown' : 'Hidden'}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
