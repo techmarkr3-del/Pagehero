@@ -53,11 +53,12 @@ export async function publishLeadEvent(tenantId: string, leadId: string, event: 
   }
 }
 
-/** Tenant-wide event (campaign progress, notifications). `perm` filters who receives it. */
-export async function publishTenantEvent(tenantId: string, event: string, data: unknown, perm?: Parameters<Actor['can']>[0]) {
+/** Tenant-wide event (campaign progress, notifications). `perm` filters who receives it, and `userId` keeps it to one person. */
+export async function publishTenantEvent(tenantId: string, event: string, data: unknown, perm?: Parameters<Actor['can']>[0], userId?: string | null) {
   const set = conns.get(tenantId);
   if (!set?.size) return;
   for (const c of [...set]) {
+    if (userId && c.actor.userId !== userId) continue;
     const actor = await fresh(c);
     if (!actor || (perm && !actor.can(perm))) continue;
     send(c, event, data);

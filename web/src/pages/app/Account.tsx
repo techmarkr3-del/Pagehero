@@ -151,10 +151,32 @@ function AccountRows() {
       </SettingRow>
       {can('view_pages') && <SettingRow title="Facebook Pages" text={`${connected} connected`}
         action={<Link to="/pages" className={actionClass}>{can('connect_pages') ? 'Manage' : 'View'}</Link>} />}
+      {can('view_inbox') && <ReplyAlertRow />}
       <SoundRow kind="message" label="Message sound" />
       <SoundRow kind="notification" label="Notification sound" />
       <p className="muted py-2.5 text-xs">Sounds are saved on this device. You can upload an audio file up to 10 MB; the first {MAX_CLIP_SECONDS} seconds play.</p>
     </>
+  );
+}
+
+const WAITS = [[5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours']] as const;
+/** Get a notification when a customer waits this long and nobody has replied. */
+function ReplyAlertRow() {
+  const { data, setData, error } = useApi<{ minutes: number | null }>('/api/profile/reply-alert');
+  const [err, setErr] = useState<string | null>(null);
+  const pick = async (minutes: number | null) => {
+    const before = data;
+    setErr(null); setData({ minutes });
+    try { await api.put('/api/profile/reply-alert', { minutes }); } catch (x: any) { setData(before); setErr(x.message); }
+  };
+  return (
+    <SettingRow title="Late reply alert" text="Notify me if no one replies within" action={
+      <select className="input !h-8 !w-28 shrink-0 !py-0 sm:!w-36" aria-label="Notify me if no one replies within" disabled={!data} value={data?.minutes ?? ''} onChange={(e) => pick(e.target.value ? Number(e.target.value) : null)}>
+        <option value="">Off</option>
+        {WAITS.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+      </select>}>
+      <ErrorNote error={err ?? error} />
+    </SettingRow>
   );
 }
 
