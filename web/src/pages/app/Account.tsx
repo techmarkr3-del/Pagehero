@@ -357,12 +357,12 @@ export function Billing() {
             ))}</tbody></table>
         )}
       </Card>
-      <Presence>{plan && <PaymentModal plan={plan} details={data.payment_details} qr={data.crypto_qr} onClose={() => { setPlan(null); reload(); }} />}</Presence>
+      <Presence>{plan && <PaymentModal plan={plan} carried={data.carried_days?.[plan.key] ?? 0} details={data.payment_details} qr={data.crypto_qr} onClose={() => { setPlan(null); reload(); }} />}</Presence>
     </div>
   );
 }
 
-function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any; qr: string; onClose: () => void }) {
+function PaymentModal({ plan, carried, details, qr, onClose }: { plan: any; carried: number; details: any; qr: string; onClose: () => void }) {
   const [method, setMethod] = useState<'bank_transfer' | 'crypto'>('bank_transfer');
   const [file, setFile] = useState<File | null>(null);
   const [txid, setTxid] = useState('');
@@ -386,6 +386,7 @@ function PaymentModal({ plan, details, qr, onClose }: { plan: any; details: any;
           {details.support?.whatsapp && <a className="mt-3 inline-block text-sm text-brand-600" href={`https://wa.me/${details.support.whatsapp.replace(/\D/g, '')}`}>Payment stuck? Message support</a>}</div>
       ) : (
         <div className="space-y-4">
+          {carried > 0 && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">The time left on your current plan adds about {carried} {carried === 1 ? 'day' : 'days'} to the new 30 days.</p>}
           <Tabs value={method} onChange={setMethod} items={[{ value: 'bank_transfer', label: <span className="flex items-center gap-1.5"><Landmark className="h-4 w-4" />Bank transfer</span> }, { value: 'crypto', label: <span className="flex items-center gap-1.5"><Wallet className="h-4 w-4" />USDT (TRC20)</span> }]} />
           {method === 'bank_transfer' ? (
             <div key="bank" className="anim-fade"><Row k="Bank" v={bank.bank_name} /><Row k="Account name" v={bank.account_name} /><Row k="Account number" v={bank.account_number} /><Row k="IBAN" v={bank.iban} /><Row k="Amount" v={`${plan.price_usd} USD`} /></div>

@@ -333,6 +333,7 @@ export function Loading({ error, retry }: { error?: string | null; retry?: () =>
   if (!error) return <Spinner />;
   return (
     <div className="mx-auto max-w-md p-10 text-center">
+      <p className="mb-3 font-medium">Could not load this</p>
       <ErrorNote error={error} />
       {retry && <button onClick={retry} className="mt-3 text-sm font-medium text-brand-600 hover:underline">Try again</button>}
     </div>

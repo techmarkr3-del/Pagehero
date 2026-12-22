@@ -24,6 +24,22 @@ export function useApi<T = any>(url: string | null, deps: unknown[] = []) {
   return { data, setData, error, loading, reload };
 }
 
+/**
+ * Text someone is still typing, kept for this tab so that switching chats or refreshing doesn't lose it.
+ * `saved` is what the box holds when there is no draft. Setting the text back to `saved` ends the draft.
+ */
+export function useDraft(key: string, saved = '') {
+  const id = `draft:${key}`;
+  const [draft, setDraft] = useState<string | null>(() => sessionStorage.getItem(id));
+  const set = (v: string) => {
+    if (v === saved) { sessionStorage.removeItem(id); setDraft(null); return; }
+    try { sessionStorage.setItem(id, v); } catch { /* storage is full: the text still stays on screen */ }
+    setDraft(v);
+  };
+  return [draft ?? saved, set] as const;
+}
+export function clearDrafts() { for (const k of Object.keys(sessionStorage)) if (k.startsWith('draft:')) sessionStorage.removeItem(k); }
+
 type Handler = (data: any) => void;
 const listeners = new Map<string, Set<Handler>>();
 let es: EventSource | null = null;
