@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { decryptSecret } from '../lib/crypto.js';
 import { meta, MetaApiError } from '../meta/client.js';
 import { renderTemplate } from '../lib/templateValidation.js';
+import { fillPersonTags } from '../lib/personTags.js';
 import { publishLeadEvent, publishTenantEvent } from '../lib/realtime.js';
 import { notify } from '../lib/notify.js';
 import { loadActor } from '../lib/actor.js';
@@ -120,7 +121,7 @@ export async function sendCampaignRecipient(recipientId: string) {
                                WHERE id=$1 AND messages_used < message_quota + bonus_message_quota RETURNING id`, [r.tenant_id]);
   if (!reserved) { await failRecipient('Workspace message quota exhausted'); return finishIfDone(r.campaign_id); }
 
-  const values: string[] = (r.variable_values as string[]).map((v) => v.replace(/\{name\}/g, r.lead_name || 'there'));
+  const values: string[] = (r.variable_values as string[]).map((v) => fillPersonTags(v, r.lead_name));
   try {
     const res = await meta.sendUtilityTemplate(r.fb_page_id, decryptSecret(r.access_token_encrypted), r.psid,
       { name: r.template_name, language: r.language, values });

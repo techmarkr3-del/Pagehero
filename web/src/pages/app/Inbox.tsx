@@ -6,7 +6,7 @@ import { useApi, useDraft, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { handlesSound } from '../../lib/sounds';
 import { Avatar, Button, Empty, ErrorNote, Loading, Modal, Pop, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
-import { ago, exampleHint, fmt, renderTemplate, startingValues } from '../../lib/format';
+import { ago, exampleHint, fmt, renderTemplate, showTags, startingValues } from '../../lib/format';
 import { calm, useListMotion } from '../../lib/motion';
 import { clock, EmojiPicker, isEmojiOnly, LiveWaveform, MAX_VOICE_SECONDS, useVoiceRecorder, VoicePreview, ReactionBadges, ReactionBar, ReplyingTo, useDismiss } from '../../components/chat';
 
@@ -683,7 +683,7 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
         {!options.length && <p className="muted text-sm">No approved templates for this Page yet.</p>}
         {t && <>
           {Array.from({ length: t.variables_count }).map((_, i) => <input key={i} className="input" placeholder={exampleHint(t, i)} aria-label={`Value for {{${i + 1}}}`} value={vals[i] ?? ''} onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); }} />)}
-          <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals.map((v) => v.replace(/\{name\}/g, '[customer’s name]')))}</div>
+          <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals.map(showTags))}</div>
         </>}
         <ErrorNote error={err} />
         <div className="flex justify-end"><Button onClick={send} disabled={!t || vals.some((v) => !v.trim())} loading={sending}><Send className="h-4 w-4" />Send</Button></div>

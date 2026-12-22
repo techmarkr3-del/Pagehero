@@ -10,6 +10,7 @@ import { meta, MetaApiError, metaErrorHint } from '../meta/client.js';
 import { assertCanSend } from '../lib/quota.js';
 import { publishLeadEvent } from '../lib/realtime.js';
 import { renderTemplate } from '../lib/templateValidation.js';
+import { fillPersonTags } from '../lib/personTags.js';
 import multer from 'multer';
 import { config } from '../config.js';
 import { storage, newObjectKey, signedUrl, sniffMime } from '../lib/storage.js';
@@ -300,8 +301,8 @@ leads.post('/:id/send-template', async (req, res) => {
   const t = await one(`SELECT * FROM templates WHERE id=$1 AND tenant_id=$2`, [b.template_id, a.tenantId]);
   if (!t) throw notFound('Template not found');
   if (t.meta_status !== 'approved') throw badRequest('Template is not approved yet');
-  // {name} stands for the customer's name, for people who may not see it themselves.
-  const values = b.values.slice(0, t.variables_count).map((v) => v.trim().replace(/\{name\}/g, lead.name || 'there'));
+  // {name}, {first_name} and {last_name} stand for the customer's name, for people who may not see it themselves.
+  const values = b.values.slice(0, t.variables_count).map((v) => fillPersonTags(v.trim(), lead.name));
   if (values.length < t.variables_count || values.some((v) => !v)) throw badRequest(t.variables_count === 1 ? 'Fill in the template value' : `Fill in all ${t.variables_count} template values`);
   if (lead.page_status !== 'active') throw badRequest('Page is disconnected');
   await assertCanSend(a, 1);

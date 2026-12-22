@@ -4,6 +4,7 @@ import { meta, MOCK_LIBRARY } from '../meta/client.js';
 import { parse, uuid, z } from '../lib/validate.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { extractPlaceholders, renderTemplate, validateUtilityTemplate } from '../lib/templateValidation.js';
+import { PERSON_TAGS } from '../lib/personTags.js';
 import { assertPageAccess, pageScope } from '../lib/actor.js';
 import { decryptSecret } from '../lib/crypto.js';
 import { pageName, visibilityFor } from '../lib/masking.js';
@@ -90,6 +91,7 @@ templates.post('/clone', async (req, res) => {
 const createBody = z.object({
   name: z.string().trim().max(512), language: z.string().max(10).default('en_US'), body: z.string().max(1024),
   examples: z.array(z.string().max(200)).max(20).default([]), header: z.string().max(60).nullish(),
+  tags: z.array(z.enum(PERSON_TAGS).nullable()).max(20).default([]),
   buttons: z.array(z.object({ type: z.enum(['URL', 'POSTBACK']), text: z.string().min(1).max(25), url: z.string().url().optional(), payload: z.string().max(200).optional() })).max(3).default([]),
   page_ids: z.array(uuid).max(50).default([]), submit: z.boolean().default(false),
 });
@@ -105,15 +107,15 @@ templates.post('/', async (req, res) => {
   const pages = b.submit ? await resolvePages(a, b.page_ids) : [];
   const ids: string[] = [];
   if (!b.submit) {
-    const row = await one(`INSERT INTO templates (tenant_id, name, language, source, meta_status, header_text, body_text, example_values, buttons, variables_count, created_by)
-                           VALUES ($1,$2,$3,'draft','draft',$4,$5,$6,$7,$8,$9) RETURNING id`,
-      [a.tenantId, b.name, b.language, b.header ?? null, b.body, JSON.stringify(b.examples.slice(0, vars)), JSON.stringify(b.buttons), vars, a.userId]);
+    const row = await one(`INSERT INTO templates (tenant_id, name, language, source, meta_status, header_text, body_text, example_values, buttons, variables_count, created_by, variable_tags)
+                           VALUES ($1,$2,$3,'draft','draft',$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      [a.tenantId, b.name, b.language, b.header ?? null, b.body, JSON.stringify(b.examples.slice(0, vars)), JSON.stringify(b.buttons), vars, a.userId, JSON.stringify(b.tags.slice(0, vars))]);
     ids.push(row.id);
   }
   for (const page of pages) {
-    const row = await one(`INSERT INTO templates (tenant_id, page_id, name, language, source, meta_status, header_text, body_text, example_values, buttons, variables_count, created_by)
-                           VALUES ($1,$2,$3,$4,'page_owned','pending',$5,$6,$7,$8,$9,$10) RETURNING *`,
-      [a.tenantId, page.id, b.name, b.language, b.header ?? null, b.body, JSON.stringify(b.examples.slice(0, vars)), JSON.stringify(b.buttons), vars, a.userId]);
+    const row = await one(`INSERT INTO templates (tenant_id, page_id, name, language, source, meta_status, header_text, body_text, example_values, buttons, variables_count, created_by, variable_tags)
+                           VALUES ($1,$2,$3,$4,'page_owned','pending',$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [a.tenantId, page.id, b.name, b.language, b.header ?? null, b.body, JSON.stringify(b.examples.slice(0, vars)), JSON.stringify(b.buttons), vars, a.userId, JSON.stringify(b.tags.slice(0, vars))]);
     await submitToMeta(a.tenantId, row.id, page, row);
     ids.push(row.id);
   }
@@ -131,8 +133,8 @@ templates.post('/:id/submit', async (req, res) => {
   if (issues.length) throw badRequest(issues.map((i) => i.message).join('; '));
   const pages = await resolvePages(a, b.page_ids);
   for (const page of pages) {
-    const row = await one(`INSERT INTO templates (tenant_id, page_id, name, language, source, meta_status, header_text, body_text, example_values, buttons, variables_count, created_by)
-                           SELECT tenant_id, $2, name, language, 'page_owned', 'pending', header_text, body_text, example_values, buttons, variables_count, $3 FROM templates WHERE id=$1 RETURNING *`,
+    const row = await one(`INSERT INTO templates (tenant_id, page_id, name, language, source, meta_status, header_text, body_text, example_values, buttons, variables_count, variable_tags, created_by)
+                           SELECT tenant_id, $2, name, language, 'page_owned', 'pending', header_text, body_text, example_values, buttons, variables_count, variable_tags, $3 FROM templates WHERE id=$1 RETURNING *`,
       [t.id, page.id, a.userId]);
     await submitToMeta(a.tenantId, row.id, page, row);
   }

@@ -1,11 +1,11 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Download, LibraryBig, Plus, Search } from 'lucide-react';
+import { Check, Download, LibraryBig, Plus, Search, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Button, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Presence, Spinner, StatusBadge, Tabs } from '../../components/ui';
-import { placeholderCount, renderTemplate } from '../../lib/format';
+import { Avatar, Button, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Presence, Spinner, StatusBadge, Tabs } from '../../components/ui';
+import { addPlaceholder, PERSON_TAGS, type PersonTag, placeholderCount, removePlaceholder, renderTemplate } from '../../lib/format';
 
 type Tab = 'all' | 'general' | 'imported' | 'new';
 
@@ -138,14 +138,45 @@ function BrowseModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   );
 }
 
+/** The server's limits for a template. */
+const MAX_BODY = 1024;
+const MAX_EXAMPLES = 20;
+
 function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [f, setF] = useState({ name: '', header: '', body: 'Hi {{1}}, your order {{2}} is confirmed. We will message you here when it ships.' });
   const [examples, setExamples] = useState<string[]>(['Alex', '#10482']);
+  // Which customer detail fills each placeholder; null is one typed when sending.
+  const [tags, setTags] = useState<(PersonTag | null)[]>(['first_name', null]);
   const [issues, setIssues] = useState<any[]>([]);
   const [pages, setPages] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const allPages = useApi<any[]>(open ? '/api/pages' : null);
+  const active = (allPages.data ?? []).filter((p) => p.status === 'active');
+  const allPicked = active.length > 0 && active.every((p) => pages.includes(p.id));
   const vars = placeholderCount(f.body);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  // Where the cursor was last in the body. Until someone has been in there, a new value goes at the end.
+  const cursor = useRef<number | null>(null);
+  const addExample = (tag: PersonTag | null = null) => {
+    const r = addPlaceholder(f.body, cursor.current ?? f.body.length);
+    if (r.body.length > MAX_BODY) return;
+    setF({ ...f, body: r.body });
+    const x = Array.from({ length: vars }, (_, i) => examples[i] ?? '');
+    x.splice(r.n - 1, 0, PERSON_TAGS.find((t) => t.tag === tag)?.example ?? '');
+    setExamples(x);
+    const g = Array.from({ length: vars }, (_, i) => tags[i] ?? null);
+    g.splice(r.n - 1, 0, tag);
+    setTags(g);
+    cursor.current = r.cursor;
+    // Back to the text, so the sentence around the new value can be written.
+    requestAnimationFrame(() => { bodyRef.current?.focus(); bodyRef.current?.setSelectionRange(r.cursor, r.cursor); });
+  };
+  const removeExample = (i: number) => {
+    setF({ ...f, body: removePlaceholder(f.body, i + 1) });
+    setExamples(examples.filter((_, j) => j !== i));
+    setTags(tags.filter((_, j) => j !== i));
+    cursor.current = null;
+  };
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(() => api.post('/api/templates/validate', { name: f.name || 'x', body: f.body, examples, header: f.header }).then((r) => setIssues(r.issues)).catch(() => {}), 300);
@@ -153,7 +184,7 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   }, [f, examples, open]);
   const save = async (submit: boolean) => {
     setErr(null);
-    try { await api.post('/api/templates', { ...f, header: f.header || null, examples: examples.slice(0, vars), page_ids: pages, submit }); onClose(); } catch (e: any) { setErr(e.message); }
+    try { await api.post('/api/templates', { ...f, header: f.header || null, examples: examples.slice(0, vars), tags: Array.from({ length: vars }, (_, i) => tags[i] ?? null), page_ids: pages, submit }); onClose(); } catch (e: any) { setErr(e.message); }
   };
   return (
     <Modal open={open} onClose={onClose} title="New Utility template" wide>
@@ -161,10 +192,27 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         <div className="space-y-3">
           <Field label="Template name" hint="Lowercase letters, numbers and underscores"><input className="input font-mono" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} placeholder="order_confirmation" /></Field>
           <Field label="Header (optional)"><input className="input" maxLength={60} value={f.header} onChange={(e) => setF({ ...f, header: e.target.value })} /></Field>
-          <Field label="Body" hint="Use {{1}}, {{2}}… for values. Keep it transactional, with no offers or discounts."><textarea className="input" rows={5} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
+          <Field label="Body" hint="Use {{1}}, {{2}}… for values. Keep it transactional, with no offers or discounts."><textarea ref={bodyRef} className="input" rows={5} onBlur={(e) => { cursor.current = e.currentTarget.selectionStart; }} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
+          {vars < MAX_EXAMPLES && <div>
+            <p className="label">Add a tag</p>
+            <div className="flex flex-wrap gap-2">
+              {PERSON_TAGS.map((t) => <button key={t.tag} type="button" onClick={() => addExample(t.tag)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-stone-300 px-3 text-xs font-medium hover:border-brand-500 hover:text-brand-700 dark:border-stone-700 dark:hover:text-brand-200"><Plus className="h-3 w-3" />{t.label}</button>)}
+            </div>
+            <p className="muted mt-1.5 text-xs">Fills in each customer’s own name when you send.</p>
+          </div>}
           {Array.from({ length: vars }).map((_, i) => (
-            <Field key={i} label={`Example for {{${i + 1}}}`}><input className="input" value={examples[i] ?? ''} onChange={(e) => { const x = [...examples]; x[i] = e.target.value; setExamples(x); }} /></Field>
+            <div key={i}>
+              <label className="label" htmlFor={`example-${i}`}>{`Example for {{${i + 1}}}`}{tags[i] && <span className="ml-1.5 rounded bg-brand-100 px-1.5 py-0.5 text-brand-700 dark:bg-brand-500/20 dark:text-brand-200">{PERSON_TAGS.find((t) => t.tag === tags[i])?.label}</span>}</label>
+              <div className="flex gap-1">
+                <input id={`example-${i}`} className="input" maxLength={200} value={examples[i] ?? ''} onChange={(e) => { const x = [...examples]; x[i] = e.target.value; setExamples(x); }} />
+                <button type="button" title="Remove" aria-label={`Remove {{${i + 1}}}`} onClick={() => removeExample(i)} className="grid w-9 shrink-0 place-items-center rounded-lg text-stone-400 hover:bg-stone-100 hover:text-rose-600 dark:hover:bg-stone-800"><X className="h-4 w-4" /></button>
+              </div>
+            </div>
           ))}
+          {vars < MAX_EXAMPLES && <div>
+            <Button type="button" size="sm" variant="secondary" onClick={() => addExample()}><Plus className="h-3.5 w-3.5" />Add example</Button>
+            <p className="muted mt-1.5 text-xs">Puts {`{{${vars + 1}}}`} in the body, where your cursor is.</p>
+          </div>}
         </div>
         <div className="space-y-4">
           <div><p className="label">Preview</p><div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{f.header && <p className="font-semibold">{f.header}</p>}{renderTemplate(f.body, examples)}</div></div>
@@ -174,10 +222,23 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
               <ul className="space-y-1 text-sm text-rose-600">{issues.map((i) => <li key={i.code + i.message}>• {i.message}</li>)}</ul>}
           </div>
           <div>
-            <p className="label">Submit to Pages</p>
-            {(allPages.data ?? []).filter((p) => p.status === 'active').map((p) => (
-              <label key={p.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={pages.includes(p.id)} onChange={(e) => setPages(e.target.checked ? [...pages, p.id] : pages.filter((x) => x !== p.id))} />{p.name}</label>
-            ))}
+            <div className="flex items-baseline justify-between">
+              <p className="label">Submit to Pages</p>
+              {active.length > 1 && <button type="button" onClick={() => setPages(allPicked ? [] : active.map((p) => p.id))} className="text-xs font-medium text-brand-600 hover:underline">{allPicked ? 'Clear all' : 'Select all'}</button>}
+            </div>
+            <div className="-mx-0.5 max-h-64 space-y-2 overflow-y-auto p-0.5">
+              {active.map((p) => {
+                const on = pages.includes(p.id);
+                return (
+                  <label key={p.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-brand-500/40 ${on ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 hover:border-stone-300 dark:border-stone-700 dark:hover:border-stone-600'}`}>
+                    <input type="checkbox" className="sr-only" checked={on} onChange={() => setPages(on ? pages.filter((x) => x !== p.id) : [...pages, p.id])} />
+                    <Avatar name={p.name} src={p.picture_url} size={32} />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
+                    <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${on ? 'bg-brand-600 text-white dark:text-stone-950' : 'border border-stone-400 dark:border-stone-500'}`}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
           <ErrorNote error={err} />
           <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => save(false)} disabled={issues.length > 0}>Save draft</Button><Button onClick={() => save(true)} disabled={issues.length > 0 || !pages.length}>Submit for approval</Button></div>

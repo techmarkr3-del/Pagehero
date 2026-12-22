@@ -5,7 +5,7 @@ import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Avatar, Button, Card, Collapse, Empty, ErrorNote, Fill, PageHeader, Loading, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
-import { ago, dt, exampleHint, fmt, renderTemplate, startingValues } from '../../lib/format';
+import { ago, dt, exampleHint, fmt, renderTemplate, showTags, startingValues } from '../../lib/format';
 
 export function CampaignList() {
   const { data, error, loading, reload } = useApi<any[]>('/api/campaigns');
@@ -51,7 +51,7 @@ export function CampaignList() {
 }
 
 /** A sample of the message, with a stand-in where each customer's name goes. */
-const sample = (t: any, values: string[]) => renderTemplate(t.body_text, values.map((v) => v.replace(/\{name\}/g, '[customer’s name]')));
+const sample = (t: any, values: string[]) => renderTemplate(t.body_text, values.map(showTags));
 /** What a datetime-local box expects: local time, not UTC. */
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
@@ -172,7 +172,7 @@ export function CampaignWizard() {
             </div>
             {chosen && (
               <div key={tplName} className="anim-drop space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
-                <p className="label">Values <span className="font-normal">: type <code>{'{name}'}</code> to insert each lead’s name</span></p>
+                <p className="label">Values <span className="font-normal">: type <code>{'{first_name}'}</code>, <code>{'{last_name}'}</code> or <code>{'{name}'}</code> to insert each lead’s own</span></p>
                 {Array.from({ length: chosen.variables_count }).map((_, i) => <input key={i} className="input" placeholder={exampleHint(chosen, i)} aria-label={`Value for {{${i + 1}}}`} value={values[i] ?? ''} onChange={(e) => { const v = [...values]; v[i] = e.target.value; setValues(v); }} />)}
                 <div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
               </div>
