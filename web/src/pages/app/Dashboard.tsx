@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowDownRight, ArrowUpRight, Building2, Megaphone, Table2 } from 'lucide-react';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, ButtonLink, Card, Empty, IconButton, Loading, NumberStrip, NumberTile, StatusBadge, usePageTitle } from '../../components/ui';
+import { Avatar, ButtonLink, Card, Empty, IconButton, Loading, NumberStrip, NumberTile, StatusBadge, titleClass, usePageTitle } from '../../components/ui';
 import { PagePicker } from '../../components/PagePicker';
 import { MessageChart } from '../../components/MessageChart';
 import { DateRange, fromYmd, type Dates } from '../../components/DateRange';
@@ -55,7 +55,7 @@ export function Dashboard() {
     <div className="mx-auto max-w-[1400px] pb-10 lg:-m-3 2xl:mx-auto">
       {/* On phones the Page picker takes its own row below the title. */}
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 md:flex-nowrap">
-        <h1 className="flex-1 text-xl font-medium tracking-[-0.01em] md:flex-none">Dashboard</h1>
+        <div className="flex-1 md:flex-none"><h1 className={titleClass}>Dashboard</h1><p className="muted mt-1 text-sm">How your Pages are doing.</p></div>
         {data.pages.length > 0 && (
           <div className="order-last w-full min-w-0 md:order-none md:w-auto md:flex-1">
             <PagePicker className="md:max-w-72" pages={data.pages} value={page} onChange={setPage} />
@@ -88,7 +88,7 @@ export function Dashboard() {
                   actions={<button onClick={() => openChats(data.page_id ?? undefined)} className="link">Open chats</button>}>
                     <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                       {waiting.items.map((l: any) => (
-                        <li key={l.id}><Link to={`/inbox?lead=${l.id}`} onClick={() => localStorage.removeItem('chatPage')} className="flex h-[54px] items-center gap-3 px-4 hover:bg-stone-50 dark:hover:bg-stone-800/60">
+                        <li key={l.id}><Link to={`/inbox?lead=${l.id}`} onClick={() => localStorage.removeItem('chatPage')} className="flex h-[54px] items-center gap-3 px-5 hover:bg-stone-50 dark:hover:bg-stone-800/60">
                           <Avatar name={l.name} src={l.profile_pic_url} size={30} blur={l.photo_mode === 'blur'} />
                           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{l.name}</span><span className="muted block truncate text-xs">{current ? l.last_message_preview : l.page_name}</span></span>
                           <TimeLeft at={l.last_inbound_at} open={l.open} />
@@ -103,7 +103,7 @@ export function Dashboard() {
                 {campaigns && (
                   <Card title={dates ? 'Campaigns created in this period' : 'Latest campaigns'} pad={false} actions={<Link to="/campaigns" className="link">All campaigns</Link>}>
                     {campaigns.length === 0 ? (
-                      <p className="flex items-center gap-3 px-5 py-4 text-sm"><Megaphone className="h-4 w-4 text-stone-400" /><span className="muted flex-1">{dates ? 'No campaigns in this period.' : 'No campaigns yet.'}</span>{can('create_campaigns') && <Link to="/campaigns/new" className="link">Create one</Link>}</p>
+                      <Empty small icon={<Megaphone className="h-5 w-5" />} title={dates ? 'No campaigns in this period' : 'No campaigns yet'} action={can('create_campaigns') && <ButtonLink to="/campaigns/new" size="sm" variant="secondary">Create campaign</ButtonLink>} />
                     ) : (
                       <ul className="divide-y divide-stone-100 dark:divide-stone-800">{campaigns.map((c: any) => <CampaignRow key={c.id} c={c} />)}</ul>
                     )}
@@ -111,21 +111,21 @@ export function Dashboard() {
                 )}
                 {team && (
                   <Card title="Team reply times" pad={false} actions={<Link to="/employees" className="link">Manage team</Link>}>
-                    <table className="w-full text-sm">
-                      <thead><tr className="border-b border-stone-100 text-left text-xs text-stone-500 dark:border-stone-800">
-                        <th className="px-5 py-2 font-medium">Person</th><th className="px-2 py-2 text-right font-medium">Replies</th>
-                        <th className="px-2 py-2 text-right font-medium" title="Average time from a customer's message to this person's answer">Average time</th>
-                        <th className="hidden px-2 py-2 text-right font-medium sm:table-cell" title="Half of this person's answers were faster than this">Usually</th>
-                        <th className="px-5 py-2 text-right font-medium" title="Share of this person's answers sent within 1 hour">In 1 hour</th>
+                    <table className="w-full">
+                      <thead className="border-b border-stone-200 dark:border-stone-800"><tr>
+                        <th className="th">Person</th><th className="th whitespace-nowrap !text-right">Replies</th>
+                        <th className="th whitespace-nowrap !text-right" title="Average time from a customer's message to this person's answer">Average time</th>
+                        <th className="th hidden whitespace-nowrap !text-right sm:table-cell" title="Half of this person's answers were faster than this">Usually</th>
+                        <th className="th whitespace-nowrap !text-right" title="Share of this person's answers sent within 1 hour">In 1 hour</th>
                       </tr></thead>
                       <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                         {team.map((u: any) => (
                           <tr key={u.id}>
-                            <td className="px-5 py-2.5"><span className="flex min-w-0 items-center gap-3"><Avatar name={u.name || u.email} src={u.avatar} size={28} /><span className="min-w-0 truncate font-medium">{u.name || u.email}</span></span></td>
-                            <td className="px-2 text-right tabular-nums">{fmt(u.replies)}</td>
-                            <td className="px-2 text-right tabular-nums">{u.average_seconds == null ? <span className="muted">—</span> : duration(u.average_seconds)}</td>
-                            <td className="hidden px-2 text-right tabular-nums sm:table-cell">{u.median_seconds == null ? <span className="muted">—</span> : duration(u.median_seconds)}</td>
-                            <td className="px-5 text-right tabular-nums">{u.answered ? `${Math.round((u.within_1h / u.answered) * 100)}%` : <span className="muted">—</span>}</td>
+                            <td className="td"><span className="flex min-w-0 items-center gap-3"><Avatar name={u.name || u.email} src={u.avatar} size={28} /><span className="min-w-0 truncate font-medium">{u.name || u.email}</span></span></td>
+                            <td className="td text-right tabular-nums">{fmt(u.replies)}</td>
+                            <td className="td text-right tabular-nums">{u.average_seconds == null ? <span className="muted">—</span> : duration(u.average_seconds)}</td>
+                            <td className="td hidden text-right tabular-nums sm:table-cell">{u.median_seconds == null ? <span className="muted">—</span> : duration(u.median_seconds)}</td>
+                            <td className="td text-right tabular-nums">{u.answered ? `${Math.round((u.within_1h / u.answered) * 100)}%` : <span className="muted">—</span>}</td>
                           </tr>
                         ))}
                       </tbody>

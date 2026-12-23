@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import { Button, Modal, ModalFooter, Spinner } from './ui';
+import { Button, Modal, ModalFooter, RangeSlider, Spinner } from './ui';
 
 /** Read a picture and shrink it to at most `max` px on its longest side, so the original can be kept for cropping again later. */
 export function loadPicture(file: File, max = 512): Promise<string> {
@@ -55,7 +55,7 @@ export function Cropper({ src, onDone, onCancel }: { src: string; onDone: (dataU
         </div>
         <label className="mt-4 flex items-center gap-3 text-sm">
           <span className="muted w-10">Zoom</span>
-          <input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1 accent-brand-600" aria-label="Zoom" />
+          <RangeSlider min={1} max={4} step={0.01} value={zoom} onChange={setZoom} label="Zoom" />
         </label>
         <ModalFooter>
           <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>

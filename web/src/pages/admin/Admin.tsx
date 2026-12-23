@@ -4,7 +4,7 @@ import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, Sl
 import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, ModalFooter, Notice, NumberStrip, NumberTile, PageHeader, Loading, Presence, SearchBox, Select, SlideTabs, Spinner, StatusBadge, Swap, type InviteLink } from '../../components/ui';
+import { Button, Card, Empty, rowOpens, sideItem, sideRow, ErrorNote, Field, InviteLinkModal, Logo, Modal, ModalFooter, Notice, NumberStrip, NumberTile, PageHeader, Loading, Presence, SearchBox, Select, SlideTabs, Spinner, StatusBadge, Swap, type InviteLink } from '../../components/ui';
 import { ask, tell } from '../../components/ask';
 import { dt, fmt, money } from '../../lib/format';
 
@@ -56,15 +56,15 @@ export function AdminLayout() {
   const items = [['/admin', 'Overview', Activity], ['/admin/payments', 'Payments', CreditCard], ['/admin/accounts', 'Accounts', Building], ['/admin/plans', 'Plans & pricing', SlidersHorizontal], ['/admin/settings', 'Settings', Settings], ['/admin/audit', 'Audit log', ShieldAlert]] as const;
   return (
     <div className="flex h-full">
-      <aside className="flex w-60 flex-col bg-stone-900 text-stone-300 dark:border-r dark:border-stone-800">
-        <div className="flex h-16 items-center px-5 text-white"><Logo /><span className="ml-2 text-xs text-stone-400">Admin</span></div>
-        <nav className="flex-1 space-y-1 px-3">
-          {items.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/admin'} className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-white/10 text-white' : 'hover:bg-white/5'}`}><Icon className="h-4 w-4" />{label}</NavLink>)}
+      <aside className="flex w-64 flex-col border-r border-stone-200 bg-surface dark:border-stone-800 dark:bg-stone-900">
+        <div className="flex h-14 items-center px-5"><Logo /><span className="muted ml-2 text-xs">Admin</span></div>
+        <nav className="flex-1 px-3 py-2">
+          {items.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/admin'} className={({ isActive }) => `${sideRow} ${sideItem(isActive)}`}><Icon />{label}</NavLink>)}
         </nav>
-        <div className="border-t border-white/10 p-4 text-xs"><p className="truncate">{me.data.email}</p>
+        <div className="border-t border-stone-200 p-4 text-xs dark:border-stone-800"><p className="truncate">{me.data.email}</p>
           <div className="mt-2 flex items-center justify-between">
-            <button className="flex items-center gap-1 text-stone-400 hover:text-white" onClick={async () => { await api.post('/api/admin/logout'); nav('/admin/login'); }}><LogOut className="h-3.5 w-3.5" />Sign out</button>
-            <ThemeToggle className="text-stone-400 hover:bg-white/10 hover:text-white" />
+            <button className="flex items-center gap-1 text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-white" onClick={async () => { await api.post('/api/admin/logout'); nav('/admin/login'); }}><LogOut className="h-3.5 w-3.5" />Sign out</button>
+            <ThemeToggle className="text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-white" />
           </div></div>
       </aside>
       <main className="flex-1 overflow-y-auto p-8"><div key={loc.pathname} className="anim-page"><Outlet /></div></main>
@@ -77,7 +77,7 @@ export function AdminOverview() {
   if (!data) return <Loading error={error} retry={reload} />;
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Platform overview" />
+      <PageHeader title="Platform overview" subtitle="How the whole platform is doing." />
       <NumberStrip>
         <NumberTile label="Customers" value={fmt(data.tenants.total)} note={`${data.tenants.active} active · ${data.tenants.suspended} suspended`} />
         <NumberTile label="Employees" value={fmt(data.users.employees)} />
@@ -107,7 +107,7 @@ export function AdminPayments() {
       <PageHeader title="Payments" subtitle="Check each receipt against the bank or blockchain record before approving." />
       <div className="mb-4"><SlideTabs label="Status" value={status} onChange={setStatus} items={[{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }]} /></div>
       <Card pad={false}>
-        {!data ? <Spinner /> : !data.length ? <p className="muted p-6 text-sm">Nothing here.</p> : (
+        {!data ? <Spinner /> : !data.length ? <Empty icon={<CreditCard className="h-5 w-5" />} title={`No ${status} payments`} /> : (
           <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Submitted</th><th className="th">Customer</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.map((p) => (
               <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td"><Link to={`/admin/accounts/${p.tenant_id}`} className="font-medium hover:text-brand-600">{p.tenant_name}</Link><p className="muted text-xs">{p.user_email}</p></td>
@@ -155,6 +155,7 @@ function ReviewModal({ p, onClose }: { p: any; onClose: () => void }) {
 }
 
 export function AdminAccounts() {
+  const nav = useNavigate();
   const [search, setSearch] = useState('');
   const { data, reload } = useApi<any[]>(`/api/admin/accounts?search=${encodeURIComponent(search)}`);
   const [create, setCreate] = useState(false);
@@ -163,11 +164,11 @@ export function AdminAccounts() {
   const [err, setErr] = useState<string | null>(null);
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Customer accounts" actions={<><SearchBox className="w-64" label="Search name or email" value={search} onChange={setSearch} /><Button onClick={() => setCreate(true)}>Create account</Button></>} />
+      <PageHeader title="Customer accounts" subtitle="Every business using Page Hero." actions={<><SearchBox className="w-64" label="Search name or email" value={search} onChange={setSearch} /><Button onClick={() => setCreate(true)}>Create account</Button></>} />
       <Card pad={false}>{!data ? <Spinner /> : (
         <div className="overflow-x-auto"><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Customer</th><th className="th">Plan</th><th className="th">Usage</th><th className="th">Seats</th><th className="th">Pages</th><th className="th">Campaigns</th><th className="th">Billing</th><th className="th">Status</th></tr></thead>
           <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.map((t) => (
-            <tr key={t.id} className="hover:bg-stone-50 dark:hover:bg-stone-800/50"><td className="td"><Link to={`/admin/accounts/${t.id}`} className="font-medium hover:text-brand-600">{t.name}</Link><p className="muted text-xs">{t.admin_email}</p></td>
+            <tr key={t.id} {...rowOpens(() => nav(`/admin/accounts/${t.id}`))}><td className="td"><Link to={`/admin/accounts/${t.id}`} className="font-medium hover:text-brand-600">{t.name}</Link><p className="muted text-xs">{t.admin_email}</p></td>
               <td className="td">{t.plan_name}<p className="muted text-xs">{money(t.price_usd)}</p></td><td className="td text-xs tabular-nums">{fmt(t.messages_used)} / {fmt(t.message_quota + t.bonus_message_quota)}</td>
               <td className="td text-xs">{t.employees} / {t.employee_limit}</td><td className="td">{t.pages}</td><td className="td">{t.campaigns}</td><td className="td"><StatusBadge status={t.billing_status ?? 'expired'} /></td><td className="td"><StatusBadge status={t.status} /></td></tr>
           ))}</tbody></table></div>

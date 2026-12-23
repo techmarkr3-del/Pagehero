@@ -5,7 +5,7 @@ import { AlertTriangle, Bell, ChevronRight, Crown, LogOut, Settings, UserRound, 
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
-import { MenuLine, menuPanel, menuRow, Avatar, ButtonLink, dropdownClass, Fill, IconButton, IconLink, Logo, PremiumFrame, Swap, SwitchTrack, useDismiss, usePresence } from './ui';
+import { ProgressBar, sideItem, sideRow, MenuLine, menuPanel, menuRow, Avatar, ButtonLink, dropdownClass, IconButton, IconLink, Logo, PremiumFrame, Swap, SwitchTrack, useDismiss, usePresence } from './ui';
 import { ago, fmt } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
@@ -121,7 +121,7 @@ export function AppShell() {
             <p className="px-3 pb-2 text-xs text-stone-400 dark:text-stone-500">{g.title}</p>
             {g.items.filter((i) => i.show !== false).map((i) => (
               <NavLink key={i.to} to={i.to} onClick={() => setMobile(false)}
-                className={({ isActive }) => `mb-0.5 flex h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:stroke-[1.75] ${isActive ? 'bg-stone-100 font-medium text-stone-900 shadow-[inset_0_0_0_1px_rgb(28_25_23/0.06)] dark:bg-stone-800 dark:text-white [&_svg]:text-brand-600 dark:[&_svg]:text-brand-500' : 'text-stone-600 hover:bg-stone-100/70 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800/60 dark:hover:text-white [&_svg]:text-stone-400'}`}>
+                className={({ isActive }) => `${sideRow} ${sideItem(isActive)}`}>
                 {i.icon}{i.label}
               </NavLink>
             ))}
@@ -194,7 +194,7 @@ export function AppShell() {
                     <Link to={isAdmin ? '/billing' : '#'} onClick={() => isAdmin && setYou(false)} className="block" title={`${fmt(me.usage.used)} of ${fmt(me.usage.limit)} messages used this cycle`}>
                       <span className="flex items-baseline justify-between text-xs"><span className="font-medium">Messages</span>
                         <span className="muted tabular-nums">{short(Math.max(0, me.usage.limit - me.usage.used))} left</span></span>
-                      <span className="relative mt-2 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={Math.max(pct, me.usage.used ? 2 : 0)} className={pct > 90 ? 'bg-rose-500' : pct > 75 ? 'bg-amber-500' : 'bg-brand-600'} /></span>
+                      <ProgressBar className="mt-2" pct={Math.max(pct, me.usage.used ? 2 : 0)} fill={pct > 90 ? 'bg-rose-500' : pct > 75 ? 'bg-amber-500' : 'bg-brand-600'} />
                       <span className="muted mt-1.5 block text-[11px] tabular-nums">{fmt(me.usage.used)} of {fmt(me.usage.limit)} used this cycle</span>
                     </Link>
                     {isAdmin && (
