@@ -54,7 +54,7 @@ const Labels: Scene = ({ active }) => {
   const step = useLoop(4, 900, active);
   return (
     <div className="flex h-full flex-col justify-center gap-4">
-      <p className="text-2xl font-medium tracking-[-0.02em]">Olivia Martinez</p>
+      <p className="text-2xl font-medium tracking-[-0.02em]">Olivia Parker</p>
       <div className="flex min-h-[5.25rem] flex-wrap content-start gap-2">
         {tags.slice(0, step + 1).map(([t, c]) => <span key={t} className={`anim-badge h-fit rounded-full px-4 py-1.5 font-medium text-white ${c}`}>{t}</span>)}
       </div>
@@ -78,7 +78,7 @@ const Schedule: Scene = ({ active }) => {
   );
 };
 
-const alerts = [['Liam Johnson', 'Harbor Dental Clinic'], ['Ai*** ******', 'Northwind Coffee Co.'], ['Noah Williams', 'Bluebird Fitness Studio']];
+const alerts = [['Liam Johnson', 'Harbor Dental Clinic'], ['As**** ******', 'Northwind Coffee Co.'], ['Noah Williams', 'Bluebird Fitness Studio']];
 const Alerts: Scene = ({ active }) => {
   const step = useLoop(4, 1000, active);
   return (
