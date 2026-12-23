@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hourglass, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
+import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Contact, Download, Eye, EyeOff, FileText, Hourglass, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
   LayoutDashboard, Link2, Loader2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
-  Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload, Crop } from 'lucide-react';
+  Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Crop } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Avatar, Badge, Button, Card, InviteLinkModal, type InviteLink, Collapse, Empty, ErrorNote, Field, Fill, IconButton, Modal, ModalFooter, MoreMenu, Notice, PageHeader, Loading, pickClass, PickMark, Presence, Select, SlideTabs, Spinner, Swap, Switch, TabCount, Tabs, useLeaving } from '../../components/ui';
+import { Avatar, Badge, Button, Card, InviteLinkModal, type InviteLink, Collapse, ColorDot, Empty, ErrorNote, Field, IconButton, Modal, ModalFooter, MoreMenu, Notice, PageHeader, PictureDot, ProgressBar, RangeSlider, sideItem, titleClass, UploadButton, Loading, pickClass, PickMark, Presence, Select, SlideTabs, Spinner, Swap, Switch, TabCount, Tabs, useLeaving } from '../../components/ui';
 import { ask, tell } from '../../components/ask';
 import { ago, fmt } from '../../lib/format';
 import { useListMotion } from '../../lib/motion';
@@ -129,9 +129,7 @@ function SeatMeter({ used, limit }: { used: number; limit: number }) {
   const pct = limit ? Math.min(100, (used / limit) * 100) : 100;
   return (
     <span className="mt-1 inline-flex items-center gap-2.5">
-      <span className="h-1.5 w-24 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-label="Seats used">
-        <Fill pct={pct} className={used >= limit ? 'bg-amber-500' : 'bg-brand-600'} />
-      </span>
+      <ProgressBar className="w-24 !bg-stone-300 dark:!bg-stone-700" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used} aria-label="Seats used" pct={pct} fill={used >= limit ? 'bg-amber-500' : 'bg-brand-600'} />
       <span className="text-sm">{used} of {limit} seats used</span>
     </span>
   );
@@ -334,10 +332,8 @@ function LimitSlider({ k, value, onChange }: { k: (typeof LIMIT_KEYS)[number]; v
         <span className="text-sm font-medium">{cfg.label}</span>
         <span className={`text-sm tabular-nums ${none ? 'muted' : 'font-semibold'}`}>{none ? 'No limit' : `${fmt(value!)} ${cfg.unit}`}</span>
       </div>
-      <input type="range" min={0} max={steps.length} step={1} value={idx} aria-label={cfg.label} aria-valuetext={none ? 'No limit' : `${value} ${cfg.unit}`}
-        onChange={(e) => { const i = Number(e.target.value); onChange(i >= steps.length ? null : steps[i]); }}
-        className="mt-1 h-5 w-full cursor-pointer accent-brand-600" />
-      <div className="muted flex justify-between text-[11px]"><span>{fmt(steps[0])}</span><span>No limit</span></div>
+      <RangeSlider className="mt-2" max={steps.length} value={idx} label={cfg.label} valueText={none ? 'No limit' : `${value} ${cfg.unit}`} onChange={(i) => onChange(i >= steps.length ? null : steps[i])} />
+      <div className="muted mt-1 flex justify-between text-[11px]"><span>{fmt(steps[0])}</span><span>No limit</span></div>
     </div>
   );
 }
@@ -444,7 +440,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   return (
     <div inert={leaving} className={`${leaving ? 'anim-screen-out' : 'anim-screen'} fixed inset-0 z-50 flex flex-col bg-surface md:flex-row dark:bg-stone-950`} role="dialog" aria-modal="true" aria-label={title}>
       {/* Sections */}
-      <nav className="shrink-0 border-b border-stone-200 bg-stone-50 md:w-64 md:border-b-0 md:border-r lg:w-72 dark:border-stone-800 dark:bg-stone-900/60">
+      <nav className="shrink-0 border-b border-stone-200 bg-surface md:w-64 md:border-b-0 md:border-r dark:border-stone-800 dark:bg-stone-900">
         <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-4 md:block md:px-5 md:pt-10">
           <div className="min-w-0">
             <p className="muted truncate text-xs font-medium">{subtitle ?? 'Employee access'}</p>
@@ -456,7 +452,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
           {nav.map(([id, label, icon, badge]) => (
             <li key={id} className="min-w-0">
               <button type="button" onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}
-                className={`flex w-full flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] transition-colors md:flex-row md:gap-2.5 md:whitespace-nowrap md:px-3 md:text-sm [&_svg]:h-5 [&_svg]:w-5 md:[&_svg]:h-4 md:[&_svg]:w-4 ${tab === id ? 'bg-stone-200/80 font-semibold text-stone-900 dark:bg-stone-800 dark:text-white' : 'text-stone-600 hover:bg-stone-200/50 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800/60 dark:hover:text-white'}`}>
+                className={`${sideItem(tab === id)} flex w-full flex-col items-center gap-1 px-1 py-2 text-[11px] md:h-9 md:flex-row md:gap-3 md:whitespace-nowrap md:px-3 md:py-0 md:text-sm [&_svg]:h-5 [&_svg]:w-5 md:[&_svg]:h-4 md:[&_svg]:w-4`}>
                 {icon}<span className="w-full truncate text-center md:flex-1 md:text-left">{label}</span>
                 {badge && <span className="muted hidden max-w-[7rem] truncate text-xs font-normal md:inline">{badge}</span>}
               </button>
@@ -667,7 +663,7 @@ function CustomerPreview({ preview }: { preview: any }) {
 }
 
 function Head({ title }: { title: string; hint?: string }) {
-  return <header><h2 className="text-xl font-semibold tracking-tight">{title}</h2></header>;
+  return <header><h2 className={titleClass}>{title}</h2></header>;
 }
 
 function Sum({ icon, label, value, off, warn }: { icon: ReactNode; label: string; value: string; off?: boolean; warn?: boolean }) {
@@ -884,31 +880,25 @@ function RoleEditor({ role, pages, templates, onClose }: { role?: Template; page
             <Field label="Role name"><input className="input w-72 max-w-full" autoFocus maxLength={60} placeholder="e.g. Support, Night shift" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4" />{image ? 'Change picture' : 'Upload a picture'}</Button>
-            {image && source && <Button variant="secondary" size="sm" onClick={() => setCrop(source)}><Crop className="h-4 w-4" />Crop</Button>}
-            {image && <Button variant="ghost" size="sm" onClick={() => { setImage(null); setSource(null); }}><X className="h-4 w-4" />Remove picture</Button>}
+            <UploadButton onClick={() => fileRef.current?.click()}>{image ? 'Change photo' : 'Upload photo'}</UploadButton>
+            {image && source && <Button variant="ghost" size="sm" onClick={() => setCrop(source)}><Crop className="h-3.5 w-3.5" />Adjust</Button>}
+            {image && <Button variant="ghost" size="sm" onClick={() => { setImage(null); setSource(null); }}><X className="h-3.5 w-3.5" />Remove</Button>}
             <Presence>{crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setImage(d); setSource(crop); setCrop(null); }} />}</Presence>
             <span className="muted text-xs">{image ? 'The picture is used instead of the animal.' : 'Or pick an animal below.'}</span>
           </div>
           <div className={`transition-opacity duration-200 ${image ? 'opacity-50' : ''}`}>
             <p className="label">Avatar</p>
-            <div className="grid w-fit grid-cols-5 gap-2.5">
+            <div className="grid w-fit grid-cols-5 gap-3">
               {ANIMAL_KEYS.map((k) => (
-                <button key={k} type="button" aria-label={`Avatar ${k}`} aria-pressed={icon === k && !image} onClick={() => { setIcon(k); setImage(null); setSource(null); }}
-                  className={`block rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${icon === k && !image ? 'ring-2 ring-brand-600' : 'hover:ring-2 hover:ring-stone-300 dark:hover:ring-stone-600'}`}>
-                  <RoleAvatar icon={k} color={color} size={48} />
-                </button>
+                <PictureDot key={k} label={`Avatar ${k}`} on={icon === k && !image} onPick={() => { setIcon(k); setImage(null); setSource(null); }}><RoleAvatar icon={k} color={color} size={52} /></PictureDot>
               ))}
             </div>
           </div>
           <div>
             <p className="label">Background color</p>
-            <div className="grid w-fit grid-cols-6 gap-2.5">
+            <div className="flex flex-wrap gap-2.5">
               {COLOR_KEYS.map((k) => (
-                <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => setColor(k)}
-                  className={`grid h-8 w-8 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${color === k ? 'ring-2 ring-stone-900 dark:ring-white' : 'hover:ring-2 hover:ring-stone-300'}`}>
-                  {color === k && <Check className={`anim-badge h-4 w-4 ${k === 'white' || k === 'gray' ? 'text-stone-900' : 'text-white'}`} strokeWidth={3} />}
-                </button>
+                <ColorDot key={k} label={`Color ${k}`} on={color === k} onPick={() => setColor(k)} className={ROLE_COLOR[k].solid} dark={k === 'white' || k === 'gray'} />
               ))}
             </div>
           </div>

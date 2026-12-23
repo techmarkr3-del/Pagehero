@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Contact, Download } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
 import { download } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, LabelChip, Loading, PageHeader, SearchBox, Select, Spinner } from '../../components/ui';
+import { Avatar, Button, Card, Empty, ErrorNote, LabelChip, Loading, PageHeader, rowOpens, SearchBox, Select, Spinner } from '../../components/ui';
 import { PagePicker } from '../../components/PagePicker';
 import { ago, fmt } from '../../lib/format';
 
 export function Leads() {
+  const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
@@ -44,7 +45,7 @@ export function Leads() {
               <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Lead</th><th className="th">PSID</th><th className="th">Page</th><th className="th">Labels</th><th className="th">Last message</th></tr></thead>
               <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                 {data.items.map((l: any) => (
-                  <tr key={l.id} className="hover:bg-stone-50 dark:hover:bg-stone-800/50">
+                  <tr key={l.id} {...(can('view_inbox') ? rowOpens(() => nav(`/inbox?lead=${l.id}`)) : {})}>
                     <td className="td">{can('view_inbox')
                       ? <Link to={`/inbox?lead=${l.id}`} className="flex items-center gap-3 font-medium"><Avatar name={l.name} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} size={32} />{l.name || 'Messenger user'}</Link>
                       : <span className="flex items-center gap-3 font-medium"><Avatar name={l.name} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} size={32} />{l.name || 'Messenger user'}</span>}</td>

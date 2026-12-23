@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, Loader2, MessageSquare, Pencil, Upload, Volume2, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, Crop, Crown, Gift, Landmark, MessageSquare, Pencil, Volume2, Wallet, X } from 'lucide-react';
 import { Cropper, loadPicture } from '../../components/picture';
 import { AnimalAvatar, ANIMAL_KEYS, COLOR_KEYS, parseAnimal, ROLE_COLOR } from '../../components/animals';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { customSound, getSound, MAX_CLIP_SECONDS, previewSound, removeSound, setSound, SOUNDS, uploadSound, type SoundKind } from '../../lib/sounds';
-import { Avatar, Badge, PremiumFrame, Button, ButtonLink, Card, Collapse, CopyButton, ErrorNote, Field, Fill, IconButton, Modal, ModalFooter, Notice, numberClass, NumberStrip, NumberTile, PageHeader, Loading, Presence, Select, StatusBadge, Swap, Tabs } from '../../components/ui';
+import { Avatar, Badge, PremiumFrame, Button, ButtonLink, Card, Collapse, ColorDot, CopyButton, DropArea, Empty, ErrorNote, Field, IconButton, Modal, ModalFooter, Notice, numberClass, NumberStrip, NumberTile, PageHeader, PictureDot, ProgressBar, titleClass, UploadButton, Loading, Presence, Select, StatusBadge, Swap, Tabs } from '../../components/ui';
 import { tell } from '../../components/ask';
 import { ago, dt, fmt, money } from '../../lib/format';
 
@@ -34,7 +34,7 @@ export function Referrals() {
           </tbody></table>
         </Card>
         <Card title="History" pad={false}>
-          {!data.history.length ? <p className="muted p-5 text-sm">No referrals yet.</p> : (
+          {!data.history.length ? <Empty small icon={<Gift className="h-5 w-5" />} title="No referrals yet" body="Friends who join with your link show up here." /> : (
             <ul className="divide-y divide-stone-100 text-sm dark:divide-stone-800">
               {data.history.map((h: any, i: number) => <li key={i} className="flex justify-between px-5 py-3"><span>{h.name} · joined {ago(h.created_at)}</span>{h.converted_at ? <Badge tone="green">{h.converted_plan} · +{fmt(h.bonus_awarded)}</Badge> : <Badge>trial</Badge>}</li>)}
             </ul>
@@ -74,7 +74,7 @@ function ProfileHeader() {
       </button>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{me.user.name || 'Add your name'}</h1>
+          <h1 className={`${titleClass} truncate`}>{me.user.name || 'Add your name'}</h1>
           <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />Edit</Button>
           {premium && <Badge tone="yellow"><Crown />{me.tenant.plan_name}</Badge>}
         </div>
@@ -106,7 +106,7 @@ function UsageTiles() {
           </div>
           {isAdmin && <ButtonLink to="/billing">{me.subscription?.status === 'active' ? 'Get more' : 'Upgrade'}</ButtonLink>}
         </div>
-        <span className="relative mt-4 block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700" title={`${fmt(used)} of ${fmt(limit)} used`}><Fill pct={Math.max(100 - pctLeft, used ? 2 : 0)} className={100 - pctLeft > 90 ? 'bg-rose-500' : 100 - pctLeft > 75 ? 'bg-amber-500' : 'bg-brand-600'} /></span>
+        <ProgressBar className="mt-4" title={`${fmt(used)} of ${fmt(limit)} used`} pct={Math.max(100 - pctLeft, used ? 2 : 0)} fill={100 - pctLeft > 90 ? 'bg-rose-500' : 100 - pctLeft > 75 ? 'bg-amber-500' : 'bg-brand-600'} />
       </div>
     </div>
   );
@@ -203,8 +203,7 @@ function SoundRow({ kind, label }: { kind: SoundKind; label: string }) {
           {own && !busy && <button type="button" onClick={() => { setErr(null); removeSound(kind); sync(); }} aria-label={`Remove your ${label.toLowerCase()}`} className="link mt-0.5 text-xs">Remove my sound</button>}
           <input ref={fileRef} type="file" accept="audio/*" hidden aria-label={`File for ${label.toLowerCase()}`} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
-        <IconButton label={`${own ? 'Replace your' : 'Upload your own'} ${label.toLowerCase()}`} disabled={busy} onClick={() => fileRef.current?.click()}>
-          {busy ? <Loader2 className="animate-spin" /> : <Upload />}</IconButton>
+        <UploadButton aria-label={`${own ? 'Replace your' : 'Upload your own'} ${label.toLowerCase()}`} loading={busy} onClick={() => fileRef.current?.click()}><span className="hidden sm:inline">{own ? 'Replace' : 'Upload'}</span></UploadButton>
         <Select id={`sound-${kind}`} className="w-36 shrink-0" value={sound} onChange={(e) => pick(e.target.value)}>
           {own && <option value="custom">{own.name}</option>}
           {SOUNDS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
@@ -282,10 +281,10 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
             <Field label="Your name">
               <input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
             </Field>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <button type="button" className="link" onClick={() => fileRef.current?.click()}><Upload className="h-3.5 w-3.5" />{isPhoto ? 'Change photo' : 'Upload photo'}</button>
-              {isPhoto && source && <button type="button" className="link" onClick={() => setCrop(source)}><Crop className="h-3.5 w-3.5" />Adjust</button>}
-              {avatar && <button type="button" className="link" onClick={() => { setAvatar(null); setSource(null); }}><X className="h-3.5 w-3.5" />Remove</button>}
+            <div className="mt-2 flex flex-wrap items-center gap-1 text-sm">
+              <UploadButton onClick={() => fileRef.current?.click()}>{isPhoto ? 'Change photo' : 'Upload photo'}</UploadButton>
+              {isPhoto && source && <Button type="button" size="sm" variant="ghost" onClick={() => setCrop(source)}><Crop className="h-3.5 w-3.5" />Adjust</Button>}
+              {avatar && <Button type="button" size="sm" variant="ghost" onClick={() => { setAvatar(null); setSource(null); }}><X className="h-3.5 w-3.5" />Remove</Button>}
             </div>
           </div>
         </div>
@@ -296,21 +295,15 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
               {ANIMAL_KEYS.map((k) => {
                 const on = animal?.animal === k;
                 return (
-                  <button key={k} type="button" aria-label={`Avatar ${k}`} aria-pressed={on} onClick={() => setAvatar(`animal:${k}:${color}`)}
-                    className={`mx-auto block rounded-full ring-offset-2 ring-offset-white transition duration-150 ease-out dark:ring-offset-stone-900 ${on ? 'ring-2 ring-brand-600' : 'opacity-90 hover:scale-105 hover:opacity-100'}`}>
-                    <AnimalAvatar animal={k} color={color} size={52} />
-                  </button>
+                  <div key={k} className="mx-auto"><PictureDot label={`Avatar ${k}`} on={on} onPick={() => setAvatar(`animal:${k}:${color}`)}><AnimalAvatar animal={k} color={color} size={52} /></PictureDot></div>
                 );
               })}
             </div>
             <div>
               <p className="label">Background</p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {COLOR_KEYS.map((k) => (
-                  <button key={k} type="button" aria-label={`Color ${k}`} aria-pressed={color === k} onClick={() => pickColor(k)}
-                    className={`grid h-7 w-7 place-items-center rounded-full ${ROLE_COLOR[k].solid} ring-offset-2 ring-offset-white transition dark:ring-offset-stone-900 ${color === k ? 'ring-2 ring-brand-600' : 'hover:scale-110'}`}>
-                    {color === k && <Check className={`anim-badge h-3.5 w-3.5 ${k === 'white' || k === 'gray' ? 'text-stone-800' : 'text-white'}`} strokeWidth={3} />}
-                  </button>
+                  <ColorDot key={k} label={`Color ${k}`} on={color === k} onPick={() => pickColor(k)} className={ROLE_COLOR[k].solid} dark={k === 'white' || k === 'gray'} />
                 ))}
               </div>
             </div>
@@ -344,7 +337,7 @@ export function Billing() {
         </Card>
         <Card title="Messages this cycle" className="md:col-span-2">
           <p className={numberClass}>{fmt(data.usage.used)} <span className="muted text-base font-normal">/ {fmt(data.usage.limit)}</span></p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={pct} /></div>
+          <ProgressBar className="mt-3" pct={pct} />
           <p className="muted mt-2 text-xs">Shared by your whole team. Resets on each payment.</p>
         </Card>
       </div>
@@ -361,7 +354,7 @@ export function Billing() {
         ))}
       </div>
       <Card title="Payment history" className="mt-6" pad={false}>
-        {!data.payments.length ? <p className="muted p-5 text-sm">No payments yet.</p> : (
+        {!data.payments.length ? <Empty small icon={<Wallet className="h-5 w-5" />} title="No payments yet" body="Your receipts show up here after you pay for a plan." /> : (
           <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Date</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th">Note</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.payments.map((p: any) => (
               <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td">{p.plan_name}</td><td className="td">{money(p.amount_usd)}</td><td className="td text-xs">{p.method === 'crypto' ? 'USDT TRC20' : 'Bank transfer'}</td><td className="td"><StatusBadge status={p.status} /></td><td className="td muted text-xs">{p.review_note}</td>
@@ -410,10 +403,7 @@ function PaymentModal({ plan, carried, details, qr, onClose }: { plan: any; carr
               <Field label="Transaction ID (TXID)"><input className="input font-mono" value={txid} onChange={(e) => setTxid(e.target.value)} /></Field>
             </div>
           )}
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-stone-300 p-5 text-sm transition-colors hover:border-brand-500 dark:border-stone-700">
-            <Upload className="h-5 w-5 text-stone-400" />{file ? <span className="font-medium">{file.name}</span> : <span>Upload payment receipt <span className="muted">(PNG, JPG, WEBP or PDF · max 5 MB)</span></span>}
-            <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
+          <DropArea file={file} onFile={setFile} accept="image/png,image/jpeg,image/webp,application/pdf">Upload payment receipt <span className="muted">(PNG, JPG, WEBP or PDF · max 5 MB)</span></DropArea>
           <ErrorNote error={err} />
         </div>
         <ModalFooter><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={submit} loading={busy}>Submit for review</Button></ModalFooter></>

@@ -5,7 +5,7 @@ import { api } from '../../lib/api';
 import { useApi, useDraft, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { handlesSound } from '../../lib/sounds';
-import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, LabelToggle, Loading, MenuButton, MenuLine, menuPanel, Modal, ModalFooter, Notice, Pop, SearchBox, Select, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, LabelToggle, Loading, MessageBubble, titleClass, MenuButton, MenuLine, menuPanel, Modal, ModalFooter, Notice, Pop, SearchBox, Select, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
 import { ask } from '../../components/ask';
 import { PagePicker } from '../../components/PagePicker';
 import { ago, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
@@ -96,7 +96,7 @@ export function Inbox() {
       <aside className="flex w-full shrink-0 flex-col border-r border-stone-200 bg-surface md:w-80 dark:border-stone-800 dark:bg-stone-900">
         <div className="space-y-2 border-b border-stone-200 px-3 py-2.5 dark:border-stone-800">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="flex items-center gap-2 text-base font-semibold"><MessagesSquare className="h-[18px] w-[18px] text-brand-600" />Chats</h1>
+            <h1 className={titleClass}>Chats</h1>
             <span className="flex-1" />
             <Tabs value={view} onChange={setView} items={[{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread' }]} />
             {notifPerm === 'default' && <IconButton label="Enable desktop alerts" onClick={() => Notification.requestPermission().then(setNotifPerm)}><Bell /></IconButton>}
@@ -669,7 +669,7 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
         {!options.length && <p className="muted text-sm">No approved templates for this Page yet.</p>}
         {t && <>
           {Array.from({ length: t.variables_count }, (_, i) => i).filter((i) => !t.variable_tags?.[i]).map((i) => <input key={i} className="input" placeholder={exampleHint(t, i)} aria-label={`Value for {{${i + 1}}}`} value={vals[i] ?? ''} onChange={(e) => { const v = [...vals]; v[i] = e.target.value; setVals(v); }} />)}
-          <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals.map(showTags))}</div>
+          <MessageBubble page={lead.page_name} picture={lead.page_picture_url}>{renderTemplate(t.body_text, vals.map(showTags))}</MessageBubble>
         </>}
         <ErrorNote error={err} />
       </div>

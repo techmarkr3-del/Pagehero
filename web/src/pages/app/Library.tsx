@@ -4,7 +4,7 @@ import { Check, Copy, Download, Eye, LibraryBig, Pencil, Plus, Trash2 } from 'lu
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Badge, Button, Empty, ErrorNote, Loading, Modal, ModalFooter, MoreMenu, PageHeader, PickCard, Presence, SearchBox, SlideTabs, Spinner, statusTone, TabCount } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, ErrorNote, Loading, MessageBubble, Modal, ModalFooter, MoreMenu, PageHeader, PickCard, Presence, SearchBox, SlideTabs, Spinner, statusTone, TabCount } from '../../components/ui';
 import { ask, tell } from '../../components/ask';
 import { CHIP } from '../../components/MessageEditor';
 import { fillsItself, fmt, PERSON_TAGS, renderTemplate, templateTitle, toDraft } from '../../lib/format';
@@ -105,7 +105,7 @@ export function Library() {
       {err && <div className="mb-4"><ErrorNote error={err} /></div>}
       {error && !data ? <div className="card"><Loading error={error} retry={reload} /></div> : loading && !data ? <Spinner /> : !all.length ? (
         <div className="card"><Empty icon={<LibraryBig className="h-5 w-5" />} title="No templates yet" body="Write your own, or start from a ready-made one." action={manage && <Button onClick={() => setBrowse(true)}>See ready-made templates</Button>} /></div>
-      ) : !list.length ? <p className="muted py-10 text-center text-sm">No template matches your search.</p> : (
+      ) : !list.length ? <div className="card"><Empty icon={<LibraryBig className="h-5 w-5" />} title="No template matches your search" body="Try another word." /></div> : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {list.map((f) => (
             <div key={f.key} className="card flex flex-col p-5">
@@ -143,18 +143,18 @@ export function Library() {
 
 function Preview({ f, onClose }: { f: Family; onClose: () => void }) {
   const [at, setAt] = useState('0');
+  const { can } = useAuth();
+  const pages = useApi<any[]>(can('view_pages') ? '/api/pages' : null);
   const t = f.messages[Number(at)];
   return (
     <Modal open onClose={onClose} title={f.title}>
       {f.messages.length > 1 && <div className="mb-4 flex justify-center"><SlideTabs label="Message" value={at} onChange={setAt} items={f.messages.map((m, i) => ({ value: String(i), label: `Message ${m.variant}` }))} /></div>}
-      <div className="mx-auto max-w-xs rounded-3xl bg-stone-100 p-4 dark:bg-stone-800">
-        <div className="whitespace-pre-wrap break-words rounded-2xl bg-surface p-3 text-sm shadow dark:bg-stone-900">
+      <MessageBubble page={t.page_name} picture={pages.data?.find((p) => p.id === t.page_id)?.picture_url}>
           {t.header_text && <p className="mb-1 font-semibold">{t.header_text}</p>}
           {renderTemplate(t.body_text, t.example_values ?? [])}
-          {(t.buttons ?? []).map((b: any) => <div key={b.text} className="mt-2 rounded-lg border border-stone-200 py-1.5 text-center text-xs font-semibold text-brand-600 dark:border-stone-700">{b.text}</div>)}
-        </div>
-      </div>
-      <p className="muted mt-3 text-center text-xs">Shown with example details.</p>
+          {(t.buttons ?? []).map((b: any) => <div key={b.text} className="mt-2 rounded-lg bg-surface px-3 py-1.5 text-center text-xs font-semibold text-brand-600 dark:bg-stone-900">{b.text}</div>)}
+      </MessageBubble>
+      <p className="muted mt-3 text-xs">Shown with example details.</p>
     </Modal>
   );
 }
@@ -201,7 +201,7 @@ function ReadyMade({ open, onClose, onAdded }: { open: boolean; onClose: () => v
         <SearchBox value={q} onChange={setQ} label="Search: account, payment, support…" />
         {topics.length > 1 && <Topics value={on} onChange={setTopic} items={[{ name: 'All' }, ...topics.map((name) => ({ name }))]} />}
       </div>
-      {!lib.data ? <Loading error={lib.error} retry={lib.reload} /> : !items.length ? <p className="muted py-10 text-center text-sm">Nothing found. Try another word.</p> : (
+      {!lib.data ? <Loading error={lib.error} retry={lib.reload} /> : !items.length ? <Empty icon={<LibraryBig className="h-5 w-5" />} title="Nothing found" body="Try another word." /> : (
         <div className="mt-4 grid max-h-[55vh] gap-3 overflow-y-auto md:grid-cols-2">
           {items.filter((t) => on === 'All' || t.topic === on).map((t) => (
             <div key={t.id} className="card flex flex-col p-5">

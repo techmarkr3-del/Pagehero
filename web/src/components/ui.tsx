@@ -1,6 +1,6 @@
-import { Children, createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
+import { Children, createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, ChevronDown, X, Loader2, Lock, MoreHorizontal, Search } from 'lucide-react';
+import { Check, ChevronDown, X, Loader2, Lock, MoreHorizontal, Search, Upload } from 'lucide-react';
 import { fmt, initials } from '../lib/format';
 import { AnimalAvatar, parseAnimal } from './animals';
 
@@ -96,11 +96,14 @@ export function usePageTitle(title?: string) {
   useEffect(() => { document.title = title ? `${title} · Page Hero` : 'Page Hero'; }, [title]);
 }
 
+/** The size of every screen title, for the few that do not use PageHeader. */
+export const titleClass = 'text-[28px] font-medium leading-tight tracking-[-0.01em]';
+
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   usePageTitle(title);
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div><h1 className="text-[28px] font-medium leading-tight tracking-[-0.01em]">{title}</h1>{subtitle && <p className="muted mt-1 text-sm">{subtitle}</p>}</div>
+      <div><h1 className={titleClass}>{title}</h1>{subtitle && <p className="muted mt-1 text-sm">{subtitle}</p>}</div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
   );
@@ -129,9 +132,9 @@ export function NumberTile({ label, value, aside, note, title }: { label: string
 }
 export const numberClass = 'text-xl font-medium leading-tight tabular-nums tracking-[-0.01em]';
 
-export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: ReactNode; action?: ReactNode }) {
+export function Empty({ icon, title, body, action, small }: { icon?: ReactNode; title: string; body?: ReactNode; action?: ReactNode; small?: boolean }) {
   return (
-    <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+    <div className={`flex flex-col items-center justify-center px-6 text-center ${small ? 'py-8' : 'py-14'}`}>
       {icon && <div className="mb-4 rounded-xl border border-stone-200 p-3 text-stone-500 dark:border-stone-800 dark:text-stone-400">{icon}</div>}
       <p className="font-medium">{title}</p>
       {body && <p className="muted mt-1 max-w-sm text-sm">{body}</p>}
@@ -216,6 +219,83 @@ export function Swap({ id, children, className = '' }: { id: string | number | b
 export function Fill({ pct, className = 'bg-brand-600' }: { pct: number; className?: string }) {
   return <span className={`anim-fill block h-full w-full rounded-full ${className}`} style={{ '--pct': Math.min(100, Math.max(0, pct)) } as CSSProperties} />;
 }
+
+/** A thin bar that fills up to `pct`. */
+export function ProgressBar({ pct, className = '', fill, ...rest }: HTMLAttributes<HTMLSpanElement> & { pct: number; fill?: string }) {
+  return <span className={`relative block h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700 ${className}`} {...rest}><Fill pct={pct} className={fill} /></span>;
+}
+
+/** The numbered circle of a step: grey before it, teal while on it, a green check once done. */
+export function StepDot({ n, state }: { n: number; state: 'todo' | 'now' | 'done' }) {
+  return (
+    <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold transition-colors duration-200 ${state === 'done' ? 'bg-emerald-500 text-white' : state === 'now' ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-stone-200 dark:bg-stone-700'}`}>
+      <Swap id={state === 'done'}>{state === 'done' ? <Check className="h-3 w-3" /> : n}</Swap>
+    </span>
+  );
+}
+
+/** A slider from `min` to `max`. The track fills up to the handle, like the level sliders in Employee access. */
+export function RangeSlider({ value, onChange, min = 0, max, step = 1, label, valueText, className = '' }: { value: number; onChange: (v: number) => void; min?: number; max: number; step?: number; label: string; valueText?: string; className?: string }) {
+  return <input type="range" min={min} max={max} step={step} value={value} aria-label={label} aria-valuetext={valueText} onChange={(e) => onChange(Number(e.target.value))}
+    className={`range ${className}`} style={{ '--at': (value - min) / (max - min || 1) } as CSSProperties} />;
+}
+
+/** One color in a row of colors. `style` or `className` paints it. */
+export function ColorDot({ on, onPick, label, className = '', style, dark }: { on: boolean; onPick: () => void; label: string; className?: string; style?: CSSProperties; dark?: boolean }) {
+  return (
+    <button type="button" aria-label={label} title={label} aria-pressed={on} onClick={onPick} style={style} className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${pickRing(on)} ${className}`}>
+      {on && <Check className={`anim-badge h-4 w-4 ${dark ? 'text-stone-900' : 'text-white'}`} strokeWidth={3} />}
+    </button>
+  );
+}
+
+/** One round picture in a set. */
+export function PictureDot({ on, onPick, label, children }: { on: boolean; onPick: () => void; label: string; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} aria-pressed={on} onClick={onPick} className={`relative block rounded-full ${pickRing(on)}`}>
+      {children}{on && <span className="absolute -bottom-1 -right-1 rounded-full ring-2 ring-surface dark:ring-stone-900"><PickMark on /></span>}
+    </button>
+  );
+}
+const pickRing = (on: boolean) => `ring-offset-2 ring-offset-surface transition-shadow focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-600 dark:ring-offset-stone-900 ${on ? 'ring-2 ring-brand-600' : 'hover:ring-2 hover:ring-stone-300 dark:hover:ring-stone-600'}`;
+
+/** A message as the customer sees it in Messenger, next to the Page's picture. */
+export function MessageBubble({ page, picture, children }: { page?: string; picture?: string | null; children: ReactNode }) {
+  return (
+    <div className="flex items-end gap-2">
+      <Avatar name={page || 'Your Page'} src={picture} size={26} />
+      <div className="w-fit min-w-0 max-w-md whitespace-pre-wrap break-words rounded-2xl rounded-bl-md bg-stone-200 px-3.5 py-2.5 text-sm leading-relaxed dark:bg-stone-800">{children}</div>
+    </div>
+  );
+}
+
+/** The small button for uploading a picture or a sound. */
+export function UploadButton({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean }) {
+  return <Button type="button" size="sm" variant="secondary" {...rest}>{!rest.loading && <Upload className="h-3.5 w-3.5" />}{children}</Button>;
+}
+
+/** The dashed area for uploading a document. Click it or drop a file on it. */
+export function DropArea({ file, accept, onFile, children }: { file: File | null; accept: string; onFile: (f: File | null) => void; children: ReactNode }) {
+  const [over, setOver] = useState(false);
+  return (
+    <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f && accept.split(',').includes(f.type)) onFile(f); }}
+      className={`flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed p-5 text-center text-sm transition-colors hover:border-brand-500 ${over ? 'border-brand-500' : 'border-stone-300 dark:border-stone-700'}`}>
+      <Upload className="h-5 w-5 text-stone-400" />{file ? <span className="font-medium">{file.name}</span> : <span>{children}</span>}
+      <input type="file" accept={accept} className="hidden" onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
+    </label>
+  );
+}
+
+/** Colors and icons of a row in a side menu. Add the row's own layout. */
+export const sideItem = (on: boolean) => `rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 [&_svg]:shrink-0 [&_svg]:stroke-[1.75] ${on ? 'bg-stone-100 font-medium text-stone-900 shadow-[inset_0_0_0_1px_rgb(28_25_23/0.06)] dark:bg-stone-800 dark:text-white [&_svg]:text-brand-600 dark:[&_svg]:text-brand-500' : 'text-stone-600 hover:bg-stone-100/70 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800/60 dark:hover:text-white [&_svg]:text-stone-400'}`;
+export const sideRow = 'mb-0.5 flex h-9 items-center gap-3 px-3 text-sm [&_svg]:h-4 [&_svg]:w-4';
+
+/** For a table row that opens something: a click anywhere on it counts, except on its own links and buttons. */
+export const rowOpens = (go: () => void) => ({
+  className: 'cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50',
+  onClick: (e: MouseEvent<HTMLElement>) => { if (!(e.target as HTMLElement).closest('a,button,input,select,label') && !window.getSelection()?.toString()) go(); },
+});
 
 /** Closes a floating panel on Escape or a press outside it. */
 export function useDismiss(open: boolean, onClose: () => void) {

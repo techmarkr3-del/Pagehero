@@ -3,7 +3,7 @@ import { Check, ChevronDown, Plus, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, ErrorNote, IconButton, Modal, ModalFooter, SlideTabs } from '../../components/ui';
+import { Button, ErrorNote, IconButton, MessageBubble, Modal, ModalFooter, StepDot, SlideTabs } from '../../components/ui';
 import { MessageEditor } from '../../components/MessageEditor';
 import { fillTags, toMeta } from '../../lib/format';
 
@@ -29,10 +29,10 @@ const PLAIN: Record<string, string> = {
   length: `Make it shorter. Meta allows ${MAX_BODY} characters.`,
 };
 
-function Step({ n, title, sub, children }: { n: number; title: string; sub?: string; children: ReactNode }) {
+function Step({ n, state, title, sub, children }: { n: number; state: 'todo' | 'now' | 'done'; title: string; sub?: string; children: ReactNode }) {
   return (
     <section className="flex gap-3">
-      <span className="mt-px grid h-6 w-6 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-semibold dark:bg-stone-800">{n}</span>
+      <span className="mt-0.5"><StepDot n={n} state={state} /></span>
       <div className="min-w-0 flex-1"><h3 className="text-sm font-semibold leading-6">{title}</h3>{sub && <p className="muted text-xs leading-5">{sub}</p>}<div className="mt-2.5">{children}</div></div>
     </section>
   );
@@ -92,10 +92,10 @@ function Panel({ copy, onSent, onClose }: { copy?: Draft | null; onSent: () => v
     <div>
       <div className="grid gap-7 md:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-6">
-          <Step n={1} title="Name your template" sub="Only your team sees this.">
+          <Step n={1} state={d.title.trim() ? 'done' : 'now'} title="Name your template" sub="Only your team sees this.">
             <input className="input" aria-label="Template name" maxLength={100} placeholder="For example: Order ready" value={d.title} onChange={(e) => change({ ...d, title: e.target.value })} />
           </Step>
-          <Step n={2} title="Write your message" sub={many ? (d.texts.length === 2 ? 'Half your customers get A, half get B.' : 'Your customers are split evenly between them.') : undefined}>
+          <Step n={2} state={!d.title.trim() ? 'todo' : empty < 0 ? 'done' : 'now'} title="Write your message" sub={many ? (d.texts.length === 2 ? 'Half your customers get A, half get B.' : 'Your customers are split evenly between them.') : undefined}>
             {many && (
               <div className="mb-2.5 flex flex-wrap items-center gap-2">
                 <SlideTabs label="Message" value={String(at)} onChange={(v) => setAt(Number(v))} items={d.texts.map((_, i) => ({ value: String(i), label: d.texts.length > 2 ? LETTERS[i] : `Message ${LETTERS[i]}` }))} />
@@ -109,14 +109,11 @@ function Panel({ copy, onSent, onClose }: { copy?: Draft | null; onSent: () => v
             {!many && comparable && <button type="button" onClick={addMessage} className="link mt-3"><Plus className="h-4 w-4" />Try a second message and compare replies</button>}
           </Step>
         </div>
-        <aside className="rounded-2xl bg-stone-50 p-4 md:self-start dark:bg-stone-950/60">
+        <aside className="rounded-xl bg-stone-50 p-4 md:self-start dark:bg-stone-950/60">
           <p className="text-sm font-semibold">What your customer sees</p>
-          <div className="mt-4 flex items-end gap-2">
-            <Avatar name={customer?.page_name ?? 'Your Page'} src={customer?.page_picture_url} size={26} />
-            <div className="min-w-0 flex-1 whitespace-pre-wrap break-words rounded-2xl rounded-bl-md bg-stone-200 px-3.5 py-2.5 text-sm leading-relaxed dark:bg-stone-800">
-              {text.trim() ? fillTags(text.trim(), customer?.name ?? 'Alex Khan').replace(/\{=([^{}]*)\}/g, '$1') : <span className="muted">Your message will show here.</span>}
-            </div>
-          </div>
+          <div className="mt-4"><MessageBubble page={customer?.page_name} picture={customer?.page_picture_url}>
+            {text.trim() ? fillTags(text.trim(), customer?.name ?? 'Alex Khan').replace(/\{=([^{}]*)\}/g, '$1') : <span className="muted">Your message will show here.</span>}
+          </MessageBubble></div>
           {text.trim() && (customers.length > 0 ? (
             <label className="muted mt-4 flex items-center gap-1 text-xs">Shown for
               <span className="relative min-w-0 text-stone-900 dark:text-stone-100">

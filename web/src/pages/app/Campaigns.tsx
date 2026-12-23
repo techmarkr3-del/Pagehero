@@ -1,17 +1,18 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Check, Download, Megaphone, Plus } from 'lucide-react';
+import { Download, Megaphone, Plus, Users } from 'lucide-react';
 import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { DateTimePick } from '../../components/DateRange';
-import { Avatar, Badge, Button, ButtonLink, Card, Empty, ErrorNote, Fill, LabelToggle, Notice, NumberStrip, NumberTile, PageHeader, Loading, PickCard, Spinner, StatusBadge, Swap } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Card, Empty, ErrorNote, LabelToggle, MessageBubble, numberClass, ProgressBar, rowOpens, StepDot, Notice, NumberStrip, NumberTile, PageHeader, Loading, PickCard, Spinner, StatusBadge } from '../../components/ui';
 import { ask, tell } from '../../components/ask';
 import { ago, dt, fillsItself, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 
 export function CampaignList() {
   const { data, error, loading, reload } = useApi<any[]>('/api/campaigns');
   const { can, isAdmin } = useAuth();
+  const nav = useNavigate();
   useRealtime('campaign', () => reload());
   const act = async (id: string, a: string) => { try { await api.post(`/api/campaigns/${id}/${a}`); reload(); } catch (e: any) { tell(e.message); } };
   return (
@@ -27,10 +28,10 @@ export function CampaignList() {
                 const done = c.sent_count + c.failed_count;
                 const pct = c.total_recipients ? Math.round((done / c.total_recipients) * 100) : 0;
                 return (
-                  <tr key={c.id}>
+                  <tr key={c.id} {...rowOpens(() => nav(`/campaigns/${c.id}`))}>
                     <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted text-xs">{c.template_name}</p></td>
                     <td className="td"><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</td>
-                    <td className="td w-56"><div className="h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={pct} /></div><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
+                    <td className="td w-56"><ProgressBar pct={pct} /><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
                     <td className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
                     <td className="td muted text-xs">{ago(c.created_at)}<br />{c.created_by_name}</td>
                     <td className="td text-right">
@@ -146,17 +147,18 @@ export function CampaignWizard() {
   };
   const needsApproval = me?.user.role === 'employee' && !can('run_campaigns');
   const canNext = [pageIds.length > 0, (count ?? 0) > 0, !!chosen && values.slice(0, chosen.variables_count).every((v) => v?.trim())][step] ?? true;
+  const from = pages.data?.find((p) => pageIds.includes(p.id));
   const togg = (arr: string[], set: (v: string[]) => void, id: string) => set(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
 
   if (draftId && !filled) return <Loading error={draft.error ?? pages.error ?? templates.error} retry={() => { draft.reload(); pages.reload(); templates.reload(); }} />;
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title={draftId ? 'Continue draft' : 'New campaign'} />
+      <PageHeader title={draftId ? 'Continue draft' : 'New campaign'} subtitle="Pick Pages, an audience and a template, then send." />
       {draft.data?.labels_missing && <Notice tone="yellow" className="mb-4">A label this draft used was deleted. Check the audience before you send, it may now be larger.</Notice>}
       <ol className="mb-6 grid grid-cols-4 gap-2">
         {STEPS.map((s, i) => (
-          <li key={s} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors duration-200 ${i === step ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 dark:border-stone-800'}`}>
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] transition-colors duration-200 ${i < step ? 'bg-emerald-500 text-white' : i === step ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-stone-200 dark:bg-stone-700'}`}><Swap id={i < step}>{i < step ? <Check className="h-3 w-3" /> : i + 1}</Swap></span>{s}
+          <li key={s} className={`flex flex-col items-center gap-1.5 rounded-lg border px-1 py-2 text-center text-xs transition-colors sm:flex-row sm:gap-2 sm:px-3 sm:text-left sm:text-sm duration-200 ${i === step ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 dark:border-stone-800'}`}>
+            <StepDot n={i + 1} state={i < step ? 'done' : i === step ? 'now' : 'todo'} />{s}
           </li>
         ))}
       </ol>
@@ -177,7 +179,7 @@ export function CampaignWizard() {
             <p className="text-sm">By default the audience is <b>everyone</b> on the selected Pages, except customers who opted out. Narrow it with labels:</p>
             <div><p className="label">Include labels</p><LabelPicker labels={labels.data ?? []} sel={include} onToggle={(id) => togg(include, setInclude, id)} /></div>
             <div><p className="label">Exclude labels</p><LabelPicker labels={labels.data ?? []} sel={exclude} onToggle={(id) => togg(exclude, setExclude, id)} /></div>
-            <div className="rounded-xl bg-stone-50 p-4 dark:bg-stone-800"><p className="muted text-xs">Audience size</p><p className="text-2xl font-semibold">{count == null ? '…' : fmt(count)}</p><p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
+            <div className="rounded-xl bg-stone-50 p-4 dark:bg-stone-800"><p className="muted text-xs">Audience size</p><p className={numberClass}>{count == null ? '…' : fmt(count)}</p><p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
           </div>
         )}
         {step === 2 && (
@@ -193,7 +195,7 @@ export function CampaignWizard() {
             {chatOnly > 0 && <p className="muted text-xs">{chatOnly === 1 ? '1 template is' : `${chatOnly} templates are`} not shown because {chatOnly === 1 ? 'it needs' : 'they need'} details like an amount or a date. Send {chatOnly === 1 ? 'it' : 'them'} from a chat instead.</p>}
             {chosen && (
               <div key={tplName} className="anim-drop space-y-3 border-t border-stone-200 pt-4 dark:border-stone-800">
-                <div className="whitespace-pre-wrap rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
+                <MessageBubble page={from?.name} picture={from?.picture_url}>{sample(chosen, values)}</MessageBubble>
                 {picked!.messages > 1 && <p className="muted text-xs">This is message {chosen.variant}. Your customers are split evenly between {picked!.messages} messages, and the campaign shows which one gets more replies.</p>}
               </div>
             )}
@@ -205,7 +207,7 @@ export function CampaignWizard() {
             <NumberStrip>
               <NumberTile label="Recipients" value={fmt(count)} /><NumberTile label="Pages" value={pageIds.length} /><NumberTile label="Template" value={<span className="text-base">{templateTitle(chosen)}</span>} />
             </NumberStrip>
-            <div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
+            <MessageBubble page={from?.name} picture={from?.picture_url}>{sample(chosen, values)}</MessageBubble>
             {can('schedule_campaigns') && (
               <div>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={schedule} onChange={(e) => { setSchedule(e.target.checked); if (!when) setWhen(tomorrow()); }} />Schedule for later (up to 3 days ahead)</label>
@@ -276,9 +278,9 @@ function MessageResults({ campaign, onChange }: { campaign: any; onChange: () =>
           return (
             <div key={m.variant}>
               <div className="flex items-center justify-between gap-3"><p className="flex items-center gap-2 text-sm font-medium">Message {m.variant}{best && <Badge tone={sure ? 'green' : 'blue'}>{sure ? 'Best' : 'Ahead'}</Badge>}</p><p className="text-lg font-medium tabular-nums">{pct}%</p></div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={pct} className={best ? 'bg-brand-600' : 'bg-stone-400'} /></div>
+              <ProgressBar className="mt-2" pct={pct} fill={best ? 'bg-brand-600' : 'bg-stone-400'} />
               <p className="muted mt-2 text-xs tabular-nums">{fmt(m.sent)} sent · {fmt(m.replied)} replied</p>
-              <p className="mt-2 whitespace-pre-wrap text-sm text-stone-600 dark:text-stone-300">{sample(m, startingValues(m))}</p>
+              <div className="mt-2"><MessageBubble page={campaign.page_names?.[0]}>{sample(m, startingValues(m))}</MessageBubble></div>
             </div>
           );
         })}
@@ -324,7 +326,7 @@ export function CampaignDetail() {
                 <tr key={r.id}><td className="td"><span className="flex items-center gap-2"><Avatar name={r.name || '?'} src={r.profile_pic_url} size={24} />{r.name}</span></td><td className="td"><StatusBadge status={r.status} /></td>
                   <td className="td font-mono text-xs">{r.message_id ?? '—'}</td><td className="td text-xs text-rose-600">{r.error}</td><td className="td muted text-xs">{dt(r.sent_at)}</td></tr>
               ))}
-              {!data.recipients.length && <tr><td colSpan={5} className="td muted text-center">Recipients are added when the campaign starts.</td></tr>}
+              {!data.recipients.length && <tr><td colSpan={5}><Empty small icon={<Users className="h-5 w-5" />} title="No recipients yet" body="They are added when the campaign starts." /></td></tr>}
             </tbody>
           </table></div>
         </Card>
