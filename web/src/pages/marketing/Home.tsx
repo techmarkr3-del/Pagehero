@@ -109,7 +109,7 @@ export function Home() {
             {(plans.data ?? []).map((p, i) => {
               const hot = i === 2;
               return (
-                <div key={p.key} className={`flex flex-col rounded-2xl border bg-paper p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5 ${hot ? 'border-accent' : 'border-hair'}`}>
+                <div key={p.key} className={`flex flex-col rounded-xl border bg-paper p-6 shadow-sm transition-transform duration-300 ease-out hover:-translate-y-1.5 ${hot ? 'border-accent' : 'border-hair'}`}>
                   <div className="flex h-6 items-center justify-between">
                     <p className="font-medium">{p.name}</p>
                     {hot && <span className="text-xs font-medium text-accent">Most popular</span>}

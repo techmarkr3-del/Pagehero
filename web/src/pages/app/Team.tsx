@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hourglass, MoreHorizontal, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
+import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hourglass, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
   LayoutDashboard, Link2, Loader2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
   Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload, Crop } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Avatar, Badge, Button, Card, InviteLinkModal, type InviteLink, Collapse, Empty, ErrorNote, Field, Fill, IconButton, Modal, PageHeader, Loading, pickClass, PickMark, Pop, Presence, Select, SlideTabs, Spinner, Swap, Switch, TabCount, Tabs, useLeaving } from '../../components/ui';
+import { Avatar, Badge, Button, Card, InviteLinkModal, type InviteLink, Collapse, Empty, ErrorNote, Field, Fill, IconButton, Modal, ModalFooter, MoreMenu, Notice, PageHeader, Loading, pickClass, PickMark, Presence, Select, SlideTabs, Spinner, Swap, Switch, TabCount, Tabs, useLeaving } from '../../components/ui';
+import { ask, tell } from '../../components/ask';
 import { ago, fmt } from '../../lib/format';
 import { useListMotion } from '../../lib/motion';
 import { Cropper, loadPicture } from '../../components/picture';
@@ -27,9 +28,9 @@ export function Employees() {
   if (!data || !cat.data) return <Loading error={error || cat.error} retry={() => { reload(); cat.reload(); }} />;
   const full = data.seats_used >= data.seat_limit;
   const pageName = (id: string) => pages.data?.find((p) => p.id === id)?.name ?? 'Page';
-  const act = async (url: string, body?: any) => { try { await api.post(url, body); reload(); } catch (e: any) { alert(e.message); } };
+  const act = async (url: string, body?: any) => { try { await api.post(url, body); reload(); } catch (e: any) { tell(e.message); } };
   const getLink = async (email: string, url: string, body?: any) => {
-    try { const r: any = await api.post(url, body); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); reload(); } catch (e: any) { alert(e.message); }
+    try { const r: any = await api.post(url, body); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); reload(); } catch (e: any) { tell(e.message); }
   };
   const roleCount = (templates.data?.builtin.length ?? 0) + (templates.data?.saved.length ?? 0);
   return (
@@ -38,7 +39,7 @@ export function Employees() {
         actions={view === 'roles'
           ? <Button onClick={() => setRoleEdit({})}><Plus className="h-4 w-4" />New role</Button>
           : <Button onClick={() => setInvite(true)} disabled={full} title={full ? 'Upgrade your plan to add seats' : ''}><UserPlus className="h-4 w-4" />Add employee</Button>} />
-      {full && <p className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"><Armchair className="h-4 w-4 shrink-0" />All seats are used. Upgrade in Billing to add more people.</p>}
+      {full && <Notice tone="yellow" className="mb-4" icon={<Armchair />}>All seats are used. Upgrade in Billing to add more people.</Notice>}
       <div className="mb-4">
         <Tabs value={view} onChange={setView} items={[
           { value: 'people', label: <span className="flex items-center gap-1.5"><Users className="h-4 w-4" />People<TabCount n={data.employees.length + (data.pending_joins?.length ?? 0)} /></span> },
@@ -133,34 +134,6 @@ function SeatMeter({ used, limit }: { used: number; limit: number }) {
       </span>
       <span className="text-sm">{used} of {limit} seats used</span>
     </span>
-  );
-}
-
-type MenuItem = { icon: ReactNode; label: string; hint?: string; danger?: boolean; onClick: () => void };
-/** A "⋯" button with a short list of labelled actions, so rare actions aren't loose unlabelled icons. */
-function MoreMenu({ label, items }: { label: string; items: (MenuItem | false)[] }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', off); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc); };
-  }, [open]);
-  const list = items.filter(Boolean) as MenuItem[];
-  return (
-    <div ref={ref} className="relative">
-      <IconButton label={label} on={open} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal /></IconButton>
-      <Pop open={open} role="menu" className="origin-top-right absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-stone-200 bg-surface p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900">
-          {list.map((i) => (
-            <button key={i.label} type="button" role="menuitem" onClick={() => { setOpen(false); i.onClick(); }}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 ${i.danger ? 'text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}>
-              {i.icon}<span><span className="block font-medium">{i.label}</span>{i.hint && <span className="muted block text-xs font-normal">{i.hint}</span>}</span>
-            </button>
-          ))}
-      </Pop>
-    </div>
   );
 }
 
@@ -500,7 +473,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
               {tab === 'details' && (<>
                 <Head title={mode === 'role' ? 'Name and avatar' : 'Details'} hint={mode === 'role' ? 'A name and an avatar make the role easy to spot in the list.' : 'They get an email with a link to join.'} />
                 {details}
-                {blocked && detailsError && <p role="alert" className="anim-drop flex max-w-xl items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"><X className="h-4 w-4 shrink-0" />{detailsError}</p>}
+                {blocked && detailsError && <div className="max-w-xl"><ErrorNote error={detailsError} /></div>}
                 {mode !== 'role' && (
                   <div className="max-w-xl">
                     <p className="label">Role</p>
@@ -634,7 +607,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
             <aside className="hidden w-72 shrink-0 lg:block">
               <div className="sticky top-0 space-y-4">
                 <CustomerPreview preview={preview} />
-                <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
+                <div className="card p-4">
                   <p className="text-sm font-semibold">{mode === 'role' ? 'This role can' : who ? `${who} can` : 'They can'}</p>
                   <ul className="mt-3 space-y-2.5 text-sm">
                     <Sum icon={<Building2 />} label="Pages" value={pageNames.length ? (pageNames.length > 1 ? `${pageNames.length} Pages` : pageNames[0]) : mode === 'role' ? 'Not set' : 'None yet'} off={mode === 'role' && !pageNames.length} warn={mode !== 'role' && !pageNames.length} />
@@ -675,7 +648,7 @@ function CustomerPreview({ preview }: { preview: any }) {
   return (
     <div>
     <p className="muted mb-1.5 flex items-center gap-1.5 text-xs"><Eye className="h-3.5 w-3.5" />What they see</p>
-    <div key={nudge} className={`overflow-hidden rounded-2xl border bg-surface shadow-sm transition-colors duration-700 dark:bg-stone-900 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
+    <div key={nudge} className={`overflow-hidden rounded-xl border bg-surface shadow-sm transition-colors duration-700 dark:bg-stone-900 ${nudge ? 'anim-nudge' : ''} ${flash ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-stone-200 dark:border-stone-800'}`}>
       <div className="p-4">
         {preview ? (<>
           <div className="flex items-center gap-3">{preview.photo_mode === 'hide' ? <Avatar name="?" size={52} />
@@ -851,12 +824,10 @@ function RolePicker({ emp, templates, onClose, onNew, onEdit, onCustomize }: {
       )}
       {!current && emp.access && <p className="mt-3 rounded-lg bg-stone-50 px-3 py-2 text-xs dark:bg-stone-900"><b className="font-medium">{first} has custom access</b> <span className="muted">that doesn’t match a role.</span></p>}
       <ErrorNote error={err} />
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 pt-4 dark:border-stone-800">
-        <button type="button" onClick={onCustomize} className="link">
-          <SlidersHorizontal className="h-4 w-4" />Customize {first}’s access
-        </button>
+      <ModalFooter note={<button type="button" onClick={onCustomize} className="link"><SlidersHorizontal className="h-4 w-4" />Customize {first}’s access</button>}>
+        <Button variant="ghost" onClick={() => onClose()}>Cancel</Button>
         <Button variant="secondary" onClick={onNew}><Plus className="h-4 w-4" />New role</Button>
-      </div>
+      </ModalFooter>
     </Modal>
   );
 }
@@ -955,14 +926,14 @@ function RoleEditor({ role, pages, templates, onClose }: { role?: Template; page
 /** Every role in one place: create, edit and delete them here. */
 function SavedTemplates({ templates, onNew, onEdit }: { templates: ReturnType<typeof useTemplates>; employees?: any[]; onNew: () => void; onEdit: (t: Template) => void }) {
   const [asking, setAsking] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   if (!templates.data) return null;
   const all = [...templates.data.builtin, ...templates.data.saved];
   const hidden = templates.data.hidden ?? [];
   const remove = async (t: Template) => {
-    setBusy(true); setErr(null);
-    try { await api.del(`/api/team/templates/${t.id}`); setAsking(null); templates.reload(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    if (!(await ask({ title: `Delete the ${t.name} role?`, body: 'People who already have it keep their current access.', action: 'Delete', danger: true }))) return;
+    setErr(null);
+    try { await api.del(`/api/team/templates/${t.id}`); setAsking(null); templates.reload(); } catch (e: any) { setErr(e.message); }
   };
   const restore = async (t: Template) => {
     try { await api.post(`/api/team/templates/${t.id}/restore`, {}); templates.reload(); } catch (e: any) { setErr(e.message); }
@@ -972,26 +943,20 @@ function SavedTemplates({ templates, onNew, onEdit }: { templates: ReturnType<ty
       {/* Each role is a big picture with its name underneath. Tap one to edit or delete it. */}
       <div className="flex flex-wrap gap-x-2 gap-y-4 p-5 sm:gap-x-4">
         {all.map((t) => {
-          const open = asking === t.id || asking === `menu:${t.id}`;
+          const open = asking === t.id;
           return (
             <div key={t.id} className="flex w-[84px] flex-col items-center sm:w-[96px]">
-              <button type="button" onClick={() => setAsking(open ? null : `menu:${t.id}`)} aria-expanded={open} title={t.name}
+              <button type="button" onClick={() => setAsking(open ? null : t.id)} aria-expanded={open} title={t.name}
                 className="group flex w-full flex-col items-center gap-2 rounded-xl p-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
                 <span className={`rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${open ? 'ring-2 ring-stone-900 dark:ring-white' : 'group-hover:ring-2 group-hover:ring-stone-300 dark:group-hover:ring-stone-600'}`}>
                   <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={72} />
                 </span>
                 <span className="line-clamp-2 text-center text-sm font-medium leading-tight">{t.name}</span>
               </button>
-              {asking === `menu:${t.id}` && (
+              {open && (
                 <span className="anim-drop mt-1 flex gap-1">
                   {!t.builtin && <IconButton label={`Edit role ${t.name}`} onClick={() => { setAsking(null); onEdit(t); }}><Pencil /></IconButton>}
-                  <IconButton label={`Delete role ${t.name}`} danger onClick={() => setAsking(t.id)}><Trash2 /></IconButton>
-                </span>
-              )}
-              {asking === t.id && (
-                <span className="anim-drop mt-1 flex flex-col items-center gap-1">
-                  <Button size="sm" variant="danger" loading={busy} onClick={() => remove(t)}>Delete</Button>
-                  <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Keep</Button>
+                  <IconButton label={`Delete role ${t.name}`} danger onClick={() => remove(t)}><Trash2 /></IconButton>
                 </span>
               )}
             </div>
@@ -1020,9 +985,9 @@ function RemoveModal({ emp, others, onClose }: { emp: any; others: any[]; onClos
   return (
     <Modal open onClose={onClose} title={`Remove ${emp.name || emp.email}?`}>
       <p className="text-sm">They lose access now. Chats and history stay. Their scheduled campaigns are cancelled.</p>
-      {emp.assigned_leads > 0 && <Field label={`Give their ${emp.assigned_leads} chat(s) to`}><Select value={to} onChange={(e) => setTo(e.target.value)}><option value="">Leave unassigned</option>{others.map((o) => <option key={o.id} value={o.id}>{o.name || o.email}</option>)}</Select></Field>}
+      {emp.assigned_leads > 0 && <div className="mt-4"><Field label={`Give their ${emp.assigned_leads} chat(s) to`}><Select value={to} onChange={(e) => setTo(e.target.value)}><option value="">Leave unassigned</option>{others.map((o) => <option key={o.id} value={o.id}>{o.name || o.email}</option>)}</Select></Field></div>}
       <div className="mt-3"><ErrorNote error={err} /></div>
-      <div className="mt-4 flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" onClick={async () => { try { await api.del(`/api/team/employees/${emp.id}`, { reassign_to: to || null }); onClose(); } catch (e: any) { setErr(e.message); } }}><Trash2 className="h-4 w-4" />Remove</Button></div>
+      <ModalFooter><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" onClick={async () => { try { await api.del(`/api/team/employees/${emp.id}`, { reassign_to: to || null }); onClose(); } catch (e: any) { setErr(e.message); } }}><Trash2 className="h-4 w-4" />Remove</Button></ModalFooter>
     </Modal>
   );
 }

@@ -5,14 +5,15 @@ import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { DateTimePick } from '../../components/DateRange';
-import { Avatar, Badge, Button, ButtonLink, Card, Empty, ErrorNote, Fill, LabelToggle, PageHeader, Loading, PickCard, Spinner, Stat, StatusBadge, Swap } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Card, Empty, ErrorNote, Fill, LabelToggle, Notice, NumberStrip, NumberTile, PageHeader, Loading, PickCard, Spinner, StatusBadge, Swap } from '../../components/ui';
+import { ask, tell } from '../../components/ask';
 import { ago, dt, fillsItself, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 
 export function CampaignList() {
   const { data, error, loading, reload } = useApi<any[]>('/api/campaigns');
   const { can, isAdmin } = useAuth();
   useRealtime('campaign', () => reload());
-  const act = async (id: string, a: string) => { try { await api.post(`/api/campaigns/${id}/${a}`); reload(); } catch (e: any) { alert(e.message); } };
+  const act = async (id: string, a: string) => { try { await api.post(`/api/campaigns/${id}/${a}`); reload(); } catch (e: any) { tell(e.message); } };
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Campaigns" subtitle="Send a template to many leads."
@@ -37,8 +38,8 @@ export function CampaignList() {
                       {isAdmin && c.status === 'pending_approval' && <Button size="sm" onClick={() => act(c.id, 'approve')}>Approve</Button>}
                       {c.status === 'sending' && can('cancel_campaigns') && <Button size="sm" variant="secondary" onClick={() => act(c.id, 'pause')}>Pause</Button>}
                       {c.status === 'paused' && can('run_campaigns') && <Button size="sm" onClick={() => act(c.id, 'resume')}>Resume</Button>}
-                      {['scheduled', 'sending', 'paused', 'pending_approval'].includes(c.status) && can('cancel_campaigns') && <Button size="sm" variant="ghost" onClick={() => confirm('Cancel this campaign? Unsent messages will not go out.') && act(c.id, 'cancel')}>Cancel campaign</Button>}
-                      {['draft', 'pending_approval'].includes(c.status) && can('delete_draft_campaigns') && <Button size="sm" variant="ghost" onClick={async () => { if (!confirm(`Delete “${c.name}”? This cannot be undone.`)) return; try { await api.del(`/api/campaigns/${c.id}`); reload(); } catch (e: any) { alert(e.message); } }}>Delete</Button>}
+                      {['scheduled', 'sending', 'paused', 'pending_approval'].includes(c.status) && can('cancel_campaigns') && <Button size="sm" variant="ghost" onClick={async () => { if (await ask({ title: 'Cancel this campaign?', body: 'Unsent messages will not go out.', action: 'Cancel campaign', cancel: 'Keep it', danger: true })) act(c.id, 'cancel'); }}>Cancel campaign</Button>}
+                      {['draft', 'pending_approval'].includes(c.status) && can('delete_draft_campaigns') && <Button size="sm" variant="ghost" onClick={async () => { if (!(await ask({ title: 'Delete this campaign?', body: `“${c.name}” will be deleted. This cannot be undone.`, action: 'Delete', danger: true }))) return; try { await api.del(`/api/campaigns/${c.id}`); reload(); } catch (e: any) { tell(e.message); } }}>Delete</Button>}
                     </td>
                   </tr>
                 );
@@ -151,7 +152,7 @@ export function CampaignWizard() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title={draftId ? 'Continue draft' : 'New campaign'} />
-      {draft.data?.labels_missing && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">A label this draft used was deleted. Check the audience before you send, it may now be larger.</p>}
+      {draft.data?.labels_missing && <Notice tone="yellow" className="mb-4">A label this draft used was deleted. Check the audience before you send, it may now be larger.</Notice>}
       <ol className="mb-6 grid grid-cols-4 gap-2">
         {STEPS.map((s, i) => (
           <li key={s} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors duration-200 ${i === step ? 'border-brand-600 bg-brand-50 font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-200 dark:border-stone-800'}`}>
@@ -201,9 +202,9 @@ export function CampaignWizard() {
         {step === 3 && chosen && (
           <div className="space-y-5">
             <input className="input" placeholder="Campaign name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Stat label="Recipients" value={fmt(count)} /><Stat label="Pages" value={pageIds.length} /><Stat label="Template" value={<span className="text-base">{templateTitle(chosen)}</span>} />
-            </div>
+            <NumberStrip>
+              <NumberTile label="Recipients" value={fmt(count)} /><NumberTile label="Pages" value={pageIds.length} /><NumberTile label="Template" value={<span className="text-base">{templateTitle(chosen)}</span>} />
+            </NumberStrip>
             <div className="rounded-2xl bg-stone-100 p-4 text-sm dark:bg-stone-800">{sample(chosen, values)}</div>
             {can('schedule_campaigns') && (
               <div>
@@ -211,10 +212,10 @@ export function CampaignWizard() {
                 {schedule && <div className="anim-drop mt-2"><DateTimePick value={when} onChange={setWhen} min={minDate} max={maxDate} />{badTime && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">Choose a time between now and 3 days from now.</p>}</div>}
               </div>
             )}
-            <label className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
+            <Notice tone="yellow"><label className="flex items-start gap-3">
               <input type="checkbox" className="mt-0.5" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
               <span>I confirm this is a <b>transactional Utility message</b> (not marketing or promotion), that recipients have an existing conversation with these Pages, and that it complies with Meta’s Messenger policies.</span>
-            </label>
+            </label></Notice>
             {needsApproval && <p className="text-sm text-amber-700 dark:text-amber-300">Your workspace admin will review this campaign before it sends.</p>}
             <ErrorNote error={err} />
           </div>
@@ -304,10 +305,10 @@ export function CampaignDetail() {
       <PageHeader title={data.name} subtitle={<span className="flex items-center gap-2"><StatusBadge status={data.status} /> created {dt(data.created_at)}</span>}
         actions={<>{data.status === 'draft' && can('create_campaigns') && <ButtonLink to={`/campaigns/new?draft=${id}`}>Continue draft</ButtonLink>}{can('export_campaign_results') && <Button variant="secondary" onClick={() => { setExportErr(null); download(`/api/campaigns/${id}/export`, `campaign-${id}.csv`).catch((e) => setExportErr(e.message)); }}><Download className="h-4 w-4" />Export results</Button>}</>} />
       {exportErr && <div className="mb-4"><ErrorNote error={exportErr} /></div>}
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Stat label="Recipients" value={fmt(data.total_recipients)} /><Stat label="Sent" value={fmt(data.sent_count)} /><Stat label="Failed" value={fmt(data.failed_count)} />
-        <Stat label="Progress" value={`${data.total_recipients ? Math.round((done / data.total_recipients) * 100) : 0}%`} hint={data.status === 'sending' ? 'Sending at a steady pace…' : data.completed_at ? `Finished ${ago(data.completed_at)}` : undefined} />
-      </div>
+      <NumberStrip>
+        <NumberTile label="Recipients" value={fmt(data.total_recipients)} /><NumberTile label="Sent" value={fmt(data.sent_count)} /><NumberTile label="Failed" value={fmt(data.failed_count)} />
+        <NumberTile label="Progress" value={`${data.total_recipients ? Math.round((done / data.total_recipients) * 100) : 0}%`} note={data.status === 'sending' ? 'Sending at a steady pace…' : data.completed_at ? `Finished ${ago(data.completed_at)}` : undefined} />
+      </NumberStrip>
       {data.messages && <MessageResults campaign={data} onChange={reload} />}
       {data.failure_reasons.length > 0 && (
         <Card title="Failure reasons (from Meta)" className="mt-6">

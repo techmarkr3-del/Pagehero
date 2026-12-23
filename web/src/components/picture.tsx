@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import { Button, Spinner, useLeaving } from './ui';
+import { Button, Modal, ModalFooter, Spinner } from './ui';
 
 /** Read a picture and shrink it to at most `max` px on its longest side, so the original can be kept for cropping again later. */
 export function loadPicture(file: File, max = 512): Promise<string> {
@@ -27,16 +27,7 @@ export function Cropper({ src, onDone, onCancel }: { src: string; onDone: (dataU
   const [zoom, setZoom] = useState(1);
   const [off, setOff] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
-  const cancel = useRef(onCancel); cancel.current = onCancel;
-  const leaving = useLeaving();
   useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = src; }, [src]);
-  // Escape closes only the cropper, not the settings screen behind it.
-  useEffect(() => {
-    if (leaving) return;
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); } };
-    window.addEventListener('keydown', k, true);
-    return () => window.removeEventListener('keydown', k, true);
-  }, [leaving]);
   const scale = img ? Math.max(CROP_BOX / img.width, CROP_BOX / img.height) * zoom : 1;
   const w = img ? img.width * scale : 0, h = img ? img.height * scale : 0;
   // Keep the picture covering the whole square.
@@ -50,11 +41,9 @@ export function Cropper({ src, onDone, onCancel }: { src: string; onDone: (dataU
     onDone(toData(c, 0.88));
   };
   return (
-    <div inert={leaving} className={`${leaving ? 'anim-fade-out' : 'anim-fade'} fixed inset-0 z-[60] grid place-items-center bg-stone-950/60 p-4 backdrop-blur-sm`} onMouseDown={onCancel}>
-      <div className={`card ${leaving ? 'anim-modal-out' : 'anim-modal'} w-full max-w-sm p-5`} role="dialog" aria-label="Crop picture" onMouseDown={(e) => e.stopPropagation()}>
-        <h2 className="font-medium">Crop picture</h2>
+    <Modal open onClose={onCancel} title="Crop picture" wide="sm">
         <p className="muted mb-4 text-sm">Drag to move it. Use the slider to zoom.</p>
-        <div className="relative mx-auto touch-none select-none overflow-hidden rounded-2xl bg-stone-100 dark:bg-stone-800" style={{ width: CROP_BOX, height: CROP_BOX, cursor: drag.current ? 'grabbing' : 'grab' }}
+        <div className="relative mx-auto touch-none select-none overflow-hidden rounded-xl bg-stone-100 dark:bg-stone-800" style={{ width: CROP_BOX, height: CROP_BOX, cursor: drag.current ? 'grabbing' : 'grab' }}
           data-testid="crop-box"
           onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, ox: o.x, oy: o.y }; }}
           onPointerMove={(e) => { const d = drag.current; if (d) setOff(clamp({ x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y })); }}
@@ -68,11 +57,10 @@ export function Cropper({ src, onDone, onCancel }: { src: string; onDone: (dataU
           <span className="muted w-10">Zoom</span>
           <input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1 accent-brand-600" aria-label="Zoom" />
         </label>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-          <Button onClick={done} disabled={!img}><Check className="h-4 w-4" />Use picture</Button>
-        </div>
-      </div>
-    </div>
+        <ModalFooter>
+          <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+          <Button type="button" onClick={done} disabled={!img}><Check className="h-4 w-4" />Use picture</Button>
+        </ModalFooter>
+    </Modal>
   );
 }

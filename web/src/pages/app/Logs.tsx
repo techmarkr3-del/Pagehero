@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronDown, ScrollText } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Collapse, CopyButton, Empty, Loading, PageHeader, SlideTabs, StatusBadge, TabCount } from '../../components/ui';
+import { Avatar, Button, Card, Collapse, CopyButton, Empty, Loading, Notice, PageHeader, SlideTabs, StatusBadge, TabCount } from '../../components/ui';
 import { byDay, dt, fmt } from '../../lib/format';
 import { PagePicker } from '../../components/PagePicker';
 
@@ -85,10 +85,10 @@ function Row({ log: l, open, onToggle }: { log: any; open: boolean; onToggle: ()
       <Collapse open={open} className="px-4 sm:px-5">
         <div className="space-y-4 pb-3 pt-2 sm:pl-12">
           {failed && (
-            <div className="rounded-lg bg-rose-50 px-3 py-2.5 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+            <Notice tone="red">
               <p className="max-w-prose">{l.reason ?? 'Meta gave no reason.'}</p>
               {l.reconnect && can('connect_pages') && <Link to="/pages" className="mt-1.5 inline-block font-medium underline underline-offset-2">Go to Pages</Link>}
-            </div>
+            </Notice>
           )}
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
             <Detail label="Sent">{dt(l.sent_at)}</Detail>

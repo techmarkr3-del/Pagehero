@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowDownRight, ArrowUpRight, Building2, Megaphone, Table2 } from 'lucide-react';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, ButtonLink, Card, Empty, IconButton, Loading, StatusBadge, usePageTitle } from '../../components/ui';
+import { Avatar, ButtonLink, Card, Empty, IconButton, Loading, NumberStrip, NumberTile, StatusBadge, usePageTitle } from '../../components/ui';
 import { PagePicker } from '../../components/PagePicker';
 import { MessageChart } from '../../components/MessageChart';
 import { DateRange, fromYmd, type Dates } from '../../components/DateRange';
@@ -69,11 +69,11 @@ export function Dashboard() {
       ) : (
         <div className={`min-w-0 space-y-4 transition-opacity duration-200 ${stale ? 'opacity-50' : ''}`}>
             {/* One slim strip of headline numbers. Reply rate and times have their own row below. */}
-            <div className={`card grid divide-stone-200 dark:divide-stone-800 ${stats.received ? 'sm:grid-cols-3 sm:divide-x' : 'sm:grid-cols-2 sm:divide-x'} max-sm:divide-y`}>
+            <NumberStrip>
               {stats.received && <Tile label="Messages received" value={fmt(stats.received.now)} change={stats.received} before={before} />}
               <Tile label={data.own_only ? 'Messages you sent' : 'Messages sent'} value={fmt(stats.sent.now)} change={stats.sent} before={before} note={stats.sent.failed > 0 && `${fmt(stats.sent.failed)} failed`} />
               <Tile label="New leads" value={fmt(stats.new_leads.now)} change={stats.new_leads} before={before} note={`${fmt(stats.new_leads.total)} in total`} />
-            </div>
+            </NumberStrip>
             {stats.replies && asked > 0 && <ReplySpeed r={stats.replies} before={before} />}
             <div className={`grid gap-4 ${waiting?.total ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''}`}>
               <Card title="Messages over time" actions={<div className="flex items-center gap-4 text-xs">
@@ -180,16 +180,8 @@ function ReplySpeed({ r, before }: { r: any; before: string }) {
 
 function Tile({ label, value, change, before, note }: { label: string; value: ReactNode; change?: { now: number; before: number }; before?: string; note?: ReactNode }) {
   const pct = change?.before ? Math.round(((change.now - change.before) / change.before) * 100) : null;
-  return (
-    <div className="px-5 py-3" title={pct !== null ? `${fmt(change!.before)} ${before}` : undefined}>
-      <p className="muted truncate text-xs">{label}</p>
-      <p className="mt-1 flex items-baseline gap-2">
-        <span className="text-xl font-medium leading-none tabular-nums tracking-[-0.01em]">{value}</span>
-        {pct !== null && <span className="muted inline-flex items-center text-xs">{pct > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : pct < 0 ? <ArrowDownRight className="h-3.5 w-3.5" /> : null}{pct === 0 ? 'No change' : `${Math.abs(pct)}%`}</span>}
-        {note && <span className="muted ml-auto truncate text-xs">{note}</span>}
-      </p>
-    </div>
-  );
+  return <NumberTile label={label} value={value} note={note} title={pct !== null ? `${fmt(change!.before)} ${before}` : undefined}
+    aside={pct !== null && <span className="muted inline-flex items-center text-xs">{pct > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : pct < 0 ? <ArrowDownRight className="h-3.5 w-3.5" /> : null}{pct === 0 ? 'No change' : `${Math.abs(pct)}%`}</span>} />;
 }
 
 function Key({ color, children }: { color: string; children: ReactNode }) {
