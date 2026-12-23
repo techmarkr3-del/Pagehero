@@ -159,6 +159,9 @@
 .line-up { display: block; overflow: hidden; padding-bottom: 0.2em; margin-bottom: -0.2em; }
 .line-up > span { display: block; animation: line-up 800ms var(--ease-out) var(--line-delay, 0ms) backwards; }
 .shot-in { animation: shot-in 1000ms var(--ease-out) 320ms backwards; }
+/* The hero's pop-ups come from further away than the app's own, and all take the same time. */
+.hero-pops .anim-pop { transition-duration: 360ms; }
+@starting-style { .hero-pops .anim-pop { transform: scale(0.8); } }
 .toast-in { animation: toast-in 500ms var(--ease-out) backwards; }
 .wave { animation: wave 1100ms ease-in-out infinite; }
 .reveal { opacity: 0; transform: translateY(28px); transition: opacity 700ms var(--ease-out) var(--reveal-delay, 0ms), transform 700ms var(--ease-out) var(--reveal-delay, 0ms); }
