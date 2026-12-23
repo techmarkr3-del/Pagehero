@@ -78,7 +78,7 @@ const Schedule: Scene = ({ active }) => {
   );
 };
 
-const alerts = [['Liam Johnson', 'Harbor Dental Clinic'], ['Aisha Rahman', 'Northwind Coffee Co.'], ['Noah Williams', 'Bluebird Fitness Studio']];
+const alerts = [['Liam Johnson', 'Harbor Dental Clinic'], ['Ai*** ******', 'Northwind Coffee Co.'], ['Noah Williams', 'Bluebird Fitness Studio']];
 const Alerts: Scene = ({ active }) => {
   const step = useLoop(4, 1000, active);
   return (

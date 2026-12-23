@@ -51,7 +51,7 @@ export function Home() {
         </div>
         <div className="shot-in relative mx-auto mt-10 max-w-[1280px] px-6 pb-16 sm:mt-14 sm:pb-24">
           <img src={dark ? chatsDark : chatsLight} width={2000} height={1194} fetchPriority="high" className={`${shot} hidden sm:block`}
-            alt="The Page Hero inbox: chats from a coffee shop, a fitness studio and a dental clinic in one list, with one customer’s chat open." />
+            alt="The Page Hero inbox: chats from a coffee shop, a fitness studio and a dental clinic in one list, some with their name hidden and photo blurred, and one customer’s chat open." />
           <img src={dark ? phoneDark : phoneLight} width={780} height={1600} className={`${shot} mx-auto max-w-[320px] rounded-[28px] sm:hidden`}
             alt="A Messenger chat open in Page Hero on a phone." />
           <HeroToasts />
@@ -167,11 +167,11 @@ export function Home() {
 
 const toasts = [
   ['Liam Johnson', 'Do you open on Saturday?', 'Harbor Dental Clinic'],
-  ['Aisha Rahman', 'Is the Ethiopia roast back?', 'Northwind Coffee Co.'],
+  ['Ai*** ******', 'Is the Ethiopia roast back?', 'Northwind Coffee Co.'],
   ['Noah Williams', 'I paid the invoice, thank you', 'Bluebird Fitness Studio'],
 ];
 
-/** New messages popping up over the hero picture, one at a time. */
+/** New messages popping up over the hero picture, one at a time. A name hidden in the picture is hidden here too. */
 function HeroToasts() {
   const [ref, active] = useSeen<HTMLDivElement>(false);
   const [name, text, page] = toasts[useLoop(toasts.length, 3200, active)];
