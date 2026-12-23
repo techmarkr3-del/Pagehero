@@ -5,7 +5,8 @@ import { api } from '../../lib/api';
 import { useApi, useDraft, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { handlesSound } from '../../lib/sounds';
-import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, LabelToggle, Loading, Modal, Pop, SearchBox, Select, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, LabelToggle, Loading, MenuButton, MenuLine, menuPanel, Modal, ModalFooter, Notice, Pop, SearchBox, Select, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { ask } from '../../components/ask';
 import { PagePicker } from '../../components/PagePicker';
 import { ago, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 import { calm, useListMotion } from '../../lib/motion';
@@ -144,15 +145,6 @@ const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 /** One row of the composer's attach menu: a small colored icon tile, a label and a hint. */
-function MenuItem({ icon, tone, label, hint, onClick }: { icon: React.ReactNode; tone: string; label: string; hint?: string; onClick: () => void }) {
-  return (
-    <button role="menuitem" onClick={onClick} className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none dark:hover:bg-stone-800 dark:focus-visible:bg-stone-800">
-      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white [&_svg]:h-4 [&_svg]:w-4 ${tone}`}>{icon}</span>
-      <span className="min-w-0"><span className="block text-sm font-medium">{label}</span>{hint && <span className="muted block truncate text-[11px]">{hint}</span>}</span>
-    </button>
-  );
-}
-
 /** Photos or PDFs that can wait in the composer at once. */
 const MAX_FILES = 10;
 const dayOf = (d: string) => new Date(d).toDateString();
@@ -447,10 +439,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
           <div className="px-3 pb-3 pt-1 sm:px-8">
             <div className="relative mx-auto max-w-3xl">
               {needsAgent && (
-                <div className="anim-drop mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-                  <Clock className="h-4 w-4 shrink-0" /><span className="flex-1">Over 24h. Send as a human agent? Only for replies you typed.</span>
-                  <Button size="sm" onClick={() => send(true)} loading={sending}>Send</Button>{can('send_individual') && <Button size="sm" variant="secondary" onClick={() => { setNeedsAgent(false); setTplOpen(true); }}><Zap className="h-3.5 w-3.5" />Template</Button>}<Button size="sm" variant="ghost" onClick={() => setNeedsAgent(false)}>Cancel</Button>
-                </div>
+                <Notice tone="yellow" className="mb-2" icon={<Clock />} actions={<><Button size="sm" onClick={() => send(true)} loading={sending}>Send</Button>{can('send_individual') && <Button size="sm" variant="secondary" onClick={() => { setNeedsAgent(false); setTplOpen(true); }}><Zap className="h-3.5 w-3.5" />Template</Button>}<Button size="sm" variant="ghost" onClick={() => setNeedsAgent(false)}>Cancel</Button></>}>Over 24h. Send as a human agent? Only for replies you typed.</Notice>
               )}
               <ErrorNote error={err} />
               {replyTo && <ReplyingTo who={replyTo.direction === 'out' ? 'yourself' : customer} body={quoteText(replyTo)} onCancel={() => setReplyTo(null)} />}
@@ -468,27 +457,27 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   {files.length < MAX_FILES && <button onClick={() => fileInput.current?.click()} title="Add more" aria-label="Add more files" className="grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-dashed border-stone-300 text-stone-400 hover:border-brand-500 hover:text-brand-600 dark:border-stone-700"><ImagePlus className="h-5 w-5" /></button>}
                 </div>
               )}
-              <Pop open={attachOpen} ref={attachRef} role="menu" aria-label="Attach" className="absolute bottom-full left-0 z-30 mb-2 w-56 origin-bottom-left rounded-2xl border border-stone-200 bg-surface p-1.5 shadow-xl dark:border-stone-700 dark:bg-stone-900">
-                  <MenuItem icon={<ImageIcon />} tone="bg-sky-500" label="Photos" hint="JPEG, PNG, WebP, GIF" onClick={() => choose(ACCEPT_PHOTOS)} />
-                  <MenuItem icon={<Film />} tone="bg-rose-500" label="Video" hint="MP4 or MOV, up to 25 MB" onClick={() => choose(ACCEPT_VIDEOS)} />
-                  <MenuItem icon={<FileText />} tone="bg-violet-500" label="Document" hint="PDF" onClick={() => choose(ACCEPT_DOCS)} />
-                  <div className="my-1 h-px bg-stone-100 dark:bg-stone-800" />
-                  <MenuItem icon={<MessageSquareText />} tone="bg-brand-600" label="Saved replies" hint="or type / in the box" onClick={() => { setAttachOpen(false); setSavedOpen(true); }} />
+              <Pop open={attachOpen} ref={attachRef} role="menu" aria-label="Attach" className={`${menuPanel} absolute bottom-full left-0 z-30 mb-2 w-56 origin-bottom-left p-1.5`}>
+                  <MenuButton icon={<ImageIcon />} label="Photos" hint="JPEG, PNG, WebP, GIF" onClick={() => choose(ACCEPT_PHOTOS)} />
+                  <MenuButton icon={<Film />} label="Video" hint="MP4 or MOV, up to 25 MB" onClick={() => choose(ACCEPT_VIDEOS)} />
+                  <MenuButton icon={<FileText />} label="Document" hint="PDF" onClick={() => choose(ACCEPT_DOCS)} />
+                  <MenuLine />
+                  <MenuButton icon={<MessageSquareText />} label="Saved replies" hint="or type / in the box" onClick={() => { setAttachOpen(false); setSavedOpen(true); }} />
               </Pop>
-              <Pop open={savedOpen || slash !== null} still={typed.current} ref={savedRef} role="listbox" aria-label="Saved replies" className="absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm origin-bottom-left overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-xl dark:border-stone-700 dark:bg-stone-900">
+              <Pop open={savedOpen || slash !== null} still={typed.current} ref={savedRef} role="listbox" aria-label="Saved replies" className={`${menuPanel} absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm origin-bottom-left overflow-hidden`}>
                   <div className="flex items-center justify-between px-3 pb-1 pt-2.5"><p className="text-xs font-medium text-stone-500">Saved replies{slash ? ` matching “${slash}”` : ''}</p><span className="muted text-[11px]">Type / in the box</span></div>
                   <div className="max-h-64 overflow-y-auto px-1.5 pb-1.5">
                     {savedMatches.map((c, i) => (
                       <button key={c.id} role="option" aria-selected={slash !== null && i === 0} onClick={() => pickSaved(c)}
-                        className={`block w-full rounded-xl px-2.5 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${slash !== null && i === 0 ? 'bg-stone-100 dark:bg-stone-800' : ''}`}>
+                        className={`block w-full rounded-lg px-2.5 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${slash !== null && i === 0 ? 'bg-stone-100 dark:bg-stone-800' : ''}`}>
                         <span className="block truncate text-sm font-medium">{c.title}</span><span className="muted block truncate text-xs">{c.body}</span>
                       </button>
                     ))}
                     {!savedMatches.length && <p className="muted px-2.5 py-3 text-sm">{(canned.data ?? []).length ? 'No saved reply matches.' : 'No saved replies yet.'}</p>}
                   </div>
-                  <button onClick={() => { setSavedOpen(false); setManageOpen(true); }} className="flex w-full items-center gap-2 border-t border-stone-200 px-4 py-2.5 text-sm font-medium text-brand-700 hover:bg-stone-50 dark:border-stone-700 dark:text-brand-200 dark:hover:bg-stone-800"><BookmarkPlus className="h-4 w-4" />Add or edit saved replies</button>
+                  <button onClick={() => { setSavedOpen(false); setManageOpen(true); }} className="flex w-full items-center gap-2 border-t border-stone-200 px-4 py-2.5 text-sm font-medium text-brand-700 hover:bg-stone-50 dark:border-stone-800 dark:text-brand-200 dark:hover:bg-stone-800"><BookmarkPlus className="h-4 w-4" />Add or edit saved replies</button>
               </Pop>
-              <Pop open={emojiOpen} ref={emojiRef} className="absolute bottom-full left-0 z-30 origin-bottom-left mb-2 max-w-full overflow-hidden rounded-xl shadow-xl"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></Pop>
+              <Pop open={emojiOpen} ref={emojiRef} className="absolute bottom-full left-0 z-30 origin-bottom-left mb-2 max-w-full overflow-hidden rounded-xl shadow-lg"><EmojiPicker onPick={insertEmoji} width={Math.min(340, window.innerWidth - 24)} /></Pop>
               <div className="flex items-end gap-0.5 rounded-[22px] border border-stone-200/70 bg-surface p-1 shadow-sm transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-800 dark:bg-stone-900">
                 {voice.recording ? (<>
                   <button onClick={voice.cancel} title="Delete recording" aria-label="Delete recording" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"><Trash2 className="h-[18px] w-[18px]" /></button>
@@ -544,7 +533,7 @@ function CannedManager({ replies, onSaved, open, onClose }: { replies: any[]; on
   const [err, setErr] = useState<string | null>(null);
   const rows = useListMotion<HTMLUListElement>(replies.map((c) => c.id));
   const remove = async (c: any) => {
-    if (!confirm(`Delete “${c.title}”?`)) return;
+    if (!(await ask({ title: 'Delete this saved reply?', body: `“${c.title}” will be deleted.`, action: 'Delete', danger: true }))) return;
     try { await api.del(`/api/canned-replies/${c.id}`); onSaved(); } catch (e: any) { setErr(e.message); }
   };
   return (
@@ -560,8 +549,8 @@ function CannedManager({ replies, onSaved, open, onClose }: { replies: any[]; on
           <input className="input" placeholder="Title, e.g. Opening hours" value={title} onChange={(e) => setTitle(e.target.value)} />
           <textarea className="input" rows={4} placeholder="Reply text" value={body} onChange={(e) => setBody(e.target.value)} />
           <ErrorNote error={err} />
-          <div className="flex justify-end"><Button onClick={async () => { setErr(null); try { await api.post('/api/canned-replies', { title, body }); setTitle(''); setBody(''); onSaved(); } catch (e: any) { setErr(e.message); } }} disabled={!title || !body}><BookmarkPlus className="h-4 w-4" />Save</Button></div>
         </div>
+        <ModalFooter><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={async () => { setErr(null); try { await api.post('/api/canned-replies', { title, body }); setTitle(''); setBody(''); onSaved(); } catch (e: any) { setErr(e.message); } }} disabled={!title || !body}><BookmarkPlus className="h-4 w-4" />Save</Button></ModalFooter>
       </Modal>
     </>
   );
@@ -611,7 +600,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
         <p className="mt-3 font-semibold">{lead.name || 'Messenger user'}</p>
         {lead.name_masked && <p className="muted text-xs">Name hidden</p>}
       </div>
-      {optedOut && <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Opted out. Campaigns skip this customer{lead.opted_out_at ? ' until they write START' : ''}.</p>}
+      {optedOut && <Notice tone="yellow" className="mt-4">Opted out. Campaigns skip this customer{lead.opted_out_at ? ' until they write START' : ''}.</Notice>}
       <div className="mt-5 space-y-2.5">
         <Detail icon={<Building2 />} title="Page">{lead.page_name}</Detail>
         {lead.phone && <Detail icon={<Phone />} title="Phone"><a href={`tel:${lead.phone}`} className="hover:underline">{lead.phone}</a></Detail>}
@@ -683,8 +672,8 @@ function SendTemplateModal({ open, onClose, lead }: { open: boolean; onClose: ()
           <div className="rounded-xl bg-stone-100 p-3 text-sm dark:bg-stone-800">{renderTemplate(t.body_text, vals.map(showTags))}</div>
         </>}
         <ErrorNote error={err} />
-        <div className="flex justify-end"><Button onClick={send} disabled={!t || vals.some((v) => !v.trim())} loading={sending}><Send className="h-4 w-4" />Send</Button></div>
       </div>
+      <ModalFooter><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={send} disabled={!t || vals.some((v) => !v.trim())} loading={sending}><Send className="h-4 w-4" />Send</Button></ModalFooter>
     </Modal>
   );
 }

@@ -3,7 +3,7 @@ import { Check, ChevronDown, Plus, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, ErrorNote, IconButton, Modal, SlideTabs } from '../../components/ui';
+import { Avatar, Button, ErrorNote, IconButton, Modal, ModalFooter, SlideTabs } from '../../components/ui';
 import { MessageEditor } from '../../components/MessageEditor';
 import { fillTags, toMeta } from '../../lib/format';
 
@@ -39,10 +39,10 @@ function Step({ n, title, sub, children }: { n: number; title: string; sub?: str
 }
 
 export function NewTemplate({ open, copy, onClose, onSent }: { open: boolean; copy?: Draft | null; onClose: () => void; onSent: () => void }) {
-  return <Modal open={open} onClose={onClose} title="New template" wide><Panel copy={copy} onSent={onSent} /></Modal>;
+  return <Modal open={open} onClose={onClose} title="New template" wide><Panel copy={copy} onSent={onSent} onClose={onClose} /></Modal>;
 }
 
-function Panel({ copy, onSent }: { copy?: Draft | null; onSent: () => void }) {
+function Panel({ copy, onSent, onClose }: { copy?: Draft | null; onSent: () => void; onClose: () => void }) {
   const { can } = useAuth();
   const [d, setD] = useState<Draft>(() => copy ?? kept());
   const [at, setAt] = useState(0);
@@ -129,18 +129,18 @@ function Panel({ copy, onSent }: { copy?: Draft | null; onSent: () => void }) {
           ) : <p className="muted mt-4 text-xs">Shown for a sample customer.</p>)}
         </aside>
       </div>
-      <div className="mt-6 space-y-3 border-t border-stone-200 pt-4 dark:border-stone-700">
-        <ErrorNote error={err} />
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {err && <div className="mt-6"><ErrorNote error={err} /></div>}
+      <ModalFooter note={(
           <div aria-live="polite">
             {todo && !problems.length ? <p className="muted text-sm">{todo}</p>
               : problems.length ? <ul className="space-y-1 text-sm text-rose-600 dark:text-rose-400">{problems.map((i) => <li key={i.code}>{many && `Message ${LETTERS[found!.at]}: `}{PLAIN[i.code] ?? i.message}</li>)}</ul>
                 : found?.of !== key ? <p className="muted text-sm">Checking your message…</p>
                 : <><p className="flex items-center gap-1.5 text-sm font-medium"><Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />No problems found</p><p className="muted mt-0.5 text-xs">Meta approves it first. Then you pick a Page and start a campaign.</p></>}
           </div>
-          <div className="flex shrink-0 justify-end"><Button onClick={send} loading={busy} disabled={!!todo || found?.of !== key || problems.length > 0}>Send for approval</Button></div>
-        </div>
-      </div>
+          )}>
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button onClick={send} loading={busy} disabled={!!todo || found?.of !== key || problems.length > 0}>Send for approval</Button>
+      </ModalFooter>
     </div>
   );
 }

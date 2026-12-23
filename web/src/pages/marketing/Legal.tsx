@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useApi } from '../../lib/hooks';
-import { usePageTitle } from '../../components/ui';
+import { Notice, usePageTitle } from '../../components/ui';
 
 /** Contact addresses come from Super Admin > Settings > Support. */
 const useSupport = () => useApi<any>('/api/public/support').data ?? {};
@@ -14,7 +14,7 @@ const Doc = ({ title, children }: { title: string; children: ReactNode }) => {
     <h1 className="text-3xl font-medium tracking-[-0.02em]">{title}</h1>
     <p className="muted">Last updated: {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</p>
     {/* The draft notice stays until a Super Admin sets the privacy contact, the last step after legal review. */}
-    {!support.privacy_email && <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Template text for review by your own legal counsel before launch.</p>}
+    {!support.privacy_email && <Notice tone="yellow">Template text for review by your own legal counsel before launch.</Notice>}
     {children}
   </main>
   );

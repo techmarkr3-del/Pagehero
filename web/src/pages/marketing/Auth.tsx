@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { Button, Collapse, ErrorNote, Field, Logo, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { Button, Collapse, ErrorNote, Field, Logo, Notice, Swap, Tabs, usePageTitle } from '../../components/ui';
 
 export function AuthPage() {
   const [sp] = useSearchParams();
@@ -48,7 +48,7 @@ export function AuthPage() {
             <input className="input" type="password" value={form.password} onChange={set('password')} required minLength={tab === 'signup' ? 8 : 1} autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} />
           </Field>}
           <ErrorNote error={err} />
-          {msg && <p className="anim-drop rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">{msg}</p>}
+          {msg && <Notice tone="green">{msg}</Notice>}
           <Button className="w-full" loading={busy}><Swap id={tab}>{tab === 'signin' ? 'Sign in' : tab === 'signup' ? 'Start my 7-day trial' : 'Send reset link'}</Swap></Button>
         </form>
         <div key={tab} className="anim-fade muted mt-5 text-center text-sm">
@@ -97,8 +97,8 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
         {state === 'idle' && (kind === 'reset' || (kind === 'invite' && invite)) && (
           <form onSubmit={submit} className="anim-fade space-y-4">
             {invite && <p className="muted text-sm">You were invited to <b>{invite.workspace}</b> as <b>{invite.email}</b>.</p>}
-            {invite?.existing_account && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-              You already have a Page Hero account. Enter its password to join as an employee. Your own empty workspace, <b>{invite.current_workspace}</b>, will be closed.</p>}
+            {invite?.existing_account && <Notice tone="yellow">
+              You already have a Page Hero account. Enter its password to join as an employee. Your own empty workspace, <b>{invite.current_workspace}</b>, will be closed.</Notice>}
             {kind === 'invite' && !invite?.existing_account && <Field label="Your name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>}
             {invite?.existing_account
               ? <Field label="Your current password"><input className="input" type="password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></Field>

@@ -7,7 +7,8 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { customSound, getSound, MAX_CLIP_SECONDS, previewSound, removeSound, setSound, SOUNDS, uploadSound, type SoundKind } from '../../lib/sounds';
-import { Avatar, Badge, PremiumFrame, Button, ButtonLink, Card, Collapse, CopyButton, ErrorNote, Field, Fill, IconButton, Modal, PageHeader, Loading, Presence, Select, Stat, StatusBadge, Swap, Tabs } from '../../components/ui';
+import { Avatar, Badge, PremiumFrame, Button, ButtonLink, Card, Collapse, CopyButton, ErrorNote, Field, Fill, IconButton, Modal, ModalFooter, Notice, numberClass, NumberStrip, NumberTile, PageHeader, Loading, Presence, Select, StatusBadge, Swap, Tabs } from '../../components/ui';
+import { tell } from '../../components/ask';
 import { ago, dt, fmt, money } from '../../lib/format';
 
 export function Referrals() {
@@ -23,9 +24,9 @@ export function Referrals() {
           <div className="flex w-full items-center gap-2 sm:w-auto"><input readOnly className="input font-mono text-xs sm:w-80" value={data.link} /><CopyButton text={data.link} /></div>
         </div>
       </Card>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Bonus balance" value={fmt(data.bonus_balance)} hint="messages added to your quota" /><Stat label="Friends referred" value={data.referred} /><Stat label="Converted" value={data.converted} />
-      </div>
+      <NumberStrip>
+        <NumberTile label="Bonus balance" value={fmt(data.bonus_balance)} note="messages added to your quota" /><NumberTile label="Friends referred" value={data.referred} /><NumberTile label="Converted" value={data.converted} />
+      </NumberStrip>
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <Card title="Bonus per plan your friend chooses" pad={false}>
           <table className="w-full"><tbody className="divide-y divide-stone-100 dark:divide-stone-800">
@@ -100,7 +101,7 @@ function UsageTiles() {
         <p className="muted flex items-center gap-2 text-sm"><MessageSquare className="h-4 w-4" />Messages</p>
         <div className="mt-4 flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xl font-semibold tabular-nums">{compact(left)} left</p>
+            <p className={numberClass}>{compact(left)} left</p>
             <p className="muted text-xs">{pctLeft}% of {fmt(limit)} this cycle</p>
           </div>
           {isAdmin && <ButtonLink to="/billing">{me.subscription?.status === 'active' ? 'Get more' : 'Upgrade'}</ButtonLink>}
@@ -134,7 +135,7 @@ function AccountRows() {
             <p className="muted mt-1.5 text-xs">We'll email a link to the new address. Nothing changes until you click it.</p>
           </form>
         </Collapse>
-        {msg.email && <p className="anim-drop text-sm text-emerald-600">{msg.email}</p>}<ErrorNote error={err.email} />
+        {msg.email && <Notice tone="green">{msg.email}</Notice>}<ErrorNote error={err.email} />
       </SettingRow>
       <SettingRow title="Password" text="••••••••" action={open !== 'pw' && <Button size="sm" variant="secondary" onClick={() => setOpen('pw')}>Change</Button>}>
         <Collapse open={open === 'pw'}>
@@ -147,7 +148,7 @@ function AccountRows() {
               <button type="button" className="link ml-auto" onClick={() => run('pw', () => api.post('/api/profile/password-reset-email'), 'Reset link sent to your email.')()}>Email me a reset link</button></div>
           </form>
         </Collapse>
-        {msg.pw && <p className="anim-drop text-sm text-emerald-600">{msg.pw}</p>}<ErrorNote error={err.pw} />
+        {msg.pw && <Notice tone="green">{msg.pw}</Notice>}<ErrorNote error={err.pw} />
       </SettingRow>
       {can('view_pages') && <SettingRow title="Facebook Pages" text={`${connected} connected`}
         action={<ButtonLink to="/pages" size="sm" variant="secondary">{can('connect_pages') ? 'Manage' : 'View'}</ButtonLink>} />}
@@ -263,7 +264,7 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
   };
   return (
     <Modal open onClose={onClose} title="Edit profile">
-      <form onSubmit={save} className="space-y-5">
+      <form onSubmit={save}><div className="space-y-5">
         {/* Your picture and name. Click or drop on the picture to upload a photo. */}
         <div className="flex items-start gap-4">
           <div className="shrink-0 text-center">
@@ -317,13 +318,11 @@ function ProfileEditor({ onClose }: { onClose: () => void }) {
         <Presence>{crop && <Cropper src={crop} onCancel={() => setCrop(null)} onDone={(d) => { setAvatar(d); setSource(crop); setCrop(null); }} />}</Presence>
 
         <ErrorNote error={err} />
-        <div className="flex items-center justify-between gap-2 border-t border-stone-100 pt-4 dark:border-stone-800">
-          <p className="muted text-xs">Your team sees this name and picture.</p>
-          <div className="flex gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button loading={busy} disabled={!changed}>Save</Button>
-          </div>
         </div>
+        <ModalFooter note="Your team sees this name and picture.">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button loading={busy} disabled={!changed}>Save</Button>
+        </ModalFooter>
       </form>
     </Modal>
   );
@@ -340,16 +339,16 @@ export function Billing() {
       <PageHeader title="Billing" subtitle="Pay by bank transfer or USDT (TRC20)." />
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <Card title="Current plan">
-          <p className="text-2xl font-semibold">{data.subscription?.name}</p>
+          <p className={numberClass}>{data.subscription?.name}</p>
           <p className="mt-1 flex items-center gap-2 text-sm"><StatusBadge status={data.subscription?.status ?? 'expired'} />{data.subscription?.renews_at && <span className="muted">{data.subscription.status === 'trial' ? 'trial ends' : 'renews'} {new Date(data.subscription.renews_at).toLocaleDateString()}</span>}</p>
         </Card>
         <Card title="Messages this cycle" className="md:col-span-2">
-          <p className="text-2xl font-semibold tabular-nums">{fmt(data.usage.used)} <span className="muted text-base font-normal">/ {fmt(data.usage.limit)}</span></p>
+          <p className={numberClass}>{fmt(data.usage.used)} <span className="muted text-base font-normal">/ {fmt(data.usage.limit)}</span></p>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-700"><Fill pct={pct} /></div>
           <p className="muted mt-2 text-xs">Shared by your whole team. Resets on each payment.</p>
         </Card>
       </div>
-      {pending && <p className="mb-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">Your {pending.plan_name} payment is being reviewed. {data.payment_details.support?.sla}</p>}
+      {pending && <Notice tone="yellow" className="mb-6">Your {pending.plan_name} payment is being reviewed. {data.payment_details.support?.sla}</Notice>}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         {data.plans.map((p: any) => (
           <div key={p.key} className={`card flex flex-col p-5 ${p.is_current ? 'ring-2 ring-brand-600' : ''}`}>
@@ -366,7 +365,7 @@ export function Billing() {
           <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Date</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th">Note</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.payments.map((p: any) => (
               <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td">{p.plan_name}</td><td className="td">{money(p.amount_usd)}</td><td className="td text-xs">{p.method === 'crypto' ? 'USDT TRC20' : 'Bank transfer'}</td><td className="td"><StatusBadge status={p.status} /></td><td className="td muted text-xs">{p.review_note}</td>
-                <td className="td"><button className="link" onClick={async () => { try { const r = await api.get(`/api/billing/payments/${p.id}/receipt`); window.open(r.url, '_blank'); } catch (e: any) { alert(e.message); } }}>Receipt</button></td></tr>
+                <td className="td"><button className="link" onClick={async () => { try { const r = await api.get(`/api/billing/payments/${p.id}/receipt`); window.open(r.url, '_blank'); } catch (e: any) { tell(e.message); } }}>Receipt</button></td></tr>
             ))}</tbody></table>
         )}
       </Card>
@@ -398,14 +397,14 @@ function PaymentModal({ plan, carried, details, qr, onClose }: { plan: any; carr
         <div className="anim-page py-4 text-center"><Check className="anim-draw mx-auto h-10 w-10 text-emerald-500" /><p className="mt-3 font-semibold">Receipt received</p><p className="muted mt-1 text-sm">{details.support?.sla} We'll notify you as soon as your plan is active.</p>
           {details.support?.whatsapp && <a className="link mt-3" href={`https://wa.me/${details.support.whatsapp.replace(/\D/g, '')}`}>Payment stuck? Message support</a>}</div>
       ) : (
-        <div className="space-y-4">
-          {carried > 0 && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">The time left on your current plan adds about {carried} {carried === 1 ? 'day' : 'days'} to the new 30 days.</p>}
+        <><div className="space-y-4">
+          {carried > 0 && <Notice tone="green">The time left on your current plan adds about {carried} {carried === 1 ? 'day' : 'days'} to the new 30 days.</Notice>}
           <Tabs value={method} onChange={setMethod} items={[{ value: 'bank_transfer', label: <span className="flex items-center gap-1.5"><Landmark className="h-4 w-4" />Bank transfer</span> }, { value: 'crypto', label: <span className="flex items-center gap-1.5"><Wallet className="h-4 w-4" />USDT (TRC20)</span> }]} />
           {method === 'bank_transfer' ? (
             <div key="bank" className="anim-fade"><Row k="Bank" v={bank.bank_name} /><Row k="Account name" v={bank.account_name} /><Row k="Account number" v={bank.account_number} /><Row k="IBAN" v={bank.iban} /><Row k="Amount" v={`${plan.price_usd} USD`} /></div>
           ) : (
             <div key="crypto" className="anim-fade space-y-3">
-              <div className="flex gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"><AlertTriangle className="h-5 w-5 shrink-0" /><span><b>Send USDT on the TRON (TRC20) network only.</b> Sending on any other network, or any other coin, means the funds are lost and cannot be recovered.</span></div>
+              <Notice tone="red" icon={<AlertTriangle />}><b>Send USDT on the TRON (TRC20) network only.</b> Sending on any other network, or any other coin, means the funds are lost and cannot be recovered.</Notice>
               <div className="flex justify-center"><img alt="Wallet QR code" className="h-40 w-40 rounded-lg bg-white p-2" src={qr} /></div>
               <Row k="Wallet" v={crypto.wallet_address} /><Row k="Amount" v={`${plan.price_usd} USDT`} />
               <Field label="Transaction ID (TXID)"><input className="input font-mono" value={txid} onChange={(e) => setTxid(e.target.value)} /></Field>
@@ -416,8 +415,8 @@ function PaymentModal({ plan, carried, details, qr, onClose }: { plan: any; carr
             <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>
           <ErrorNote error={err} />
-          <Button className="w-full" onClick={submit} loading={busy}>Submit for review</Button>
         </div>
+        <ModalFooter><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={submit} loading={busy}>Submit for review</Button></ModalFooter></>
       )}
     </Modal>
   );

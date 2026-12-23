@@ -4,7 +4,8 @@ import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, Sl
 import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, PageHeader, Loading, Presence, SearchBox, Select, SlideTabs, Spinner, Stat, StatusBadge, Swap, type InviteLink } from '../../components/ui';
+import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, ModalFooter, Notice, NumberStrip, NumberTile, PageHeader, Loading, Presence, SearchBox, Select, SlideTabs, Spinner, StatusBadge, Swap, type InviteLink } from '../../components/ui';
+import { ask, tell } from '../../components/ask';
 import { dt, fmt, money } from '../../lib/format';
 
 function ThemeToggle({ className = '' }: { className?: string }) {
@@ -77,23 +78,22 @@ export function AdminOverview() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Platform overview" />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Customers" value={fmt(data.tenants.total)} hint={`${data.tenants.active} active · ${data.tenants.suspended} suspended`} />
-        <Stat label="Employees" value={fmt(data.users.employees)} />
-        <Stat label="Connected Pages" value={fmt(data.pages.n)} />
-        <Stat label="Messages this month" value={fmt(data.msgs.month)} hint={`${fmt(data.msgs.total)} all time`} />
-        <Stat label="Campaigns" value={fmt(data.campaigns.total)} hint={`${data.campaigns.sending} sending · ${data.campaigns.failed} failed`} />
-        <Stat label="Failed sends (24h)" value={fmt(data.msgs.failed_24h)} />
-        <Stat label="Pending payments" value={<Link to="/admin/payments" className="text-brand-600">{data.payments.pending}</Link>} hint={`${money(data.payments.revenue_month)} approved this month`} />
-        <Stat label="Webhooks (24h)" value={fmt(data.webhooks.total)} hint={`${data.webhooks.errors} errors · ${data.webhooks.total ? ((data.webhooks.errors / data.webhooks.total) * 100).toFixed(1) : 0}% error rate`} />
-      </div>
-      <Card title="Queue health" className="mt-6">
-        <div className="grid gap-4 sm:grid-cols-3 text-sm">
-          <div><p className="muted">Pending jobs</p><p className="text-xl font-semibold">{fmt(data.queue.pending)}</p></div>
-          <div><p className="muted">Oldest due job</p><p className="text-xl font-semibold">{data.queue.oldest_due ? `${Math.round((Date.now() - new Date(data.queue.oldest_due).getTime()) / 1000)}s overdue` : 'None'}</p></div>
-          <div><p className="muted">Dead jobs</p><p className="text-xl font-semibold">{fmt(data.queue.dead)}</p></div>
-        </div>
-      </Card>
+      <NumberStrip>
+        <NumberTile label="Customers" value={fmt(data.tenants.total)} note={`${data.tenants.active} active · ${data.tenants.suspended} suspended`} />
+        <NumberTile label="Employees" value={fmt(data.users.employees)} />
+        <NumberTile label="Connected Pages" value={fmt(data.pages.n)} />
+        <NumberTile label="Messages this month" value={fmt(data.msgs.month)} note={`${fmt(data.msgs.total)} all time`} />
+        <NumberTile label="Campaigns" value={fmt(data.campaigns.total)} note={`${data.campaigns.sending} sending · ${data.campaigns.failed} failed`} />
+        <NumberTile label="Failed sends (24h)" value={fmt(data.msgs.failed_24h)} />
+        <NumberTile label="Pending payments" value={<Link to="/admin/payments" className="text-brand-600">{data.payments.pending}</Link>} note={`${money(data.payments.revenue_month)} approved this month`} />
+        <NumberTile label="Webhooks (24h)" value={fmt(data.webhooks.total)} note={`${data.webhooks.errors} errors · ${data.webhooks.total ? ((data.webhooks.errors / data.webhooks.total) * 100).toFixed(1) : 0}% error rate`} />
+      </NumberStrip>
+      <h2 className="mb-2 mt-6 text-sm font-medium">Queue health</h2>
+      <NumberStrip>
+          <NumberTile label="Pending jobs" value={fmt(data.queue.pending)} />
+          <NumberTile label="Oldest due job" value={data.queue.oldest_due ? `${Math.round((Date.now() - new Date(data.queue.oldest_due).getTime()) / 1000)}s overdue` : 'None'} />
+          <NumberTile label="Dead jobs" value={fmt(data.queue.dead)} />
+        </NumberStrip>
     </div>
   );
 }
@@ -139,11 +139,17 @@ function ReviewModal({ p, onClose }: { p: any; onClose: () => void }) {
           {p.status === 'pending' ? <>
             <Field label="Internal note (shown to customer on rejection)"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
             <ErrorNote error={err} />
-            <div className="flex gap-2"><Button onClick={() => decide('approved')}>Approve & activate</Button><Button variant="danger" onClick={() => decide('rejected')}>Reject</Button></div>
             <p className="muted text-xs">Approving activates the plan, resets the message quota and credits any referral bonus.</p>
           </> : <p><StatusBadge status={p.status} /> {p.review_note}</p>}
         </div>
       </div>
+      {p.status === 'pending' && (
+        <ModalFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="danger" onClick={() => decide('rejected')}>Reject</Button>
+          <Button onClick={() => decide('approved')}>Approve & activate</Button>
+        </ModalFooter>
+      )}
     </Modal>
   );
 }
@@ -172,8 +178,8 @@ export function AdminAccounts() {
           <Field label="Admin email" hint="They get an invite to set a password."><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Plan"><Select value={f.plan_key} onChange={(e) => setF({ ...f, plan_key: e.target.value })}>{['starter', 'basic', 'premium', 'business', 'custom'].map((k) => <option key={k}>{k}</option>)}</Select></Field>
           <ErrorNote error={err} />
-          <div className="flex justify-end"><Button onClick={async () => { try { const r: any = await api.post('/api/admin/accounts', f); setCreate(false); reload(); setLink({ email: f.email, url: r.invite_url, emailSent: r.email_sent }); } catch (e: any) { setErr(e.message); } }}>Create</Button></div>
         </div>
+        <ModalFooter><Button variant="ghost" onClick={() => setCreate(false)}>Cancel</Button><Button onClick={async () => { try { const r: any = await api.post('/api/admin/accounts', f); setCreate(false); reload(); setLink({ email: f.email, url: r.invite_url, emailSent: r.email_sent }); } catch (e: any) { setErr(e.message); } }}>Create</Button></ModalFooter>
       </Modal>
       <InviteLinkModal link={link} onClose={() => setLink(null)} />
     </div>
@@ -185,24 +191,24 @@ export function AdminAccount() {
   const { data, error, reload } = useApi<any>(`/api/admin/accounts/${id}`);
   const [f, setF] = useState<any>(null);
   const [bonus, setBonus] = useState('');
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const nav = useNavigate();
   useEffect(() => { if (data) setF({ message_quota: data.message_quota, employee_limit: data.employee_limit, plan_key: data.plan?.key }); }, [data]);
   if (!data || !f) return <Loading error={error} retry={reload} />;
-  const run = async (fn: () => Promise<any>, ok: string) => { try { await fn(); setMsg(ok); reload(); } catch (e: any) { setMsg(e.message); } };
+  const run = async (fn: () => Promise<any>, ok: string) => { try { await fn(); setMsg({ ok: true, text: ok }); reload(); } catch (e: any) { setMsg({ ok: false, text: e.message }); } };
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title={data.name} subtitle={<span className="flex items-center gap-2"><StatusBadge status={data.status} />created {dt(data.created_at)}</span>}
         actions={<>
-          {data.status === 'active' ? <Button variant="danger" onClick={() => confirm('Suspend this customer? All sessions are revoked and sending stops.') && run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'suspended' }), 'Suspended.')}>Suspend</Button>
+          {data.status === 'active' ? <Button variant="danger" onClick={async () => { if (await ask({ title: `Suspend ${data.name}?`, body: 'All sessions are revoked and sending stops.', action: 'Suspend', danger: true })) run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'suspended' }), 'Suspended.'); }}>Suspend</Button>
             : <Button onClick={() => run(() => api.post(`/api/admin/accounts/${id}/status`, { status: 'active' }), 'Reactivated. Campaigns paused by the suspension stay paused until the customer resumes them.')}>Reactivate</Button>}
-          <Button variant="secondary" onClick={async () => { if (confirm('Delete this account? Data is retained per retention policy but the workspace is closed.')) { try { await api.del(`/api/admin/accounts/${id}`); nav('/admin/accounts'); } catch (e: any) { setMsg(e.message); } } }}>Delete</Button>
+          <Button variant="secondary" onClick={async () => { if (await ask({ title: `Delete ${data.name}?`, body: 'Data is retained per retention policy but the workspace is closed.', action: 'Delete', danger: true })) { try { await api.del(`/api/admin/accounts/${id}`); nav('/admin/accounts'); } catch (e: any) { setMsg({ ok: false, text: e.message }); } } }}>Delete</Button>
         </>} />
-      {msg && <p className="anim-drop mb-4 rounded-lg bg-stone-100 px-4 py-2 text-sm dark:bg-stone-800">{msg}</p>}
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Stat label="Plan" value={data.plan?.name} /><Stat label="Messages used" value={fmt(data.messages_used)} hint={`of ${fmt(data.message_quota + data.bonus_message_quota)} (${fmt(data.bonus_message_quota)} bonus)`} />
-        <Stat label="Users" value={data.users.length} hint={`seat limit ${data.employee_limit}`} /><Stat label="Pages" value={data.pages.length} />
-      </div>
+      {msg && <Notice tone={msg.ok ? 'green' : 'red'} className="mb-4">{msg.text}</Notice>}
+      <NumberStrip>
+        <NumberTile label="Plan" value={data.plan?.name} /><NumberTile label="Messages used" value={fmt(data.messages_used)} note={`of ${fmt(data.message_quota + data.bonus_message_quota)} (${fmt(data.bonus_message_quota)} bonus)`} />
+        <NumberTile label="Users" value={data.users.length} note={`seat limit ${data.employee_limit}`} /><NumberTile label="Pages" value={data.pages.length} />
+      </NumberStrip>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card title="Plan, quota & limits">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -241,7 +247,7 @@ export function AdminAccount() {
 function AddUser({ id, onDone }: { id: string; onDone: () => void }) {
   const [email, setEmail] = useState('');
   const [link, setLink] = useState<InviteLink | null>(null);
-  return <><InviteLinkModal link={link} onClose={() => setLink(null)} /><div className="flex gap-2 border-t border-stone-200 p-4 dark:border-stone-800"><input className="input" type="email" placeholder="Add customer admin by email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button variant="secondary" onClick={async () => { try { const r: any = await api.post(`/api/admin/accounts/${id}/users`, { email }); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); setEmail(''); onDone(); } catch (e: any) { alert(e.message); } }}>Invite</Button></div></>;
+  return <><InviteLinkModal link={link} onClose={() => setLink(null)} /><div className="flex gap-2 border-t border-stone-200 p-4 dark:border-stone-800"><input className="input" type="email" placeholder="Add customer admin by email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button variant="secondary" onClick={async () => { try { const r: any = await api.post(`/api/admin/accounts/${id}/users`, { email }); setLink({ email, url: r.invite_url, emailSent: r.email_sent }); setEmail(''); onDone(); } catch (e: any) { tell(e.message); } }}>Invite</Button></div></>;
 }
 
 export function AdminPlans() {
@@ -254,7 +260,7 @@ export function AdminPlans() {
   const save = async (p: any) => {
     const e = edits[p.key] ?? {};
     const num = (v: any) => (v === '' ? null : Number(v));
-    if ('price_usd' in e && num(e.price_usd) === 0 && Number(p.price_usd) !== 0 && !confirm(`Set the price of ${p.name} to $0? Customers could take it without paying.`)) return;
+    if ('price_usd' in e && num(e.price_usd) === 0 && Number(p.price_usd) !== 0 && !(await ask({ title: `Set the price of ${p.name} to $0?`, body: 'Customers could take it without paying.', action: 'Set to $0', danger: true }))) return;
     setNote(null);
     try {
     await api.put(`/api/admin/plans/${p.key}`, { ...('name' in e ? { name: e.name } : {}), ...('price_usd' in e ? { price_usd: num(e.price_usd) } : {}), ...('monthly_message_quota' in e ? { monthly_message_quota: num(e.monthly_message_quota) } : {}), ...('employee_seat_limit' in e ? { employee_seat_limit: num(e.employee_seat_limit) } : {}), ...('is_public' in e ? { is_public: e.is_public } : {}) });
@@ -264,7 +270,7 @@ export function AdminPlans() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Plans & pricing" subtitle="Changes apply to new purchases and renewals. Existing customers keep their current quota until their next approval." />
-      {note && <p className={`anim-drop mb-4 rounded-lg px-4 py-2 text-sm ${note.ok ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'}`}>{note.text}</p>}
+      {note && <Notice tone={note.ok ? 'green' : 'red'} className="mb-4">{note.text}</Notice>}
       <Card pad={false}><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Plan</th><th className="th">Price (USD)</th><th className="th">Messages / month</th><th className="th">Seats</th><th className="th">Public</th><th className="th" /></tr></thead>
         <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.plans.map((p: any) => (
           <tr key={p.key}><td className="td"><input className="input" value={val(p, 'name')} onChange={(e) => set(p, 'name', e.target.value)} /><p className="muted mt-1 font-mono text-xs">{p.key}</p></td>

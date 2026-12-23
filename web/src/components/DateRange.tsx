@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { dropdownClass, IconButton, useDismiss, usePresence } from './ui';
+import { menuPanel, dropdownClass, IconButton, useDismiss, usePresence } from './ui';
 
 export interface Dates { from: string; to: string }
 const MAX_DAYS = 366;
@@ -18,7 +18,7 @@ export function datesLabel({ from, to }: Dates) {
 }
 
 const TRIGGER = `${dropdownClass} whitespace-nowrap px-3`;
-const PANEL = 'absolute top-full z-20 mt-2 w-[296px] rounded-2xl border border-stone-200/70 bg-surface p-3 shadow-xl shadow-stone-900/10 dark:border-stone-800 dark:bg-stone-900 dark:shadow-black/40';
+const PANEL = `${menuPanel} absolute top-full z-20 mt-2 w-[296px] p-3`;
 const longDate = (d: string) => fromYmd(d).toLocaleDateString(undefined, { dateStyle: 'long' });
 const dayClass = (picked: boolean, off: boolean, isToday: boolean) =>
   `h-9 w-full rounded-lg tabular-nums disabled:cursor-default disabled:text-stone-300 dark:disabled:text-stone-700 ${picked ? 'bg-brand-600 font-medium text-white dark:text-stone-950' : off ? '' : 'hover:bg-stone-200/70 dark:hover:bg-stone-800'} ${isToday && !picked ? 'font-semibold text-brand-600' : ''}`;

@@ -5,7 +5,7 @@ import { AlertTriangle, Bell, ChevronRight, Crown, LogOut, Settings, UserRound, 
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
-import { Avatar, ButtonLink, dropdownClass, Fill, IconButton, IconLink, Logo, PremiumFrame, Swap, SwitchTrack, useDismiss, usePresence } from './ui';
+import { MenuLine, menuPanel, menuRow, Avatar, ButtonLink, dropdownClass, Fill, IconButton, IconLink, Logo, PremiumFrame, Swap, SwitchTrack, useDismiss, usePresence } from './ui';
 import { ago, fmt } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
@@ -151,7 +151,7 @@ export function AppShell() {
                 <Bell />{badge > 0 && <span key={badge} className="anim-badge absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold tabular-nums text-white ring-2 ring-surface dark:ring-stone-900">{badge > 99 ? '99+' : badge}</span>}
               </IconButton>
               {bellPanel.shown && (
-                <div className={`card absolute right-0 z-30 mt-2 w-80 origin-top-right overflow-hidden ${bellPanel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
+                <div className={`${menuPanel} absolute right-0 z-30 mt-2 w-80 origin-top-right overflow-hidden ${bellPanel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
                   <p className="flex h-11 items-center border-b border-stone-200 px-4 text-sm font-medium dark:border-stone-800">Notifications</p>
                   <div className="max-h-96 overflow-y-auto">
                     {alerts.length > 0 && (
@@ -181,7 +181,7 @@ export function AppShell() {
                 <PremiumFrame on={premium}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={30} /></PremiumFrame>
               </button>
               {youPanel.shown && (
-                <div className={`card absolute right-0 z-30 mt-2 w-80 origin-top-right overflow-hidden p-2 ${youPanel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
+                <div className={`${menuPanel} absolute right-0 z-30 mt-2 w-80 origin-top-right overflow-hidden p-1.5 ${youPanel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
                   <Link to="/profile" onClick={() => setYou(false)} className="flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800">
                     <PremiumFrame on={premium}><Avatar name={me.user.name || me.user.email} src={me.user.avatar} size={40} /></PremiumFrame>
                     <span className="min-w-0 flex-1">
@@ -205,14 +205,14 @@ export function AppShell() {
                       </div>
                     )}
                   </div>
-                  <nav className="mt-1 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-stone-400">
+                  <nav className="mt-1">
                     <MenuItem to="/profile" icon={<UserRound />} onClick={() => setYou(false)}>View profile</MenuItem>
                     <MenuItem to="/profile#account" icon={<Settings />} onClick={() => setYou(false)}>Settings</MenuItem>
                     <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" onClick={() => setYou(false)} className={menuRow}><Headset />Help and support</a>
                     <button role="switch" aria-checked={dark} onClick={toggleTheme} className={menuRow}><Moon /><span className="flex-1">Dark mode</span><SwitchTrack on={dark} /></button>
                   </nav>
-                  <div className="mt-1 border-t border-stone-100 pt-1 dark:border-stone-800">
-                    <button onClick={async () => { setYou(false); await logout(); nav('/auth'); }} className={menuRow}><LogOut className="h-4 w-4 text-stone-400" />Sign out</button>
+                  <MenuLine /><div>
+                    <button onClick={async () => { setYou(false); await logout(); nav('/auth'); }} className={menuRow}><LogOut />Sign out</button>
                   </div>
                 </div>
               )}
@@ -232,14 +232,13 @@ export function AppShell() {
 function VerifyBanner() {
   const [sent, setSent] = useState(false);
   return (
-    <div className="flex items-center gap-3 bg-amber-50 px-6 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+    <div className="flex items-center gap-2 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
       <FileText className="h-4 w-4" /> Verify your email.
-      <button className="font-semibold underline" disabled={sent} onClick={() => api.post('/api/auth/resend-verification').then(() => setSent(true))}><Swap id={sent}>{sent ? 'Sent' : 'Resend link'}</Swap></button>
+      <button className="font-medium underline underline-offset-2" disabled={sent} onClick={() => api.post('/api/auth/resend-verification').then(() => setSent(true))}><Swap id={sent}>{sent ? 'Sent' : 'Resend link'}</Swap></button>
     </div>
   );
 }
 
-const menuRow = 'flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm text-stone-700 transition-colors hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800';
 function MenuItem({ to, icon, onClick, children }: { to: string; icon: ReactNode; onClick: () => void; children: ReactNode }) {
   return <Link to={to} onClick={onClick} className={menuRow}>{icon}{children}</Link>;
 }

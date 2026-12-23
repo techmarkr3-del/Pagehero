@@ -6,6 +6,7 @@ import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { useListMotion } from '../../lib/motion';
 import { Button, Card, Empty, ErrorNote, LabelChip, Loading, PageHeader, Spinner } from '../../components/ui';
+import { ask } from '../../components/ask';
 
 const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#64748b'];
 
@@ -19,7 +20,7 @@ export function Labels() {
   const rows = useListMotion<HTMLUListElement>(data?.map((l) => l.id));
   const add = async () => { setErr(null); try { await api.post('/api/labels', { name, color }); setName(''); reload(); } catch (e: any) { setErr(e.message); } };
   const save = async () => { await api.put(`/api/labels/${edit.id}`, { name: edit.name, color: edit.color }); setEdit(null); reload(); };
-  const remove = async (l: any) => { if (confirm(`Delete label “${l.name}”? It is removed from all leads.`)) { setErr(null); try { await api.del(`/api/labels/${l.id}`); reload(); } catch (e: any) { setErr(e.message); } } };
+  const remove = async (l: any) => { if (await ask({ title: 'Delete this label?', body: `“${l.name}” is removed from all leads.`, action: 'Delete', danger: true })) { setErr(null); try { await api.del(`/api/labels/${l.id}`); reload(); } catch (e: any) { setErr(e.message); } } };
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Labels" subtitle="Tag leads in chats and use them in campaigns." />
