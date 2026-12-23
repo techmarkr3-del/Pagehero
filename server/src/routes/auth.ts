@@ -1,14 +1,15 @@
 import { demoClosed } from '../lib/actor.js';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import { rateLimit } from 'express-rate-limit';
 import { q, one, tx } from '../db.js';
 import { parse, z } from '../lib/validate.js';
 import { audit } from '../lib/audit.js';
 import { badRequest, conflict, unauthorized } from '../lib/errors.js';
 import { createUserSession, requireUser, revokeUserSessions, USER_COOKIE, userFromRequest } from '../lib/session.js';
-import { sha256, randomToken } from '../lib/crypto.js';
+import { sha256 } from '../lib/crypto.js';
 import { issueToken, consumeToken, peekToken } from '../lib/tokens.js';
+import { authLimiter } from '../lib/limits.js';
+import { createWorkspace } from '../lib/signup.js';
 import { sendEmail } from '../lib/email.js';
 import { config } from '../config.js';
 import { addConnection } from '../lib/realtime.js';
@@ -20,11 +21,8 @@ import { visibilityFor } from '../lib/masking.js';
 
 export const auth = Router();
 
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 1000 : 30, standardHeaders: true, legacyHeaders: false });
 const password = z.string().min(8, 'Password must be at least 8 characters').max(200);
 const email = z.string().trim().toLowerCase().email();
-
-function makeCode() { return randomToken(6).replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase().padEnd(8, 'X'); }
 
 auth.post('/signup', authLimiter, async (req, res) => {
   const b = parse(z.object({ email, password, name: z.string().trim().min(1).max(100), business_name: z.string().trim().min(1).max(120), ref: z.string().max(32).optional() }), req.body);
@@ -34,22 +32,7 @@ auth.post('/signup', authLimiter, async (req, res) => {
   }
   if (taken) throw conflict('An account with this email already exists. Sign in instead, or reset your password.');
   const hash = await bcrypt.hash(b.password, 12);
-  const userId = await tx(async (db) => {
-    const starter = await one(`SELECT id FROM plans WHERE key='starter'`, [], db);
-    const t = await one(`INSERT INTO tenants (name, plan_id, message_quota, employee_limit) VALUES ($1,$2,$3,$4) RETURNING id`,
-      [b.business_name, starter.id, config.trial.messages, config.trial.employees], db);
-    await q('INSERT INTO security_settings (tenant_id) VALUES ($1)', [t.id], db);
-    await q(`INSERT INTO subscriptions (tenant_id, plan_id, status, renews_at) VALUES ($1,$2,'trial', now() + ($3 || ' days')::interval)`, [t.id, starter.id, String(config.trial.days)], db);
-    await q('INSERT INTO referrals (tenant_id, code) VALUES ($1,$2)', [t.id, makeCode()], db);
-    if (b.ref) {
-      const ref = await one('SELECT id, tenant_id FROM referrals WHERE code=$1', [b.ref.toUpperCase()], db);
-      if (ref && ref.tenant_id !== t.id) await q('INSERT INTO referral_redemptions (referral_id, referred_tenant_id) VALUES ($1,$2)', [ref.id, t.id], db);
-    }
-    const u = await one(`INSERT INTO users (tenant_id, email, name, password_hash, role) VALUES ($1,$2,$3,$4,'customer_admin') RETURNING id`,
-      [t.id, b.email, b.name, hash], db);
-    await audit({ tenantId: t.id, actorUserId: u.id, actorRole: 'customer_admin', action: 'account.signup', resourceType: 'tenant', resourceId: t.id, req }, db);
-    return u.id as string;
-  });
+  const userId = await createWorkspace({ email: b.email, name: b.name, businessName: b.business_name, ref: b.ref, passwordHash: hash, req });
   const token = await issueToken(userId, 'verify_email', 48);
   await sendEmail(b.email, 'Verify your Page Hero email', `Welcome to Page Hero! Confirm your email: ${config.appUrl}/verify-email?token=${token}`);
   await createUserSession(res, req, userId);

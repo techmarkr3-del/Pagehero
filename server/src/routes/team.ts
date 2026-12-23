@@ -218,7 +218,7 @@ team.delete('/employees/:id', async (req, res) => {
     await q('DELETE FROM employee_pages WHERE user_id=$1', [e.id], db);
     await q('DELETE FROM employee_permissions WHERE user_id=$1', [e.id], db);
     // Free the email for reuse while keeping the row for historical references.
-    await q(`UPDATE users SET status='deleted', password_hash=NULL, email = 'deleted+' || id || '@removed.invalid' WHERE id=$1`, [e.id], db);
+    await q(`UPDATE users SET status='deleted', password_hash=NULL, google_sub=NULL, email = 'deleted+' || id || '@removed.invalid' WHERE id=$1`, [e.id], db);
     await revokeUserSessions(e.id, db);
     await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'employee.removed', resourceType: 'user', resourceId: e.id,
       metadata: { email: e.email, reassigned_leads: b.reassign_to ? leadsN : 0, cancelled_campaigns: cancelled.length }, req }, db);

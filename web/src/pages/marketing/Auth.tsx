@@ -1,14 +1,81 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { Button, Collapse, ErrorNote, Field, Logo, Notice, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { useApi } from '../../lib/hooks';
+import { Button, ButtonLink, Collapse, ErrorNote, Field, Logo, Notice, Swap, Tabs, usePageTitle } from '../../components/ui';
+
+const googleErrors: Record<string, string> = {
+  cancelled: 'Google sign-in was cancelled.',
+  state: 'That Google sign-in expired. Try again.',
+  exchange: 'Google sign-in didn\'t work. Try again in a moment.',
+  unverified: 'Google hasn\'t verified the email on that account. Verify it with Google, or sign in with a password.',
+  other_google: 'This email is linked to a different Google account. Use that one, or sign in with your password.',
+  disabled: 'This account is disabled. Ask your workspace admin.',
+  suspended: 'This workspace is suspended. Contact support.',
+};
+
+/** Google's own four-colour G, which its branding rules ask for unchanged. */
+const GoogleMark = () => (
+  <svg viewBox="0 0 48 48" aria-hidden className="h-[18px] w-[18px]">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+  </svg>
+);
 
 export function AuthPage() {
   const [sp] = useSearchParams();
+  return sp.get('tab') === 'google' ? <GoogleSignup /> : <AuthForm />;
+}
+
+/** Last step for someone new who came from Google: name the business. */
+function GoogleSignup() {
+  const { data, error } = useApi<{ email: string; name: string }>('/api/auth/google/signup');
+  const [name, setName] = useState<string | null>(null);
+  const [business, setBusiness] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { refresh } = useAuth();
+  const nav = useNavigate();
+  usePageTitle('Create account');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setErr(null); setBusy(true);
+    try {
+      await api.post('/api/auth/google/signup', { name: name ?? data?.name ?? '', business_name: business });
+      await refresh();
+      nav('/pages?welcome=1');
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-paper px-4 py-16">
+      <div className="card anim-page w-full max-w-md p-8">
+        <div className="mb-6 text-center"><Logo className="text-xl" /></div>
+        {error && <div className="space-y-4"><ErrorNote error={error} /><ButtonLink to="/auth" variant="secondary" className="w-full">Back to sign in</ButtonLink></div>}
+        {data && <>
+          <h1 className="text-center text-lg font-semibold">One last step</h1>
+          <p className="muted mb-6 mt-1 break-words text-center text-sm">Signed in with Google as {data.email}</p>
+          <form onSubmit={submit} className="space-y-4">
+            <Field label="Your name"><input className="input" value={name ?? data.name} onChange={(e) => setName(e.target.value)} required maxLength={100} autoComplete="name" /></Field>
+            <Field label="Business name"><input className="input" value={business} onChange={(e) => setBusiness(e.target.value)} required maxLength={120} autoFocus autoComplete="organization" /></Field>
+            <ErrorNote error={err} />
+            <Button className="w-full" loading={busy}>Start my 7-day trial</Button>
+          </form>
+          <p className="muted mt-5 text-center text-sm">By creating an account you agree to our <Link to="/terms" className="link">Terms</Link> and <Link to="/privacy" className="link">Privacy policy</Link>.</p>
+        </>}
+      </div>
+    </div>
+  );
+}
+
+function AuthForm() {
+  const [sp] = useSearchParams();
   const [tab, setTab] = useState<'signin' | 'signup' | 'forgot'>(sp.get('tab') === 'signup' || sp.get('ref') ? 'signup' : sp.get('tab') === 'forgot' ? 'forgot' : 'signin');
   const [form, setForm] = useState({ email: '', password: '', name: '', business_name: '' });
-  const [err, setErr] = useState<string | null>(null);
+  const googleError = sp.get('google_error');
+  const [err, setErr] = useState<string | null>(googleError && (googleErrors[googleError] ?? googleErrors.exchange));
+  const google = useApi<{ enabled: boolean }>('/api/auth/google/status').data?.enabled;
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { refresh, me } = useAuth();
@@ -18,7 +85,12 @@ export function AuthPage() {
   useEffect(() => { if (me) nav('/app'); }, [me]);
   // Links such as "Start free trial" change ?tab= while this page is already open: follow them.
   const urlTab = sp.get('tab') === 'signup' || sp.get('ref') ? 'signup' : sp.get('tab') === 'forgot' ? 'forgot' : 'signin';
-  useEffect(() => { setTab(urlTab); setErr(null); setMsg(null); }, [urlTab]);
+  const lastTab = useRef(urlTab);
+  useEffect(() => {
+    if (lastTab.current === urlTab) return; // on arrival, keep an error that came back from Google
+    lastTab.current = urlTab;
+    setTab(urlTab); setErr(null); setMsg(null);
+  }, [urlTab]);
 
   const set = (k: keyof typeof form) => (e: any) => setForm({ ...form, [k]: e.target.value });
   const submit = async (e: FormEvent) => {
@@ -51,6 +123,10 @@ export function AuthPage() {
           {msg && <Notice tone="green">{msg}</Notice>}
           <Button className="w-full" loading={busy}><Swap id={tab}>{tab === 'signin' ? 'Sign in' : tab === 'signup' ? 'Start my 7-day trial' : 'Send reset link'}</Swap></Button>
         </form>
+        <Collapse open={!!google && tab !== 'forgot'}>
+          <div className="muted my-3 flex items-center gap-3 text-xs before:h-px before:flex-1 before:bg-stone-200 after:h-px after:flex-1 after:bg-stone-200 dark:before:bg-stone-800 dark:after:bg-stone-800">or</div>
+          <ButtonLink href={`/api/auth/google${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`} variant="secondary" className="w-full"><GoogleMark />Continue with Google</ButtonLink>
+        </Collapse>
         <div key={tab} className="anim-fade muted mt-5 text-center text-sm">
           {tab === 'signin' && <button onClick={() => setTab('forgot')} className="link">Forgot your password?</button>}
           {tab === 'forgot' && <button onClick={() => setTab('signin')} className="link">Back to sign in</button>}

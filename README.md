@@ -75,6 +75,10 @@ The suite runs against a real Postgres database. It covers the security checklis
 - Approval flow
 - Manual payment approval with referral bonus
 
+## Sign in with Google
+
+The sign-in page shows **Continue with Google** once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. [docs/google-sign-in.md](docs/google-sign-in.md) has the setup steps.
+
 ## Production
 
 ```bash

@@ -28,6 +28,7 @@ export function Privacy() {
       <p>This policy explains what Page Hero (“we”) collects when you use our service to manage Facebook Pages and Messenger conversations, why we collect it, and the choices you have.</p>
       <H>1. Information we collect</H>
       <p><b>Directly from you:</b> your name, email address, business name, billing selections and payment receipts you upload.</p>
+      <p><b>Through Sign in with Google, if you use it:</b> your name, email address and Google account ID. We use them only to sign you in and create your account.</p>
       <p><b>Through Facebook Login:</b> the Pages you choose to connect (Page ID, name, category, picture and link), a Page access token, and for people who message those Pages: their Page-scoped ID (PSID), public profile name and picture where Meta provides them, message content, and delivery/read metadata.</p>
       <p><b>Automatically:</b> basic technical logs such as IP address, browser type and timestamps for security and troubleshooting.</p>
       <p><b>What we do not collect:</b> your Facebook password, your personal profile beyond what is needed to authorise Pages, or your friends list.</p>
