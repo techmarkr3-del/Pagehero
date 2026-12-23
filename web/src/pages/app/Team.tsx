@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Check, Contact, Download, Eye, EyeOff, FileText, Hourglass, MoreHorizontal, Reply, BarChart3, Gauge, StickyNote, ChevronRight, Image as ImageIcon,
-  LayoutDashboard, Link2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
+  LayoutDashboard, Link2, Loader2, LogOut, Mail, Megaphone, MessagesSquare, Pause, Phone, Play, Plug, Plus, Send, SlidersHorizontal,
   Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Upload, Crop } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Avatar, Button, Card, InviteLinkModal, type InviteLink, Collapse, Empty, ErrorNote, Field, Fill, Modal, PageHeader, Loading, Pop, Presence, SlideTabs, Spinner, Swap, Tabs, useLeaving } from '../../components/ui';
+import { Avatar, Badge, Button, Card, InviteLinkModal, type InviteLink, Collapse, Empty, ErrorNote, Field, Fill, IconButton, Modal, PageHeader, Loading, pickClass, PickMark, Pop, Presence, Select, SlideTabs, Spinner, Swap, Switch, TabCount, Tabs, useLeaving } from '../../components/ui';
 import { ago, fmt } from '../../lib/format';
 import { useListMotion } from '../../lib/motion';
 import { Cropper, loadPicture } from '../../components/picture';
@@ -41,8 +41,8 @@ export function Employees() {
       {full && <p className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"><Armchair className="h-4 w-4 shrink-0" />All seats are used. Upgrade in Billing to add more people.</p>}
       <div className="mb-4">
         <Tabs value={view} onChange={setView} items={[
-          { value: 'people', label: <span className="flex items-center gap-1.5"><Users className="h-4 w-4" />People<Count n={data.employees.length + (data.pending_joins?.length ?? 0)} /></span> },
-          { value: 'roles', label: <span className="flex items-center gap-1.5"><BadgeCheck className="h-4 w-4" />Roles<Count n={roleCount} /></span> },
+          { value: 'people', label: <span className="flex items-center gap-1.5"><Users className="h-4 w-4" />People<TabCount n={data.employees.length + (data.pending_joins?.length ?? 0)} /></span> },
+          { value: 'roles', label: <span className="flex items-center gap-1.5"><BadgeCheck className="h-4 w-4" />Roles<TabCount n={roleCount} /></span> },
         ]} />
       </div>
       {view === 'people' && (<div key="people" className="anim-fade">
@@ -51,7 +51,7 @@ export function Employees() {
             action={<Button onClick={() => setInvite(true)} disabled={full}><UserPlus className="h-4 w-4" />Add employee</Button>} /> : (
             <ul ref={rows} className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.employees.map((e: any) => {
-                const role = e.access ? matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates) : undefined;
+                const role = e.access ? matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: e.page_ids }, templates) : undefined;
                 const paused = e.status === 'suspended';
                 const pagesLabel = e.page_ids.length ? (e.page_ids.length === 1 ? pageName(e.page_ids[0]) : `${e.page_ids.length} Pages`) : 'No Pages yet';
                 return (
@@ -60,8 +60,8 @@ export function Employees() {
                       <span className={`transition-[opacity,filter] duration-200 ${paused ? 'opacity-50 grayscale' : ''}`}><Avatar name={e.name || e.email} src={e.avatar} size={40} /></span>
                       <span className="min-w-0">
                         <span className="flex items-center gap-2 font-medium"><span className="truncate group-hover:underline">{e.name || e.email}</span>
-                          {e.status === 'invited' && <Pill tone="amber"><Mail />Invited</Pill>}
-                          {paused && <Pill tone="gray"><Pause />Paused</Pill>}</span>
+                          {e.status === 'invited' && <Badge tone="yellow">Invited</Badge>}
+                          {paused && <Badge tone="yellow">Paused</Badge>}</span>
                         <span className="muted block truncate text-xs">{e.email}</span>
                       </span>
                     </button>
@@ -103,7 +103,7 @@ export function Employees() {
                   <span className="min-w-0"><b className="font-medium">{j.name || j.email}</b> <span className="muted">{j.email} · asked {ago(j.created_at)}</span></span>
                   <span className="flex gap-1">
                     <Button size="sm" variant="secondary" onClick={() => getLink(j.email, '/api/team/joins/resend', { email: j.email })}><Link2 className="h-3.5 w-3.5" />Invite link</Button>
-                    <IconBtn title="Cancel invite" danger onClick={() => act('/api/team/joins/cancel', { email: j.email })}><X /></IconBtn>
+                    <IconButton label="Cancel invite" danger onClick={() => act('/api/team/joins/cancel', { email: j.email })}><X /></IconButton>
                   </span>
                 </li>
               ))}
@@ -114,21 +114,13 @@ export function Employees() {
       {view === 'roles' && <div key="roles" className="anim-fade"><SavedTemplates templates={templates} employees={data.employees} onNew={() => setRoleEdit({})} onEdit={(t) => setRoleEdit({ role: t })} /></div>}
       <Presence>{pick && !roleEdit && <RolePicker emp={pick} templates={templates} onClose={(changed) => { setPick(null); if (changed) reload(); }}
         onNew={() => setRoleEdit({ back: pick })} onEdit={(t) => setRoleEdit({ role: t, back: pick })} onCustomize={() => { setEdit(pick); setPick(null); }} />}</Presence>
-      <Presence>{roleEdit && <RoleEditor role={roleEdit.role} templates={templates} onClose={() => { const back = roleEdit.back; setRoleEdit(null); setPick(back ?? null); }} />}</Presence>
+      <Presence>{roleEdit && <RoleEditor role={roleEdit.role} pages={pages.data ?? []} templates={templates} onClose={() => { const back = roleEdit.back; setRoleEdit(null); setPick(back ?? null); }} />}</Presence>
       <InviteModal open={invite} onClose={(r) => { setInvite(false); reload(); if (r) setLink(r); }} pages={pages.data ?? []} cat={cat.data} templates={templates} />
       <InviteLinkModal link={link} onClose={() => setLink(null)} />
       <Presence>{edit && <EditModal emp={edit} cat={cat.data} pages={pages.data ?? []} templates={templates} onClose={() => { setEdit(null); reload(); }} />}</Presence>
       <Presence>{remove && <RemoveModal emp={remove} others={data.employees.filter((x: any) => x.id !== remove.id && x.status === 'active')} onClose={() => { setRemove(null); reload(); }} />}</Presence>
     </div>
   );
-}
-
-function Count({ n }: { n: number }) {
-  return <span className="rounded-full bg-stone-200/80 px-1.5 text-[11px] font-semibold tabular-nums text-stone-600 dark:bg-stone-700 dark:text-stone-300">{n}</span>;
-}
-
-function Pill({ tone, children }: { tone: 'amber' | 'gray'; children: ReactNode }) {
-  return <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium [&_svg]:h-3 [&_svg]:w-3 ${tone === 'amber' ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200'}`}>{children}</span>;
 }
 
 /** Seats as a small bar, so it reads at a glance. */
@@ -159,7 +151,7 @@ function MoreMenu({ label, items }: { label: string; items: (MenuItem | false)[]
   const list = items.filter(Boolean) as MenuItem[];
   return (
     <div ref={ref} className="relative">
-      <IconBtn title={label} onClick={() => setOpen(!open)}><MoreHorizontal /></IconBtn>
+      <IconButton label={label} on={open} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal /></IconButton>
       <Pop open={open} role="menu" className="origin-top-right absolute right-0 top-full z-20 mt-1 w-56 rounded-xl border border-stone-200 bg-surface p-1 shadow-lg dark:border-stone-700 dark:bg-stone-900">
           {list.map((i) => (
             <button key={i.label} type="button" role="menuitem" onClick={() => { setOpen(false); i.onClick(); }}
@@ -172,13 +164,6 @@ function MoreMenu({ label, items }: { label: string; items: (MenuItem | false)[]
   );
 }
 
-function IconBtn({ title, onClick, danger, children }: { title: string; onClick: () => void; danger?: boolean; children: ReactNode }) {
-  return (
-    <button type="button" title={title} aria-label={title} onClick={onClick}
-      className={`grid h-10 w-10 place-items-center rounded-lg sm:h-8 sm:w-8 text-stone-500 transition-colors [&_svg]:h-4 [&_svg]:w-4 ${danger ? 'hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10' : 'hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-800 dark:hover:text-white'}`}>{children}</button>
-  );
-}
-
 // ───── One editor for inviting and editing, so access is always set in the same place ─────
 
 type Access = {
@@ -188,7 +173,7 @@ type Access = {
 };
 type Limits = Partial<Record<'max_campaigns_per_day' | 'max_messages_per_campaign' | 'max_messages_per_day' | 'max_scheduled_campaigns', number | null>>;
 type Setup = { permissions: string[]; access: Access; limits: Limits; page_ids: string[] };
-type Template = { id: string; name: string; description?: string; builtin: boolean; permissions: string[]; access: Access; limits: Limits; icon?: string; color?: string; image?: string | null; image_source?: string | null };
+type Template = { id: string; name: string; description?: string; builtin: boolean; permissions: string[]; access: Access; limits: Limits; icon?: string; color?: string; image?: string | null; image_source?: string | null; page_ids?: string[] };
 
 const LIMIT_KEYS = ['max_campaigns_per_day', 'max_messages_per_campaign', 'max_messages_per_day', 'max_scheduled_campaigns'] as const;
 /** Slider stops for each sending limit. The last stop is "No limit". */
@@ -203,14 +188,17 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 const sameAccess = (a: Access, b: Access) => (Object.keys(b) as (keyof Access)[]).every((k) => a[k] === b[k]);
 const sameLimits = (a: Limits, b: Limits) => { const x = cleanLimits(a), y = cleanLimits(b); return LIMIT_KEYS.every((k) => x[k] === y[k]); };
 
-/** The template whose settings match exactly, if any. Pages are never part of a template. */
-/** The role picked last if the settings still match it, otherwise your own roles before the built-in ones,
- *  so a saved role with the same settings as a built-in one still shows as chosen. */
+/** The Pages someone gets with a role: the role's own Pages, or the ones they already have when the role has none. */
+const rolePages = (t: Template, now: string[]) => (t.page_ids?.length ? [...t.page_ids] : now);
+
+/** The role whose settings match exactly, if any. Someone's Pages can differ from their role's, so Pages only decide
+ *  between roles that are otherwise the same. The role picked last wins if it still matches, then your own roles
+ *  before the built-in ones, so a saved role with the same settings as a built-in one still shows as chosen. */
 function matchTemplate(s: Setup, t: { data?: { builtin: Template[]; saved: Template[] } | null }, picked?: string | null) {
-  const same = (x: Template) => sameSet(s.permissions, x.permissions) && sameAccess(s.access, x.access) && sameLimits(s.limits, x.limits ?? {});
-  const all = [...(t.data?.saved ?? []), ...(t.data?.builtin ?? [])];
-  const p = picked ? all.find((x) => x.id === picked) : undefined;
-  return p && same(p) ? p : all.find(same);
+  const same = [...(t.data?.saved ?? []), ...(t.data?.builtin ?? [])]
+    .filter((x) => sameSet(s.permissions, x.permissions) && sameAccess(s.access, x.access) && sameLimits(s.limits, x.limits ?? {}));
+  return same.find((x) => x.id === picked) ?? same.find((x) => x.page_ids?.length && sameSet(x.page_ids, s.page_ids))
+    ?? same.find((x) => !x.page_ids?.length) ?? same[0];
 }
 
 function useTemplates() {
@@ -273,10 +261,10 @@ function Segmented<T extends string>({ value, onChange, options, label }: { valu
 function PickTile({ on, onClick, art, label, title, radio }: { on: boolean; onClick: () => void; art: ReactNode; label: string; title?: string; radio?: boolean }) {
   return (
     <button type="button" role={radio ? 'radio' : undefined} aria-checked={radio ? on : undefined} aria-pressed={radio ? undefined : on} onClick={onClick} title={title}
-      className="group flex w-[78px] flex-col sm:w-[88px] items-center gap-1.5 rounded-xl p-1.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40">
-      <span className={`relative rounded-full ring-offset-2 ring-offset-white transition-shadow dark:ring-offset-stone-950 ${on ? 'ring-2 ring-brand-600' : 'group-hover:ring-2 group-hover:ring-stone-300 dark:group-hover:ring-stone-600'}`}>
+      className={`flex w-[84px] flex-col items-center gap-1.5 px-1 py-2 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:w-[92px] ${pickClass(on)}`}>
+      <span className="relative rounded-full">
         {art}
-        {on && <span className="anim-badge absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-brand-600 text-white ring-2 ring-white dark:text-stone-950 dark:ring-stone-950"><Check className="h-3 w-3" strokeWidth={3} /></span>}
+        {on && <span className="absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-brand-50 dark:ring-stone-900"><PickMark on /></span>}
       </span>
       <span className={`line-clamp-2 text-xs leading-tight ${on ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-600 dark:text-stone-400'}`}>{label}</span>
     </button>
@@ -284,12 +272,30 @@ function PickTile({ on, onClick, art, label, title, radio }: { on: boolean; onCl
 }
 
 /** A choice card: icon, label, one short line. */
+/** Facebook Pages as one-tap tiles, used when adding someone and when making a role. */
+function PageTiles({ pages, value, onChange }: { pages: any[]; value: string[]; onChange: (ids: string[]) => void }) {
+  if (!pages.length) return <p className="muted text-sm">Connect a Facebook Page first.</p>;
+  const all = pages.every((p) => value.includes(p.id));
+  return (
+    <div role="group" aria-label="Pages" className="flex flex-wrap gap-2 sm:gap-3">
+      {pages.length > 1 && (
+        <PickTile on={all} onClick={() => onChange(all ? [] : pages.map((p) => p.id))} label="All Pages"
+          art={<span className="grid h-14 w-14 place-items-center rounded-full bg-stone-100 text-stone-500 dark:bg-stone-800"><Building2 className="h-6 w-6" /></span>} />
+      )}
+      {pages.map((p) => (
+        <PickTile key={p.id} on={value.includes(p.id)} onClick={() => onChange(value.includes(p.id) ? value.filter((x) => x !== p.id) : [...value, p.id])} label={p.name}
+          art={p.picture_url ? <img src={p.picture_url} alt="" className="h-14 w-14 rounded-full object-cover" /> : <Avatar name={p.name} size={56} />} />
+      ))}
+    </div>
+  );
+}
+
 function Choice({ on, onClick, icon, label }: { on: boolean; onClick: () => void; icon: ReactNode; label: string; hint?: string }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={on}
-      className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${on ? 'border-brand-600 bg-brand-50/60 ring-1 ring-brand-600 dark:bg-brand-500/10' : 'border-stone-200 hover:border-stone-300 dark:border-stone-700 dark:hover:border-stone-600'}`}>
-      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg [&_svg]:h-[18px] [&_svg]:w-[18px] ${on ? 'bg-brand-600 text-white dark:text-stone-950' : 'bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400'}`}>{icon}</span>
-      <span className="min-w-0 text-sm font-medium">{label}</span>
+      className={`flex min-h-14 items-center gap-2.5 p-3 text-left ${pickClass(on)}`}>
+      <span className={`shrink-0 [&_svg]:h-[18px] [&_svg]:w-[18px] ${on ? 'text-brand-600' : 'text-stone-500 dark:text-stone-400'}`}>{icon}</span>
+      <span className="min-w-0 flex-1 text-sm font-medium">{label}</span><PickMark on={on} />
     </button>
   );
 }
@@ -363,16 +369,6 @@ function LimitSlider({ k, value, onChange }: { k: (typeof LIMIT_KEYS)[number]; v
   );
 }
 
-/** An on/off switch. */
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-700'}`}>
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full left-0.5 bg-surface shadow transition-transform duration-200 ease-out ${on ? 'translate-x-5' : ''}`} />
-    </button>
-  );
-}
-
 /** A group of rows under a heading, divided by thin lines. */
 function Group({ title, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -396,11 +392,13 @@ type Section = 'details' | 'role' | 'pages' | 'do' | 'see';
  * The full-screen access settings, laid out like a settings app: sections on the left, one section at a time in
  * the middle, and a summary with a live preview on the right. Used for both inviting and editing.
  */
-function AccessScreen({ open, title, subtitle, value, onChange, pages, templates, who, details, detailsError, footer, onClose, mode = 'employee' }: {
+function AccessScreen({ open, title, subtitle, value, onChange, pages, templates, who, details, detailsError, footer, onClose, mode = 'employee', pageTiles }: {
   open: boolean; title: string; subtitle?: string; value: Setup; onChange: (s: Setup) => void; pages: any[]; templates: ReturnType<typeof useTemplates>;
   who?: string; details?: ReactNode; detailsError?: string | null; footer: ReactNode; onClose: () => void; mode?: 'employee' | 'role';
+  /** Pick Pages with the tiles from Add employee instead of the on/off list. */
+  pageTiles?: boolean;
 }) {
-  const [tab, setTab] = useState<Section>(mode === 'role' ? 'see' : details ? 'details' : 'role');
+  const [tab, setTab] = useState<Section>(mode === 'role' ? 'pages' : details ? 'details' : 'role');
   const [picked, setPicked] = useState<string | null>(null);
   const [preview, setPreview] = useState<any>(null);
   // Details must be filled in before moving on, so an invite never goes out half-empty.
@@ -442,9 +440,10 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   };
   const apply = (t: Template) => {
     setPicked(t.id);
-    onChange({ ...value, permissions: [...t.permissions], access: { ...t.access }, limits: { ...(t.limits ?? {}) } });
+    onChange({ ...value, permissions: [...t.permissions], access: { ...t.access }, limits: { ...(t.limits ?? {}) }, page_ids: rolePages(t, value.page_ids) });
   };
   const allPages = pages.length > 0 && value.page_ids.length === pages.length;
+  const setPages = (page_ids: string[]) => onChange({ ...value, page_ids });
   const togglePage = (id: string) => onChange({ ...value, page_ids: value.page_ids.includes(id) ? value.page_ids.filter((x) => x !== id) : [...value.page_ids, id] });
   const pageNames = pages.filter((p) => value.page_ids.includes(p.id)).map((p) => p.name);
   const privacy = PRIVACY.find((p) => p.id === privacyOf(value.access));
@@ -454,14 +453,15 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   const extrasOn = EXTRAS.filter(([k]) => perm(k)).length;
   const navSee: [Section, string, ReactNode, string?] = ['see', 'Privacy', <Eye />, privacy?.label ?? 'Custom'];
   const navDo: [Section, string, ReactNode, string?] = ['do', 'Permissions', <SlidersHorizontal />, extrasOn ? `${AREAS.filter((a) => areaLevel(a, value) !== 'off').length + extrasOn} on` : undefined];
+  const navPages: [Section, string, ReactNode, string?] = ['pages', 'Pages', <Building2 />, mode === 'role' && !pageNames.length ? undefined : String(pageNames.length)];
   const nav: [Section, string, ReactNode, string?][] = mode === 'role'
-    // A new role starts with what it can see, then what it can do, then its name and avatar.
-    ? [navSee, navDo, ['details', 'Name and avatar', <Star />]]
+    // A new role starts with its Pages, then what it can see, what it can do, and its name and avatar.
+    ? [navPages, navSee, navDo, ['details', 'Name and avatar', <Star />]]
     : [
         // When adding someone, the role is picked under their email on Details, so there is no separate Role step.
         details ? ['details', 'Details', <Mail />, current?.name ?? 'Custom'] : ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
         // When adding someone, Pages are also picked on Details.
-        ...(details ? [] : [['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'] as [Section, string, ReactNode, string?]]),
+        ...(details ? [] : [navPages]),
         navSee, navDo,
       ];
 
@@ -477,7 +477,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
             <p className="muted truncate text-xs font-medium">{subtitle ?? 'Employee access'}</p>
             <p className="truncate text-sm font-semibold">{title}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-stone-300 text-stone-500 hover:bg-stone-100 md:hidden dark:border-stone-700"><X className="h-4 w-4" /></button>
+          <span className="md:hidden"><IconButton label="Close" onClick={onClose}><X /></IconButton></span>
         </div>
         <ul className="grid gap-1 px-2 pb-2 md:mt-3 md:block md:space-y-0.5 md:px-3 md:pb-3" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
           {nav.map(([id, label, icon, badge]) => (
@@ -512,24 +512,13 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                       ))}
                     </div>
                     <p className="label mt-5">Pages</p>
-                    {pages.length ? (
-                      <div role="group" aria-label="Pages" className="flex flex-wrap gap-2 sm:gap-3">
-                        {pages.length > 1 && (
-                          <PickTile on={allPages} onClick={() => onChange({ ...value, page_ids: allPages ? [] : pages.map((p) => p.id) })} label="All Pages"
-                            art={<span className="grid h-14 w-14 place-items-center rounded-full bg-stone-100 text-stone-500 dark:bg-stone-800"><Building2 className="h-6 w-6" /></span>} />
-                        )}
-                        {pages.map((p) => (
-                          <PickTile key={p.id} on={value.page_ids.includes(p.id)} onClick={() => togglePage(p.id)} label={p.name}
-                            art={p.picture_url ? <img src={p.picture_url} alt="" className="h-14 w-14 rounded-full object-cover" /> : <Avatar name={p.name} size={56} />} />
-                        ))}
-                      </div>
-                    ) : <p className="muted text-sm">Connect a Facebook Page first.</p>}
+                    <PageTiles pages={pages} value={value.page_ids} onChange={setPages} />
                   </div>
                 )}
               </>)}
 
               {tab === 'role' && (<>
-                <Head title="Role" hint="A role fills in privacy and permissions for you. Pages stay as they are. Pick one, then change anything you like." />
+                <Head title="Role" hint="A role fills in privacy and permissions for you. Pages change only if the role has its own. Pick one, then change anything you like." />
                 <div role="radiogroup" aria-label="Role" className="flex flex-wrap gap-2 sm:gap-3">
                   {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
                     <PickTile key={t.id} radio on={current?.id === t.id} onClick={() => apply(t)} label={t.name} title={roleHint(t)}
@@ -541,13 +530,13 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
 
               {tab === 'pages' && (<>
                 <Head title="Pages" hint={`Pick the Facebook Pages ${who ? `${who} works` : 'they work'} on. They only see chats from these Pages.`} />
-                {pages.length ? (
+                {pageTiles ? <PageTiles pages={pages} value={value.page_ids} onChange={setPages} /> : pages.length ? (
                   <div className="overflow-hidden rounded-xl border border-stone-200 dark:border-stone-800">
                     {pages.length > 1 && (
                       <label className="flex cursor-pointer items-center gap-3 border-b border-stone-200 bg-stone-50 px-4 py-3 dark:border-stone-800 dark:bg-stone-900/60">
                         <span className="grid h-9 w-9 place-items-center rounded-lg bg-surface text-stone-500 ring-1 ring-stone-200 dark:bg-stone-800 dark:ring-stone-700"><Building2 className="h-4 w-4" /></span>
                         <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">All Pages</span><span className="muted block text-xs">{value.page_ids.length} of {pages.length} turned on</span></span>
-                        <Toggle label="All Pages" on={allPages} onChange={() => onChange({ ...value, page_ids: allPages ? [] : pages.map((p) => p.id) })} />
+                        <Switch label="All Pages" on={allPages} onChange={() => onChange({ ...value, page_ids: allPages ? [] : pages.map((p) => p.id) })} />
                       </label>
                     )}
                     <ul className="divide-y divide-stone-100 dark:divide-stone-800">
@@ -556,13 +545,14 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                           <label className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-stone-50 dark:hover:bg-stone-900/50">
                             {p.picture_url ? <img src={p.picture_url} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" /> : <Avatar name={p.name} size={36} />}
                             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.name}</span>{p.category && <span className="muted block truncate text-xs">{p.category}</span>}</span>
-                            <Toggle label={p.name} on={value.page_ids.includes(p.id)} onChange={() => togglePage(p.id)} />
+                            <Switch label={p.name} on={value.page_ids.includes(p.id)} onChange={() => togglePage(p.id)} />
                           </label>
                         </li>
                       ))}
                     </ul>
                   </div>
                 ) : <p className="muted rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm dark:border-stone-700">Connect a Facebook Page first, then come back to give access.</p>}
+                {mode === 'role' && pages.length > 0 && <p className="muted text-sm">{pageNames.length ? 'Anyone you give this role gets these Pages.' : 'No Pages picked. People keep the Pages they already have.'}</p>}
               </>)}
 
               {tab === 'do' && (<>
@@ -583,7 +573,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                       </div>
                       <Collapse open={showDeps}>
                         <div className="mt-1 divide-y divide-stone-100 border-t border-stone-100 dark:divide-stone-800 dark:border-stone-800 [&>div]:py-2">
-                          {deps.map(([k, l, ic]) => <Row key={k} icon={ic} title={l} hint={EXTRA_HINT[k]}><Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} /></Row>)}
+                          {deps.map(([k, l, ic]) => <Row key={k} icon={ic} title={l} hint={EXTRA_HINT[k]}><Switch label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} /></Row>)}
                           {a.id === 'campaigns' && lvl !== 'off' && lvl !== 'results' && (
                             <div className="pt-2">
                               <p className="flex items-center gap-2 pt-2 text-sm font-semibold"><Gauge className="h-4 w-4 text-stone-400" />Sending limits</p>
@@ -603,7 +593,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                       <label key={k} className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 px-3 py-2 dark:border-stone-800">
                         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400 [&_svg]:h-3.5 [&_svg]:w-3.5">{ic}</span>
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{l}</span>
-                        <Toggle label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} />
+                        <Switch label={l} on={perm(k)} onChange={(v) => setPerm(k, v)} />
                       </label>
                     ))}
                   </div>
@@ -621,10 +611,10 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   <Row icon={<UserRound />} title="Name" hint={value.access.customer_name === 'mask' ? 'Only the first 2 letters, like “Je***** ******”, everywhere, even inside messages.' : 'The full name.'}>
                     <Segmented label="Customer name" value={value.access.customer_name} onChange={setA('customer_name')} options={[['show', 'Full'], ['mask', 'Partial']]} /></Row>
                   <Row icon={<ImageIcon />} title="Profile photo"><Segmented label="Profile photo" value={value.access.customer_photo} onChange={setA('customer_photo')} options={[['show', 'Show'], ['blur', 'Blur'], ['hide', 'Hide']]} /></Row>
-                  <Row icon={<Phone />} title="Phone number"><Toggle label="Phone number" on={value.access.show_phone} onChange={setA('show_phone')} /></Row>
-                  <Row icon={<Mail />} title="Email address"><Toggle label="Email address" on={value.access.show_email} onChange={setA('show_email')} /></Row>
-                  <Row icon={<StickyNote />} title="Notes" hint="Notes your team wrote about the customer."><Toggle label="Notes" on={perm('view_notes')} onChange={(v) => setPerm('view_notes', v)} /></Row>
-                  <Row icon={<Tags />} title="Labels"><Toggle label="Labels" on={perm('view_labels')} onChange={(v) => setPerm('view_labels', v)} /></Row>
+                  <Row icon={<Phone />} title="Phone number"><Switch label="Phone number" on={value.access.show_phone} onChange={setA('show_phone')} /></Row>
+                  <Row icon={<Mail />} title="Email address"><Switch label="Email address" on={value.access.show_email} onChange={setA('show_email')} /></Row>
+                  <Row icon={<StickyNote />} title="Notes" hint="Notes your team wrote about the customer."><Switch label="Notes" on={perm('view_notes')} onChange={(v) => setPerm('view_notes', v)} /></Row>
+                  <Row icon={<Tags />} title="Labels"><Switch label="Labels" on={perm('view_labels')} onChange={(v) => setPerm('view_labels', v)} /></Row>
                 </Group>
                 <Group title="Your Pages">
                   <Row icon={<Building2 />} title="Which Page a chat is for" hint={value.access.page_name === 'hide' ? 'Hidden, so they can’t tell which business the chat is for.' : value.access.page_name === 'mask' ? 'Only part of the Page name. Its photo and link are hidden.' : 'The Page name, photo and link.'}>
@@ -647,7 +637,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                 <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
                   <p className="text-sm font-semibold">{mode === 'role' ? 'This role can' : who ? `${who} can` : 'They can'}</p>
                   <ul className="mt-3 space-y-2.5 text-sm">
-                    {mode !== 'role' && <Sum icon={<Building2 />} label="Pages" value={pageNames.length ? (pageNames.length > 1 ? `${pageNames.length} Pages` : pageNames[0]) : 'None yet'} warn={!pageNames.length} />}
+                    <Sum icon={<Building2 />} label="Pages" value={pageNames.length ? (pageNames.length > 1 ? `${pageNames.length} Pages` : pageNames[0]) : mode === 'role' ? 'Not set' : 'None yet'} off={mode === 'role' && !pageNames.length} warn={mode !== 'role' && !pageNames.length} />
                     {AREAS.map((a) => <Sum key={a.id} icon={a.icon} label={a.title} value={LEVEL_WORD[areaLevel(a, value)]} off={areaLevel(a, value) === 'off'} />)}
                     <Sum icon={<SlidersHorizontal />} label="Extras" value={extrasOn ? `${extrasOn} on` : 'None'} off={!extrasOn} />
                     <Sum icon={<Eye />} label="Privacy" value={privacy?.label ?? 'Custom'} />
@@ -657,7 +647,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
             </aside>
 
             <div className="hidden shrink-0 flex-col items-center gap-1 md:flex">
-              <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full border-2 border-stone-300 text-stone-500 hover:border-stone-500 hover:text-stone-900 dark:border-stone-700 dark:hover:text-white"><X className="h-4 w-4" /></button>
+              <IconButton label="Close" onClick={onClose}><X /></IconButton>
               <span className="muted text-[11px] font-semibold">ESC</span>
             </div>
           </div>
@@ -740,7 +730,10 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
   const [sending, setSending] = useState(false);
   // Start every invite from "Inbox agent"; one Page is preselected when there is only one.
   useEffect(() => {
-    if (open && !setup && templates.data) setSetup({ ...setupFrom(templates.data.builtin[0] ?? templates.data.saved[0] ?? templates.data.hidden?.[0]), page_ids: pages.length === 1 ? [pages[0].id] : [] });
+    if (!open || setup || !templates.data) return;
+    const t = templates.data.builtin[0] ?? templates.data.saved[0] ?? templates.data.hidden?.[0];
+    const only = pages.length === 1 ? [pages[0].id] : [];
+    setSetup({ ...setupFrom(t), page_ids: t ? rolePages(t, only) : only });
   }, [open, templates.data, setup, pages]);
   const close = (link?: InviteLink) => { setF({ email: '', name: '' }); setSetup(null); setErr(null); onClose(link); };
   const send = async () => {
@@ -824,32 +817,33 @@ function RolePicker({ emp, templates, onClose, onNew, onEdit, onCustomize }: {
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const current = emp.access ? matchTemplate({ permissions: emp.permissions, access: emp.access, limits: emp.limits ?? {}, page_ids: [] }, templates) : undefined;
+  const current = emp.access ? matchTemplate({ permissions: emp.permissions, access: emp.access, limits: emp.limits ?? {}, page_ids: emp.page_ids }, templates) : undefined;
   const first = (emp.name || emp.email).split(' ')[0];
   const all = [...(templates.data?.builtin ?? []), ...(templates.data?.saved ?? [])];
   const pick = async (t: Template) => {
     if (busy) return;
-    if (current?.id === t.id) return onClose();
+    const page_ids = rolePages(t, emp.page_ids);
+    if (current?.id === t.id && sameSet(page_ids, emp.page_ids)) return onClose();
     setErr(null); setBusy(t.id);
     try {
-      await api.put(`/api/team/employees/${emp.id}`, { permissions: t.permissions, access: t.access, limits: cleanLimits(t.limits ?? {}) });
+      await api.put(`/api/team/employees/${emp.id}`, { permissions: t.permissions, access: t.access, limits: cleanLimits(t.limits ?? {}), ...(t.page_ids?.length ? { page_ids } : {}) });
       onClose(true);
     } catch (e: any) { setErr(e.message); setBusy(null); }
   };
   return (
     <Modal open onClose={() => onClose()} title={`Role for ${emp.name || emp.email}`}>
       {!templates.data ? <Spinner /> : (
-        <ul className="-mx-2 space-y-0.5">
+        <ul className="space-y-2">
           {all.map((t) => {
             const on = current?.id === t.id;
             return (
-              <li key={t.id} className={`group flex items-center gap-1 rounded-xl pr-1 transition-colors ${on ? 'bg-brand-50/70 dark:bg-brand-500/10' : 'hover:bg-stone-50 dark:hover:bg-stone-900'}`}>
-                <button type="button" onClick={() => pick(t)} aria-pressed={on} disabled={!!busy} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left">
+              <li key={t.id} className={`flex items-center gap-1 pr-2 ${pickClass(on)}`}>
+                <button type="button" onClick={() => pick(t)} aria-pressed={on} disabled={!!busy} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-left">
                   <RoleAvatar icon={t.icon} color={t.color} image={t.image} size={36} />
                   <span className="min-w-0 flex-1 text-sm font-medium">{t.name}</span>
-                  {busy === t.id ? <Spinner /> : on && <Check className="h-4 w-4 text-brand-600" />}
+                  {busy === t.id ? <Loader2 className="h-5 w-5 animate-spin text-brand-600" /> : <PickMark on={on} />}
                 </button>
-                {!t.builtin && <IconBtn title={`Edit role ${t.name}`} onClick={() => onEdit(t)}><Pencil /></IconBtn>}
+                {!t.builtin && <IconButton label={`Edit role ${t.name}`} onClick={() => onEdit(t)}><Pencil /></IconButton>}
               </li>
             );
           })}
@@ -858,7 +852,7 @@ function RolePicker({ emp, templates, onClose, onNew, onEdit, onCustomize }: {
       {!current && emp.access && <p className="mt-3 rounded-lg bg-stone-50 px-3 py-2 text-xs dark:bg-stone-900"><b className="font-medium">{first} has custom access</b> <span className="muted">that doesn’t match a role.</span></p>}
       <ErrorNote error={err} />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 pt-4 dark:border-stone-800">
-        <button type="button" onClick={onCustomize} className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900 dark:text-stone-300 dark:hover:text-white">
+        <button type="button" onClick={onCustomize} className="link">
           <SlidersHorizontal className="h-4 w-4" />Customize {first}’s access
         </button>
         <Button variant="secondary" onClick={onNew}><Plus className="h-4 w-4" />New role</Button>
@@ -875,8 +869,8 @@ function roleHint(t: Template) {
   return on.length ? on.map(([a, l]) => `${a.title}: ${LEVEL_WORD[l]}`).join(' · ') : 'No access';
 }
 
-/** Create or edit a role in the full settings screen: name and avatar first, then privacy and permissions. */
-function RoleEditor({ role, templates, onClose }: { role?: Template; templates: ReturnType<typeof useTemplates>; onClose: (saved?: Template) => void }) {
+/** Create or edit a role in the full settings screen: Pages, privacy and permissions, then its name and avatar. */
+function RoleEditor({ role, pages, templates, onClose }: { role?: Template; pages: any[]; templates: ReturnType<typeof useTemplates>; onClose: (saved?: Template) => void }) {
   const none = [...(templates.data?.builtin ?? []), ...(templates.data?.hidden ?? [])].find((t) => t.id === 'none') ?? templates.data?.builtin[0];
   const [name, setName] = useState(role?.name ?? '');
   const [icon, setIcon] = useState(role?.icon && ANIMALS[role.icon] ? role.icon : 'cat');
@@ -890,21 +884,21 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
     if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setErr('Pick a PNG, JPEG or WebP picture.'); return; }
     try { setCrop(await loadPicture(f)); setErr(null); } catch { setErr('That picture couldn’t be read. Try another one.'); }
   };
-  const [setup, setSetup] = useState<Setup>(() => ({ ...setupFrom(role ?? none), page_ids: [] }));
+  const [setup, setSetup] = useState<Setup>(() => ({ ...setupFrom(role ?? none), page_ids: role?.page_ids ?? [] }));
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const save = async () => {
     if (!name.trim()) { setErr('Give the role a name.'); return; }
     setErr(null); setSaving(true);
     try {
-      const body = { name: name.trim(), icon, color, image, image_source: image ? source : null, permissions: setup.permissions, access: setup.access, limits: cleanLimits(setup.limits) };
+      const body = { name: name.trim(), icon, color, image, image_source: image ? source : null, permissions: setup.permissions, access: setup.access, limits: cleanLimits(setup.limits), page_ids: setup.page_ids };
       const r: any = role ? await api.put(`/api/team/templates/${role.id}`, body) : await api.post('/api/team/templates', body);
       await templates.reload();
       onClose(r);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   };
   return (
-    <AccessScreen open mode="role" title={name.trim() || (role ? role.name : 'New role')} subtitle={role ? 'Edit role' : 'New role'} value={setup} onChange={setSetup} pages={[]} templates={templates}
+    <AccessScreen open mode="role" pageTiles={!role} title={name.trim() || (role ? role.name : 'New role')} subtitle={role ? 'Edit role' : 'New role'} value={setup} onChange={setSetup} pages={pages} templates={templates}
       onClose={() => onClose()}
       details={(
         <div className="max-w-xl space-y-6">
@@ -947,7 +941,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
               ))}
             </div>
           </div>
-          <p className="muted text-sm">You can still change one person’s privacy or permissions later with Customize.</p>
+          <p className="muted text-sm">You can still change one person’s Pages, privacy or permissions later with Customize.</p>
         </div>
       )}
       footer={(
@@ -990,14 +984,14 @@ function SavedTemplates({ templates, onNew, onEdit }: { templates: ReturnType<ty
               </button>
               {asking === `menu:${t.id}` && (
                 <span className="anim-drop mt-1 flex gap-1">
-                  {!t.builtin && <IconBtn title={`Edit role ${t.name}`} onClick={() => { setAsking(null); onEdit(t); }}><Pencil /></IconBtn>}
-                  <IconBtn title={`Delete role ${t.name}`} danger onClick={() => setAsking(t.id)}><Trash2 /></IconBtn>
+                  {!t.builtin && <IconButton label={`Edit role ${t.name}`} onClick={() => { setAsking(null); onEdit(t); }}><Pencil /></IconButton>}
+                  <IconButton label={`Delete role ${t.name}`} danger onClick={() => setAsking(t.id)}><Trash2 /></IconButton>
                 </span>
               )}
               {asking === t.id && (
                 <span className="anim-drop mt-1 flex flex-col items-center gap-1">
-                  <button type="button" disabled={busy} onClick={() => remove(t)} className="h-8 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-60">{busy ? 'Deleting…' : 'Delete'}</button>
-                  <button type="button" onClick={() => setAsking(null)} className="muted text-xs hover:underline">Keep</button>
+                  <Button size="sm" variant="danger" loading={busy} onClick={() => remove(t)}>Delete</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>Keep</Button>
                 </span>
               )}
             </div>
@@ -1012,7 +1006,7 @@ function SavedTemplates({ templates, onNew, onEdit }: { templates: ReturnType<ty
       </div>
       {hidden.length > 0 && (
         <p className="muted flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-stone-100 px-5 py-3 text-xs dark:border-stone-800">Removed:
-          {hidden.map((t) => <button key={t.id} type="button" onClick={() => restore(t)} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline dark:text-brand-200"><Plus className="h-3.5 w-3.5" />Bring back {t.name}</button>)}
+          {hidden.map((t) => <button key={t.id} type="button" onClick={() => restore(t)} className="link text-xs"><Plus className="h-3.5 w-3.5" />Bring back {t.name}</button>)}
         </p>
       )}
       {err && <div className="px-5 pb-3"><ErrorNote error={err} /></div>}
@@ -1026,7 +1020,7 @@ function RemoveModal({ emp, others, onClose }: { emp: any; others: any[]; onClos
   return (
     <Modal open onClose={onClose} title={`Remove ${emp.name || emp.email}?`}>
       <p className="text-sm">They lose access now. Chats and history stay. Their scheduled campaigns are cancelled.</p>
-      {emp.assigned_leads > 0 && <Field label={`Give their ${emp.assigned_leads} chat(s) to`}><select className="input" value={to} onChange={(e) => setTo(e.target.value)}><option value="">Leave unassigned</option>{others.map((o) => <option key={o.id} value={o.id}>{o.name || o.email}</option>)}</select></Field>}
+      {emp.assigned_leads > 0 && <Field label={`Give their ${emp.assigned_leads} chat(s) to`}><Select value={to} onChange={(e) => setTo(e.target.value)}><option value="">Leave unassigned</option>{others.map((o) => <option key={o.id} value={o.id}>{o.name || o.email}</option>)}</Select></Field>}
       <div className="mt-3"><ErrorNote error={err} /></div>
       <div className="mt-4 flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="danger" onClick={async () => { try { await api.del(`/api/team/employees/${emp.id}`, { reassign_to: to || null }); onClose(); } catch (e: any) { setErr(e.message); } }}><Trash2 className="h-4 w-4" />Remove</Button></div>
     </Modal>

@@ -1,10 +1,10 @@
 import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Copy, Download, Eye, LibraryBig, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Check, Copy, Download, Eye, LibraryBig, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Badge, Button, Empty, ErrorNote, Loading, Modal, PageHeader, Pop, Presence, SlideTabs, Spinner, statusTone, useDismiss } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Loading, Modal, PageHeader, PickCard, Pop, Presence, SearchBox, SlideTabs, Spinner, statusTone, TabCount, useDismiss } from '../../components/ui';
 import { CHIP } from '../../components/MessageEditor';
 import { fillsItself, fmt, PERSON_TAGS, renderTemplate, templateTitle, toDraft } from '../../lib/format';
 import { NewTemplate, type Draft } from './NewTemplate';
@@ -49,18 +49,12 @@ function Body({ t }: { t: any }) {
   })}</>;
 }
 
-const pill = (on: boolean) => `inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-600 ${on ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200' : 'border-stone-300 hover:border-stone-400 dark:border-stone-700 dark:hover:border-stone-600'}`;
-
 function Topics({ items, value, onChange }: { items: { name: string; n?: number }[]; value: string; onChange: (v: string) => void }) {
   return (
-    <div className="-my-1 flex min-w-0 gap-2 overflow-x-auto py-1 [scrollbar-width:none]">
-      {items.map((i) => <button key={i.name} type="button" aria-pressed={value === i.name} onClick={() => onChange(i.name)} className={pill(value === i.name)}>{i.name}{i.n != null && ` ${i.n}`}</button>)}
+    <div className="-m-1 min-w-0 overflow-x-auto p-1 [scrollbar-width:none]">
+      <SlideTabs label="Topic" value={value} onChange={onChange} items={items.map((i) => ({ value: i.name, label: <>{i.name}<TabCount n={i.n} /></> }))} />
     </div>
   );
-}
-
-function SearchBox({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
-  return <div className="relative"><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" /><input type="search" className="input !pl-9" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} /></div>;
 }
 
 export function Library() {
@@ -102,7 +96,7 @@ export function Library() {
       {all.length > 0 && (
         <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <Topics value={on} onChange={setTopic} items={[{ name: 'All', n: all.length }, ...topics]} />
-          <div className="shrink-0 lg:w-72"><SearchBox value={find} onChange={setFind} label="Search templates" /></div>
+          <SearchBox className="shrink-0 lg:w-72" value={find} onChange={setFind} label="Search templates" />
         </div>
       )}
       {err && <div className="mb-4"><ErrorNote error={err} /></div>}
@@ -117,7 +111,7 @@ export function Library() {
                   <p className="truncate text-sm font-semibold">{f.title}</p>
                   <p className="muted truncate text-xs" title={f.pages.join(', ')}>{f.draft ? 'Not sent to Meta yet' : f.pages.length > 1 ? `${f.pages.length} Pages` : f.pages[0]}{f.messages.length > 1 && `, ${f.messages.length} messages`}</p>
                 </div>
-                <Badge tone={statusTone(f.status)}><span className="whitespace-nowrap">{STATUS[f.status]}</span></Badge>
+                <Badge tone={statusTone(f.status)}>{STATUS[f.status]}</Badge>
               </div>
               <p className="mt-3 flex-1 whitespace-pre-wrap break-words rounded-lg bg-stone-50 p-3 text-sm leading-relaxed dark:bg-stone-800/60"><Body t={f.messages[0]} /></p>
               {f.missing.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Not approved: {f.missing.join(', ')}.{f.reason && ` ${f.reason}`}</p>}
@@ -137,7 +131,7 @@ export function Library() {
       )}
       <ReadyMade open={browse} onClose={() => setBrowse(false)} onAdded={reload} />
       <NewTemplate open={create} copy={copy} onClose={() => setCreate(false)} onSent={() => { setCreate(false); setTopic('All'); setFind(''); reload(); }} />
-      <PagePicker open={importOpen} onClose={() => setImportOpen(false)} onPick={async (id) => { const r = await api.post('/api/templates/import', { page_id: id }); alert(r.imported === 1 ? 'Imported 1 template.' : `Imported ${r.imported} templates.`); setImportOpen(false); reload(); }} />
+      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onPick={async (id) => { const r = await api.post('/api/templates/import', { page_id: id }); alert(r.imported === 1 ? 'Imported 1 template.' : `Imported ${r.imported} templates.`); setImportOpen(false); reload(); }} />
       <Presence>{preview && <Preview f={preview} onClose={() => setPreview(null)} />}</Presence>
     </div>
   );
@@ -150,7 +144,7 @@ function CardMenu({ title, onDuplicate, onEdit, onRemove }: { title: string; onD
   const pick = (go: () => void) => () => { setOpen(false); go(); };
   return (
     <div ref={ref} className="relative ml-auto">
-      <button type="button" aria-label={`More for ${title}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className={`rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-stone-800 ${open ? 'bg-stone-100 dark:bg-stone-800' : ''}`}><MoreHorizontal className="h-4 w-4" /></button>
+      <IconButton label={`More for ${title}`} on={open} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal /></IconButton>
       <Pop open={open} role="menu" className="card absolute right-0 top-full z-20 mt-1.5 w-52 origin-top-right p-1.5 shadow-lg">
         <button type="button" role="menuitem" onClick={pick(onDuplicate)} className={item}><Copy className="h-4 w-4 text-stone-400" />Duplicate</button>
         <button type="button" role="menuitem" onClick={pick(onEdit)} className={item}><Pencil className="h-4 w-4 text-stone-400" />Edit as a copy</button>
@@ -179,7 +173,7 @@ function Preview({ f, onClose }: { f: Family; onClose: () => void }) {
   );
 }
 
-function PagePicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (id: string) => Promise<void> }) {
+function ImportModal({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (id: string) => Promise<void> }) {
   const pages = useApi<any[]>(open ? '/api/pages' : null);
   const [sel, setSel] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -188,7 +182,7 @@ function PagePicker({ open, onClose, onPick }: { open: boolean; onClose: () => v
     <Modal open={open} onClose={onClose} title="Import templates from a Page">
       <div className="space-y-2">
         {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
-          <label key={p.id} className="flex items-center gap-3 rounded-lg border border-stone-200 p-3 dark:border-stone-700"><input type="radio" name="pp" checked={sel === p.id} onChange={() => setSel(p.id)} />{p.name}</label>
+          <PickCard key={p.id} name="import-page" on={sel === p.id} onPick={() => setSel(p.id)} className="!p-3"><Avatar name={p.name} src={p.picture_url} size={32} /><span className="truncate text-sm font-medium">{p.name}</span></PickCard>
         ))}
         <ErrorNote error={err} />
         <div className="flex justify-end pt-2"><Button loading={busy} disabled={!sel} onClick={async () => { setBusy(true); setErr(null); try { await onPick(sel!); setSel(null); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }}>Import templates</Button></div>

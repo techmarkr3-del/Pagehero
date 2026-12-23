@@ -5,7 +5,7 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { useListMotion } from '../../lib/motion';
-import { Button, Card, Empty, ErrorNote, Loading, PageHeader, Spinner } from '../../components/ui';
+import { Button, Card, Empty, ErrorNote, LabelChip, Loading, PageHeader, Spinner } from '../../components/ui';
 
 const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#64748b'];
 
@@ -46,7 +46,7 @@ export function Labels() {
                   </>
                 ) : (
                   <>
-                    <span className="rounded-full px-2.5 py-1 text-xs font-semibold text-white" style={{ background: l.color }}>{l.name}</span>
+                    <LabelChip color={l.color}>{l.name}</LabelChip>
                     <Link to={`/leads?label_id=${l.id}`} className="muted text-sm hover:text-brand-600">{l.lead_count} lead{l.lead_count === 1 ? '' : 's'} →</Link>
                     {can('manage_labels') && <div className="ml-auto flex gap-1"><Button size="sm" variant="ghost" onClick={() => setEdit(l)}>Edit</Button><Button size="sm" variant="ghost" onClick={() => remove(l)}>Delete</Button></div>}
                   </>

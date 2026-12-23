@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { q, one, tx } from '../db.js';
+import { q, one, tx, type Queryable } from '../db.js';
 import { parse, uuid, z, pageQuery } from '../lib/validate.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { ALL_PERMISSIONS, ADMIN_ONLY, PERMISSIONS, PRESETS, type Permission } from '../lib/permissions.js';
@@ -240,8 +240,20 @@ const templateBody = z.object({ name: z.string().trim().min(1).max(60), permissi
   // The app resizes pictures to 128px before upload, so a real one is a few KB.
   image: dataImage(40_000).nullable().default(null),
   // The uploaded picture before cropping (at most 512px), kept so it can be cropped again later.
-  image_source: dataImage(150_000).nullable().default(null) });
-const TEMPLATE_COLS = 'id, name, permissions, access, limits, icon, color, image, image_source, updated_at';
+  image_source: dataImage(150_000).nullable().default(null),
+  // Left out (e.g. by a tab opened before roles had Pages): the role's Pages stay as they are.
+  page_ids: z.array(uuid).max(200).optional() });
+const TEMPLATE_COLS = `id, name, permissions, access, limits, icon, color, image, image_source, updated_at,
+  COALESCE((SELECT json_agg(tp.page_id) FROM access_template_pages tp WHERE tp.template_id=access_templates.id), '[]') AS page_ids`;
+
+/** Replaces a role's Pages and returns them, or keeps the ones it has when none were sent. */
+async function saveTemplatePages(db: Queryable, row: { id: string; page_ids: string[] }, ids?: string[]) {
+  if (!ids) return row.page_ids;
+  const pages = [...new Set(ids)];
+  await q('DELETE FROM access_template_pages WHERE template_id=$1', [row.id], db);
+  for (const p of pages) await q('INSERT INTO access_template_pages VALUES ($1,$2)', [row.id, p], db);
+  return pages;
+}
 
 team.get('/templates', async (req, res) => {
   const saved = await q(`SELECT ${TEMPLATE_COLS} FROM access_templates WHERE tenant_id=$1 ORDER BY lower(name)`, [req.actor!.tenantId]);
@@ -269,12 +281,16 @@ team.post('/templates', async (req, res) => {
   const a = req.actor!;
   const b = parse(templateBody, req.body);
   if (BUILTIN_TEMPLATES.some((t) => t.name.toLowerCase() === b.name.toLowerCase())) throw conflict(`"${b.name}" is a built-in template. Choose another name.`);
+  if (b.page_ids) await validPages(a.tenantId, b.page_ids);
   const existing = await one('SELECT id FROM access_templates WHERE tenant_id=$1 AND lower(name)=lower($2)', [a.tenantId, b.name]);
-  const row = await one(`INSERT INTO access_templates (tenant_id, name, permissions, access, limits, icon, color, image, image_source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+  const row = await tx(async (db) => {
+    const t = await one(`INSERT INTO access_templates (tenant_id, name, permissions, access, limits, icon, color, image, image_source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
       ON CONFLICT (tenant_id, lower(name)) DO UPDATE SET name=EXCLUDED.name, permissions=EXCLUDED.permissions, access=EXCLUDED.access, limits=EXCLUDED.limits,
         icon=EXCLUDED.icon, color=EXCLUDED.color, image=EXCLUDED.image, image_source=EXCLUDED.image_source, updated_at=now()
       RETURNING ${TEMPLATE_COLS}`,
-    [a.tenantId, b.name, JSON.stringify(cleanPermissions(b.permissions)), JSON.stringify(b.access), JSON.stringify(b.limits), b.icon, b.color, b.image, b.image_source]);
+    [a.tenantId, b.name, JSON.stringify(cleanPermissions(b.permissions)), JSON.stringify(b.access), JSON.stringify(b.limits), b.icon, b.color, b.image, b.image_source], db);
+    return { ...t, page_ids: await saveTemplatePages(db, t, b.page_ids) };
+  });
   await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: existing ? 'access_template.updated' : 'access_template.created', resourceType: 'access_template', resourceId: row.id, metadata: { name: b.name }, req });
   res.status(existing ? 200 : 201).json({ ...row, builtin: false, updated: !!existing });
 });
@@ -287,9 +303,13 @@ team.put('/templates/:id', async (req, res) => {
   if (BUILTIN_TEMPLATES.some((t) => t.name.toLowerCase() === b.name.toLowerCase())) throw conflict(`"${b.name}" is a built-in template. Choose another name.`);
   const clash = await one('SELECT id FROM access_templates WHERE tenant_id=$1 AND lower(name)=lower($2) AND id::text<>$3', [a.tenantId, b.name, req.params.id]);
   if (clash) throw conflict(`You already have a role called "${b.name}".`);
-  const row = await one(`UPDATE access_templates SET name=$3, permissions=$4, access=$5, limits=$6, icon=$7, color=$8, image=$9, image_source=$10, updated_at=now()
+  if (b.page_ids) await validPages(a.tenantId, b.page_ids);
+  const row = await tx(async (db) => {
+    const t = await one(`UPDATE access_templates SET name=$3, permissions=$4, access=$5, limits=$6, icon=$7, color=$8, image=$9, image_source=$10, updated_at=now()
       WHERE id::text=$1 AND tenant_id=$2 RETURNING ${TEMPLATE_COLS}`,
-    [req.params.id, a.tenantId, b.name, JSON.stringify(cleanPermissions(b.permissions)), JSON.stringify(b.access), JSON.stringify(b.limits), b.icon, b.color, b.image, b.image_source]);
+    [req.params.id, a.tenantId, b.name, JSON.stringify(cleanPermissions(b.permissions)), JSON.stringify(b.access), JSON.stringify(b.limits), b.icon, b.color, b.image, b.image_source], db);
+    return t && { ...t, page_ids: await saveTemplatePages(db, t, b.page_ids) };
+  });
   if (!row) throw notFound('Template not found');
   await audit({ tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: 'access_template.updated', resourceType: 'access_template', resourceId: row.id, metadata: { name: b.name }, req });
   res.json({ ...row, builtin: false, updated: true });

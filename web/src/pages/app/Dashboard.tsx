@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowDownRight, ArrowUpRight, Building2, ChevronDown, Layers, Megaphone, Search, Table2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Building2, Megaphone, Table2 } from 'lucide-react';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, Loading, StatusBadge, useDismiss, usePageTitle, usePresence } from '../../components/ui';
+import { Avatar, ButtonLink, Card, Empty, IconButton, Loading, StatusBadge, usePageTitle } from '../../components/ui';
+import { PagePicker } from '../../components/PagePicker';
 import { MessageChart } from '../../components/MessageChart';
 import { DateRange, fromYmd, type Dates } from '../../components/DateRange';
 import { ago, fmt } from '../../lib/format';
@@ -57,14 +58,14 @@ export function Dashboard() {
         <h1 className="flex-1 text-xl font-medium tracking-[-0.01em] md:flex-none">Dashboard</h1>
         {data.pages.length > 0 && (
           <div className="order-last w-full min-w-0 md:order-none md:w-auto md:flex-1">
-            <PagePicker pages={data.pages} value={page} onChange={setPage} />
+            <PagePicker className="md:max-w-72" pages={data.pages} value={page} onChange={setPage} />
           </div>
         )}
         <DateRange value={dates} onChange={setDates} range={range} onRange={(r) => { setRange(r); if (dates) setDates(null); }}
           ranges={(['day', 'week', 'month'] as const).map((r) => ({ value: r, label: `Last ${RANGE_TEXT[r]}` }))} />
       </div>
       {data.pages.length === 0 ? (
-        <Card><Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body={can('connect_pages') ? 'Connect a Facebook Page to see its numbers here.' : 'Ask your admin to give you a Page.'} action={can('connect_pages') && <Link to="/pages"><Button>Connect a Page</Button></Link>} /></Card>
+        <Card><Empty icon={<Building2 className="h-5 w-5" />} title="No Pages yet" body={can('connect_pages') ? 'Connect a Facebook Page to see its numbers here.' : 'Ask your admin to give you a Page.'} action={can('connect_pages') && <ButtonLink to="/pages">Connect a Page</ButtonLink>} /></Card>
       ) : (
         <div className={`min-w-0 space-y-4 transition-opacity duration-200 ${stale ? 'opacity-50' : ''}`}>
             {/* One slim strip of headline numbers. Reply rate and times have their own row below. */}
@@ -77,14 +78,14 @@ export function Dashboard() {
             <div className={`grid gap-4 ${waiting?.total ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''}`}>
               <Card title="Messages over time" actions={<div className="flex items-center gap-4 text-xs">
                 {stats.received && <Key color="var(--chart-in)">Received</Key>}<Key color="var(--chart-out)">Sent</Key>
-                <button onClick={() => setTable(!table)} aria-pressed={table} title={table ? 'Show chart' : 'Show as table'} aria-label={table ? 'Show chart' : 'Show as table'} className={`rounded p-1 hover:bg-stone-100 dark:hover:bg-stone-800 ${table ? 'text-brand-600' : 'text-stone-400'}`}><Table2 className="h-4 w-4" /></button>
+                <IconButton label={table ? 'Show chart' : 'Show as table'} on={table} aria-pressed={table} onClick={() => setTable(!table)}><Table2 /></IconButton>
               </div>}>
                 <MessageChart series={data.series} step={data.step} showReceived={!!stats.received} table={table} />
               </Card>
               {/* With nobody waiting, the chart gets the whole row. */}
               {waiting?.total > 0 && (
                 <Card title={<>Waiting for a reply <span className="muted ml-1 font-normal tabular-nums">{fmt(waiting.total)}</span></>} pad={false}
-                  actions={<button onClick={() => openChats(data.page_id ?? undefined)} className="text-xs font-medium text-brand-600">Open chats</button>}>
+                  actions={<button onClick={() => openChats(data.page_id ?? undefined)} className="link">Open chats</button>}>
                     <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                       {waiting.items.map((l: any) => (
                         <li key={l.id}><Link to={`/inbox?lead=${l.id}`} onClick={() => localStorage.removeItem('chatPage')} className="flex h-[54px] items-center gap-3 px-4 hover:bg-stone-50 dark:hover:bg-stone-800/60">
@@ -100,16 +101,16 @@ export function Dashboard() {
             {lower > 0 && (
               <div className={`grid items-start gap-4 ${lower > 1 ? 'xl:grid-cols-2' : ''}`}>
                 {campaigns && (
-                  <Card title={dates ? 'Campaigns created in this period' : 'Latest campaigns'} pad={false} actions={<Link to="/campaigns" className="text-xs font-medium text-brand-600">All campaigns</Link>}>
+                  <Card title={dates ? 'Campaigns created in this period' : 'Latest campaigns'} pad={false} actions={<Link to="/campaigns" className="link">All campaigns</Link>}>
                     {campaigns.length === 0 ? (
-                      <p className="flex items-center gap-3 px-5 py-4 text-sm"><Megaphone className="h-4 w-4 text-stone-400" /><span className="muted flex-1">{dates ? 'No campaigns in this period.' : 'No campaigns yet.'}</span>{can('create_campaigns') && <Link to="/campaigns/new" className="font-medium text-brand-600">Create one</Link>}</p>
+                      <p className="flex items-center gap-3 px-5 py-4 text-sm"><Megaphone className="h-4 w-4 text-stone-400" /><span className="muted flex-1">{dates ? 'No campaigns in this period.' : 'No campaigns yet.'}</span>{can('create_campaigns') && <Link to="/campaigns/new" className="link">Create one</Link>}</p>
                     ) : (
                       <ul className="divide-y divide-stone-100 dark:divide-stone-800">{campaigns.map((c: any) => <CampaignRow key={c.id} c={c} />)}</ul>
                     )}
                   </Card>
                 )}
                 {team && (
-                  <Card title="Team reply times" pad={false} actions={<Link to="/employees" className="text-xs font-medium text-brand-600">Manage team</Link>}>
+                  <Card title="Team reply times" pad={false} actions={<Link to="/employees" className="link">Manage team</Link>}>
                     <table className="w-full text-sm">
                       <thead><tr className="border-b border-stone-100 text-left text-xs text-stone-500 dark:border-stone-800">
                         <th className="px-5 py-2 font-medium">Person</th><th className="px-2 py-2 text-right font-medium">Replies</th>
@@ -174,45 +175,6 @@ function ReplySpeed({ r, before }: { r: any; before: string }) {
         </ul>
       </div>
     </section>
-  );
-}
-
-/** Pick one Page, or all of them: a button with the current Page that opens a list of pictures and names. */
-export function PagePicker({ pages, value, onChange }: { pages: any[]; value: string; onChange: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [term, setTerm] = useState('');
-  const close = () => { setOpen(false); setTerm(''); };
-  const box = useDismiss(open, close);
-  const panel = usePresence(open);
-  const shown = pages.filter((p) => p.name.toLowerCase().includes(term.trim().toLowerCase()));
-  const current = pages.find((p) => p.id === value);
-  const all = (size: string) => <span className={`grid shrink-0 place-items-center rounded-full bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-300 ${size}`}><Layers className="h-4 w-4" /></span>;
-  const count = (n: number) => n > 0 && <span title={`${n} unread`} className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold tabular-nums text-white">{n > 99 ? '99+' : n}</span>;
-  const row = (id: string, picture: ReactNode, name: string, unread: number, off = false) => (
-    <button key={id} aria-pressed={value === id} onClick={() => { onChange(id); close(); }}
-      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors ${value === id ? 'bg-brand-50 dark:bg-brand-500/15' : 'hover:bg-stone-100 dark:hover:bg-stone-800'}`}>
-      {picture}<span className="min-w-0 flex-1"><span className="block truncate" title={name}>{name}</span>{off && <span className="muted block text-xs font-normal">Disconnected</span>}</span>{count(unread)}
-    </button>
-  );
-  return (
-    <div className="relative min-w-0 md:max-w-72" ref={box}>
-      <button onClick={() => (open ? close() : setOpen(true))} aria-expanded={open} aria-label={`Page: ${current?.name ?? 'All Pages'}`}
-        className="flex h-10 w-full items-center gap-2.5 rounded-xl border border-stone-200 bg-surface pl-1.5 pr-3 text-left text-sm font-medium shadow-sm transition-colors hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800">
-        {current ? <Avatar name={current.name} src={current.picture_url} size={28} /> : all('h-7 w-7')}
-        <span className="min-w-0 flex-1 truncate">{current?.name ?? 'All Pages'}</span>
-        <ChevronDown className={`h-4 w-4 shrink-0 text-stone-400 transition-transform duration-200 ease-out ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {panel.shown && (
-        <div className={`absolute left-0 top-full z-20 mt-2 w-full min-w-72 origin-top-left rounded-2xl border border-stone-200/70 bg-surface p-2 shadow-xl shadow-stone-900/10 dark:border-stone-800 dark:bg-stone-900 dark:shadow-black/40 ${panel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
-          {pages.length > 7 && <label className="relative mb-1 block"><Search className="absolute left-3 top-2.5 h-4 w-4 text-stone-400" /><input autoFocus aria-label="Find a Page" className="input !pl-9" placeholder="Find a Page" value={term} onChange={(e) => setTerm(e.target.value)} /></label>}
-          <div className="max-h-80 space-y-0.5 overflow-y-auto">
-            {!term && row('', all('h-9 w-9'), 'All Pages', pages.reduce((t, p) => t + p.unread, 0))}
-            {shown.map((p) => row(p.id, <Avatar name={p.name} src={p.picture_url} size={36} />, p.name, p.unread, p.status === 'revoked'))}
-            {shown.length === 0 && <p className="muted px-3 py-2 text-sm">No Page with that name.</p>}
-          </div>
-        </div>
-      )}
-    </div>
   );
 }
 

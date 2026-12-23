@@ -1,25 +1,49 @@
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Loader2, Lock } from 'lucide-react';
-import { initials } from '../lib/format';
+import { Check, ChevronDown, X, Loader2, Lock, Search } from 'lucide-react';
+import { fmt, initials } from '../lib/format';
 import { AnimalAvatar, parseAnimal } from './animals';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'facebook';
 const variants: Record<Variant, string> = {
   primary: 'bg-brand-600 text-white hover:bg-brand-700 dark:text-stone-950',
   secondary: 'border border-stone-300 bg-surface hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800',
   ghost: 'hover:bg-stone-100 dark:hover:bg-stone-800',
   danger: 'bg-rose-600 text-white hover:bg-rose-700',
+  facebook: 'bg-[#1877F2] text-white hover:bg-[#166fe5]',
 };
+type Size = 'sm' | 'md';
+const buttonClass = (variant: Variant, size: Size, more: string) => `inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-[background-color,border-color,color,opacity,scale] duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'h-8 px-3 text-xs' : 'h-9 px-4 text-sm'} ${variants[variant]} ${more}`;
 
 export function Button({ variant = 'primary', loading, className = '', children, size = 'md', ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; size?: 'sm' | 'md' }) {
+  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; size?: Size }) {
   return (
-    <button {...rest} disabled={rest.disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[background-color,border-color,color,opacity,scale] duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'h-8 px-3 text-xs' : 'h-9 px-4 text-sm'} ${variants[variant]} ${className}`}>
+    <button {...rest} disabled={rest.disabled || loading} className={buttonClass(variant, size, className)}>
       {loading && <Loader2 className="h-4 w-4 animate-spin" />}{children}
     </button>
   );
+}
+
+/** A link that looks like a Button. `to` goes to a screen of the app, `href` anywhere else. */
+export function ButtonLink({ to, href, variant = 'primary', size = 'md', className = '', children, onClick }:
+  { to?: string; href?: string; variant?: Variant; size?: Size; className?: string; children: ReactNode; onClick?: () => void }) {
+  const cls = buttonClass(variant, size, className);
+  return to ? <Link to={to} onClick={onClick} className={cls}>{children}</Link> : <a href={href} onClick={onClick} className={cls}>{children}</a>;
+}
+
+const iconButton = (on?: boolean, danger?: boolean, more = '') => `relative grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors after:absolute after:-inset-1 focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-40 sm:after:hidden [&_svg]:h-4 [&_svg]:w-4 ${on
+  ? 'bg-stone-100 text-stone-900 dark:bg-stone-800 dark:text-white'
+  : `text-stone-500 dark:text-stone-400 ${danger ? 'hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400' : 'hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-800 dark:hover:text-white'}`} ${more}`;
+
+/** A 32px square button with only an icon. `label` is its tooltip and what screen readers say. On phones it takes taps a little outside its edge. */
+export function IconButton({ label, on, danger, className, children, ...rest }:
+  Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & { label: string; on?: boolean; danger?: boolean }) {
+  return <button type="button" title={label} aria-label={label} {...rest} className={iconButton(on, danger, className)}>{children}</button>;
+}
+
+/** An IconButton that opens another site. */
+export function IconLink({ label, href, children }: { label: string; href: string; children: ReactNode }) {
+  return <a href={href} target="_blank" rel="noreferrer" title={label} aria-label={label} className={iconButton()}>{children}</a>;
 }
 
 const tones: Record<string, string> = {
@@ -29,8 +53,9 @@ const tones: Record<string, string> = {
   red: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400',
   blue: 'bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-200',
 };
+/** A small tag for a state. One color means one thing: green is good, yellow waits or is paused, red needs fixing, teal is under way. */
 export function Badge({ tone = 'gray', children }: { tone?: keyof typeof tones | string; children: ReactNode }) {
-  return <span className={`inline-flex h-5 items-center rounded-md px-1.5 text-xs font-medium ${tones[tone] ?? tones.gray}`}>{children}</span>;
+  return <span className={`inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 text-xs font-medium [&_svg]:h-3 [&_svg]:w-3 ${tones[tone] ?? tones.gray}`}>{children}</span>;
 }
 
 export const statusTone = (s: string) => ({ approved: 'green', sent: 'green', completed: 'green', active: 'green', delivered: 'green', read: 'green',
@@ -38,7 +63,19 @@ export const statusTone = (s: string) => ({ approved: 'green', sent: 'green', co
   rejected: 'red', failed: 'red', suspended: 'red', cancelled: 'gray', revoked: 'red', draft: 'gray', expired: 'gray' } as Record<string, string>)[s] ?? 'gray';
 
 export function StatusBadge({ status }: { status: string }) {
-  return <Badge tone={statusTone(status)}>{status.replace(/_/g, ' ')}</Badge>;
+  const text = status.replace(/_/g, ' ');
+  return <Badge tone={statusTone(status)}>{text.charAt(0).toUpperCase() + text.slice(1)}</Badge>;
+}
+
+/** A customer label, in its own color. */
+export function LabelChip({ color, children }: { color: string; children: ReactNode }) {
+  return <span className="inline-flex h-5 items-center rounded-full px-2 text-xs font-medium text-white" style={{ background: color }}>{children}</span>;
+}
+
+/** A customer label to turn on and off: an outline when off, filled when on. */
+export function LabelToggle({ color, on, onClick, disabled, children }: { color: string; on: boolean; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick} style={on ? { background: color, borderColor: color, color: '#fff' } : { borderColor: color, color }}
+    className="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-default">{children}</button>;
 }
 
 export function Card({ title, actions, children, className = '', pad = true }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
@@ -206,9 +243,9 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   return (
     <div inert={closing} className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-950/50 p-4 pt-[8vh] backdrop-blur-sm ${closing ? 'anim-fade-out' : 'anim-fade'}`} onMouseDown={closing ? undefined : onClose}>
       <div className={`card w-full ${closing ? 'anim-modal-out' : 'anim-modal'} ${wide === 'xl' ? 'max-w-5xl' : wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
-        <header className="flex h-12 items-center justify-between border-b border-stone-200 px-5 dark:border-stone-800">
-          <h2 className="font-medium">{last.current.title}</h2>
-          <button onClick={onClose} className="rounded p-1 hover:bg-stone-100 dark:hover:bg-stone-800" aria-label="Close"><X className="h-4 w-4" /></button>
+        <header className="flex h-12 items-center justify-between gap-3 border-b border-stone-200 px-5 dark:border-stone-800">
+          <h2 className="min-w-0 truncate font-medium">{last.current.title}</h2>
+          <IconButton label="Close" onClick={onClose} className="-mr-2"><X /></IconButton>
         </header>
         <div className="p-5">{last.current.children}</div>
       </div>
@@ -251,16 +288,72 @@ export function ErrorNote({ error }: { error?: string | null }) {
   return <p className="anim-drop rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{error}</p>;
 }
 
-export function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; hint?: ReactNode; disabled?: boolean }) {
+/** The picture of a switch, for a row that is itself the switch. */
+export function SwitchTrack({ on }: { on: boolean }) {
   return (
-    <label className={`flex items-start justify-between gap-4 py-2 ${disabled ? 'opacity-50' : 'cursor-pointer'}`}>
-      <span><span className="text-sm font-medium">{label}</span>{hint && <span className="muted block text-xs">{hint}</span>}</span>
-      <button type="button" disabled={disabled} onClick={() => onChange(!checked)} role="switch" aria-checked={checked}
-        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-700'}`}>
-        <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform duration-200 ease-out ${checked ? 'translate-x-4' : ''}`} />
-      </button>
+    <span aria-hidden className={`relative block h-6 w-11 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-700'}`}>
+      <span className={`glide absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform duration-200 ease-out ${on ? 'translate-x-5' : ''}`} />
+    </span>
+  );
+}
+
+/** An on/off switch. */
+export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
+      className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50"><SwitchTrack on={on} /></button>
+  );
+}
+
+/** How every choice looks: a teal border and a light teal fill once picked. */
+export const pickClass = (on: boolean) => `rounded-xl border transition-colors ${on ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-stone-200 hover:border-stone-300 dark:border-stone-700 dark:hover:border-stone-600'}`;
+
+/** The check on a picked choice. Square where several can be picked, round where only one can. */
+export function PickMark({ on, many }: { on: boolean; many?: boolean }) {
+  return (
+    <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center border transition-colors ${many ? 'rounded-md' : 'rounded-full'} ${on ? 'border-brand-600 bg-brand-600 text-white dark:text-stone-950' : 'border-stone-300 dark:border-stone-600'}`}>
+      {on && <Check className="anim-badge h-3 w-3" strokeWidth={3} />}
+    </span>
+  );
+}
+
+/** One choice of a set, as a card. With `many` several can be picked, otherwise give the set one `name`. */
+export function PickCard({ on, onPick, many, name, className = '', children }: { on: boolean; onPick: () => void; many?: boolean; name?: string; className?: string; children: ReactNode }) {
+  return (
+    <label className={`relative flex cursor-pointer items-center gap-3 p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600 ${pickClass(on)} ${className}`}>
+      <input type={many ? 'checkbox' : 'radio'} name={name} checked={on} onChange={onPick} className="sr-only" />
+      <span className="flex min-w-0 flex-1 items-center gap-3">{children}</span>
+      <PickMark on={on} many={many} />
     </label>
   );
+}
+
+/** A search field: an icon on the left, and `label` as the hint inside. */
+export function SearchBox({ value, onChange, label, hint = label, className = '', autoFocus }: { value: string; onChange: (v: string) => void; label: string; hint?: string; className?: string; autoFocus?: boolean }) {
+  return (
+    <div className={`relative ${className}`}>
+      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+      <input type="search" autoFocus={autoFocus} className="input !pl-9" aria-label={label} placeholder={hint} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+/** A dropdown for short lists of words. To choose a Page, use PagePicker. */
+export function Select({ className = '', children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className={`relative block ${className}`}>
+      <select {...rest} className="input cursor-pointer appearance-none truncate !pr-9 disabled:cursor-default disabled:opacity-60">{children}</select>
+      <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+    </span>
+  );
+}
+
+/** The button of a dropdown that opens its own panel. Same size and border as a field. */
+export const dropdownClass = 'flex h-[38px] items-center gap-2 rounded-lg border border-stone-300 bg-surface text-left text-sm font-medium transition-colors hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800';
+
+/** The number beside a tab's name. */
+export function TabCount({ n }: { n?: number }) {
+  return n === undefined ? null : <span className="ml-1.5 text-xs tabular-nums opacity-60">{fmt(n)}</span>;
 }
 
 /**
@@ -323,7 +416,7 @@ export function NoAccess({ what }: { what: string }) {
   return (
     <div className="card mx-auto mt-10 max-w-md">
       <Empty icon={<Lock className="h-5 w-5" />} title={`You don't have access to ${what}`}
-        body="Ask your admin for access." action={<Link to="/app"><Button variant="secondary">Go to my start page</Button></Link>} />
+        body="Ask your admin for access." action={<ButtonLink to="/app" variant="secondary">Go to my start page</ButtonLink>} />
     </div>
   );
 }
@@ -335,7 +428,7 @@ export function Loading({ error, retry }: { error?: string | null; retry?: () =>
     <div className="mx-auto max-w-md p-10 text-center">
       <p className="mb-3 font-medium">Could not load this</p>
       <ErrorNote error={error} />
-      {retry && <button onClick={retry} className="mt-3 text-sm font-medium text-brand-600 hover:underline">Try again</button>}
+      {retry && <button onClick={retry} className="link mt-3">Try again</button>}
     </div>
   );
 }

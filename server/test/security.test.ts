@@ -281,6 +281,28 @@ describe('employee access in one place', () => {
     expect((await A.c.get('/api/team/templates')).body.saved).toHaveLength(0);
   });
 
+  it('keeps Pages on a role, only from the same workspace', async () => {
+    const A = await signup(), B = await signup();
+    const [p1, p2] = await connectPages(A.c);
+    const [other] = await connectPages(B.c);
+    const body = { name: 'Page team', permissions: ['view_inbox'], access: agentAccess };
+    const pagesOf = async () => (await A.c.get('/api/team/templates')).body.saved[0].page_ids.sort();
+    const c = await A.c.post('/api/team/templates').send({ ...body, page_ids: [p1.id] });
+    expect(c.status).toBe(201);
+    expect(c.body.page_ids).toEqual([p1.id]);
+    const url = `/api/team/templates/${c.body.id}`;
+    expect((await A.c.put(url).send({ ...body, page_ids: [p1.id, p2.id] })).status).toBe(200);
+    expect(await pagesOf()).toEqual([p1.id, p2.id].sort());
+    // A tab from before roles had Pages doesn't send them, and must not clear them.
+    expect((await A.c.put(url).send(body)).body.page_ids).toHaveLength(2);
+    expect((await A.c.post('/api/team/templates').send(body)).body.page_ids).toHaveLength(2);
+    expect((await A.c.put(url).send({ ...body, page_ids: [other.id] })).status).toBe(404);
+    expect((await A.c.post('/api/team/templates').send({ ...body, name: 'Sneaky', page_ids: [other.id] })).status).toBe(404);
+    expect(await pagesOf()).toEqual([p1.id, p2.id].sort());
+    expect((await A.c.put(url).send({ ...body, page_ids: [] })).body.page_ids).toEqual([]);
+    expect(await pagesOf()).toEqual([]);
+  });
+
   it('the old Security & privacy endpoints tell an old tab to reload', async () => {
     const A = await signup();
     for (const r of [await A.c.get('/api/team/security'), await A.c.put('/api/team/security').send({ hide_phone: true }), await A.c.post('/api/team/security/preview').send({})]) {

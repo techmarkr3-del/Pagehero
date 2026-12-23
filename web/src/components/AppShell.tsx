@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, Bell, ChevronRight, Crown, LogOut, Settings, UserRound, Building2, CreditCard, FileText, Gift, Headset, LayoutDashboard, LibraryBig, Megaphone, Moon, Search,
-  Tags, Users, Contact, ScrollText, MessageCircle, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+  Tags, Users, Contact, ScrollText, MessagesSquare, Menu, History, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
-import { Avatar, Fill, Logo, PremiumFrame, Swap, useDismiss, usePresence } from './ui';
+import { Avatar, ButtonLink, dropdownClass, Fill, IconButton, IconLink, Logo, PremiumFrame, Swap, SwitchTrack, useDismiss, usePresence } from './ui';
 import { ago, fmt } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
@@ -138,18 +138,18 @@ export function AppShell() {
       {drawer.shown && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div className={drawer.closing ? 'anim-drawer-out' : 'anim-drawer'} onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className={`flex-1 bg-stone-950/40 ${drawer.closing ? 'anim-fade-out' : 'anim-fade'}`} /></div>}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-stone-200 bg-surface px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
-          <button className="lg:hidden" aria-label="Open menu" title="Open menu" onClick={() => setMobile(true)}><Menu className="h-5 w-5" /></button>
-          <button className="hidden rounded-lg p-1.5 text-stone-500 hover:bg-stone-100 lg:block dark:hover:bg-stone-800" aria-pressed={navOpen} aria-label={navOpen ? 'Hide menu' : 'Show menu'} title={navOpen ? 'Hide menu' : 'Show menu'} onClick={toggleNav}>
-            <Swap id={navOpen} className="align-middle">{navOpen ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}</Swap></button>
-          <button onClick={() => setPalette('click')} className="flex h-8 w-full max-w-sm items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 text-sm text-stone-500 transition-colors hover:border-stone-300 dark:border-stone-700 dark:bg-stone-800">
-            <Search className="h-4 w-4" /> Search <kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-surface px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
+          <span className="lg:hidden"><IconButton label="Open menu" onClick={() => setMobile(true)}><Menu /></IconButton></span>
+          <span className="hidden lg:block"><IconButton label={navOpen ? 'Hide menu' : 'Show menu'} aria-pressed={navOpen} onClick={toggleNav}>
+            <Swap id={navOpen}>{navOpen ? <PanelLeftClose /> : <PanelLeftOpen />}</Swap></IconButton></span>
+          <button onClick={() => setPalette('click')} className={`${dropdownClass} w-full max-w-sm px-3 !font-normal text-stone-500 dark:text-stone-400`}>
+            <Search className="h-4 w-4 text-stone-400" />Search<kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-surface px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
-            {loc.pathname.startsWith('/inbox') && <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support" className="rounded-lg p-2 text-emerald-600 transition-colors hover:bg-stone-100 dark:hover:bg-stone-800"><Headset className="h-4 w-4" /></a>}
+            {loc.pathname.startsWith('/inbox') && <IconLink label="Talk to support" href={supportHref(me.supportWhatsapp, me.supportEmail)}><Headset /></IconLink>}
             <div className="relative" ref={bellRef}>
-              <button onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} className="relative rounded-lg p-2 hover:bg-stone-100 dark:hover:bg-stone-800" title="Notifications" aria-label={badge ? `Notifications, ${badge} new` : 'Notifications'}>
-                <Bell className="h-4 w-4" />{badge > 0 && <span key={badge} className="anim-badge absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold tabular-nums text-white ring-2 ring-surface dark:ring-stone-900">{badge > 99 ? '99+' : badge}</span>}
-              </button>
+              <IconButton label="Notifications" on={bell} aria-expanded={bell} onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} aria-label={badge ? `Notifications, ${badge} new` : 'Notifications'}>
+                <Bell />{badge > 0 && <span key={badge} className="anim-badge absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold tabular-nums text-white ring-2 ring-surface dark:ring-stone-900">{badge > 99 ? '99+' : badge}</span>}
+              </IconButton>
               {bellPanel.shown && (
                 <div className={`card absolute right-0 z-30 mt-2 w-80 origin-top-right overflow-hidden ${bellPanel.closing ? 'anim-pop-out' : 'anim-pop'}`}>
                   <p className="flex h-11 items-center border-b border-stone-200 px-4 text-sm font-medium dark:border-stone-800">Notifications</p>
@@ -201,7 +201,7 @@ export function AppShell() {
                       <div className="mt-3 flex items-center gap-2 border-t border-stone-200 pt-3 dark:border-stone-700">
                         <Crown className="h-4 w-4 shrink-0 text-amber-500" />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{premium ? `${me.tenant.plan_name} plan` : 'Go premium'}</span>
-                        <Link to="/billing" onClick={() => setYou(false)} className={`press shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${premium ? 'bg-surface text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-200 dark:ring-stone-700' : 'bg-amber-400 text-stone-950 hover:bg-amber-300'}`}>{premium ? 'Manage' : 'Upgrade'}</Link>
+                        <ButtonLink to="/billing" size="sm" variant={premium ? 'secondary' : 'primary'} onClick={() => setYou(false)}>{premium ? 'Manage' : 'Upgrade'}</ButtonLink>
                       </div>
                     )}
                   </div>
@@ -209,8 +209,7 @@ export function AppShell() {
                     <MenuItem to="/profile" icon={<UserRound />} onClick={() => setYou(false)}>View profile</MenuItem>
                     <MenuItem to="/profile#account" icon={<Settings />} onClick={() => setYou(false)}>Settings</MenuItem>
                     <a href={supportHref(me.supportWhatsapp, me.supportEmail)} target="_blank" rel="noreferrer" onClick={() => setYou(false)} className={menuRow}><Headset />Help and support</a>
-                    <button role="switch" aria-checked={dark} onClick={toggleTheme} className={menuRow}><Moon /><span className="flex-1">Dark mode</span>
-                      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${dark ? 'bg-brand-600' : 'bg-stone-300 dark:bg-stone-600'}`}><span className={`glide absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform duration-200 ease-out ${dark ? 'translate-x-4' : ''}`} /></span></button>
+                    <button role="switch" aria-checked={dark} onClick={toggleTheme} className={menuRow}><Moon /><span className="flex-1">Dark mode</span><SwitchTrack on={dark} /></button>
                   </nav>
                   <div className="mt-1 border-t border-stone-100 pt-1 dark:border-stone-800">
                     <button onClick={async () => { setYou(false); await logout(); nav('/auth'); }} className={menuRow}><LogOut className="h-4 w-4 text-stone-400" />Sign out</button>
@@ -253,7 +252,7 @@ export function SupportWidget({ number, email }: { number?: string; email?: stri
   return (
     <a href={href} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support"
       className={`press fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600`}>
-      <MessageCircle className="h-5 w-5" />
+      <Headset className="h-5 w-5" />
     </a>
   );
 }

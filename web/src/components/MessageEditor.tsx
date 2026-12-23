@@ -101,7 +101,7 @@ export function MessageEditor({ value, onChange, label, placeholder, maxLength }
   };
 
   return (
-    <div className="rounded-xl border border-stone-300 bg-surface transition-colors focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-transparent">
+    <div className="rounded-lg border border-stone-300 bg-surface transition-colors focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 dark:border-stone-700 dark:bg-stone-900">
       <div className="relative">
         {!value && <p aria-hidden className="muted pointer-events-none absolute inset-x-3 top-2.5 text-sm leading-7">{placeholder}</p>}
         <div ref={box} role="textbox" aria-multiline="true" aria-label={label} contentEditable suppressContentEditableWarning

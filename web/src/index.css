@@ -175,6 +175,7 @@
 /* Every button and link eases its hover colors, and every button gives a little when pressed. An element's own
    transition classes still win. */
 @layer base {
+  input:is([type='checkbox'], [type='radio']) { @apply h-4 w-4 shrink-0 cursor-pointer accent-brand-600; }
   :where(button, a, summary, [role='button']) {
     transition-property: color, background-color, border-color, box-shadow, opacity, scale;
     transition-duration: 150ms;
@@ -208,6 +209,10 @@ body { @apply bg-canvas text-stone-900 antialiased dark:bg-stone-950 dark:text-s
 .th { @apply px-4 py-2.5 text-left text-xs font-medium text-stone-500; }
 .td { @apply px-4 py-3 text-sm; }
 .muted { @apply text-stone-500 dark:text-stone-400; }
+/* A text link, or a button that reads as one. Inside a smaller line, add that line's text size. */
+@layer components {
+  .link { @apply inline-flex items-center gap-1.5 text-left text-sm font-medium text-brand-600 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50 disabled:no-underline; }
+}
 
 /* Thin, quiet scrollbars everywhere (Windows draws thick ones by default). */
 * { scrollbar-width: thin; scrollbar-color: rgb(168 162 158 / 0.55) transparent; }

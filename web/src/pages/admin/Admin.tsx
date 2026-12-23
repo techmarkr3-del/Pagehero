@@ -4,13 +4,13 @@ import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, Sl
 import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, PageHeader, Loading, Presence, Spinner, Stat, StatusBadge, Swap, type InviteLink } from '../../components/ui';
+import { Button, Card, ErrorNote, Field, InviteLinkModal, Logo, Modal, PageHeader, Loading, Presence, SearchBox, Select, SlideTabs, Spinner, Stat, StatusBadge, Swap, type InviteLink } from '../../components/ui';
 import { dt, fmt, money } from '../../lib/format';
 
 function ThemeToggle({ className = '' }: { className?: string }) {
   const { dark, toggle } = useTheme();
   const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
-  return <button type="button" onClick={toggle} title={label} aria-label={label} className={`rounded-lg p-1.5 transition-colors ${className}`}><Swap id={dark} className="align-middle">{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Swap></button>;
+  return <button type="button" onClick={toggle} title={label} aria-label={label} className={`grid h-8 w-8 place-items-center rounded-lg transition-colors ${className}`}><Swap id={dark} className="align-middle">{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Swap></button>;
 }
 
 export function AdminLogin() {
@@ -104,7 +104,8 @@ export function AdminPayments() {
   const [review, setReview] = useState<any>(null);
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Payments" subtitle="Check each receipt against the bank or blockchain record before approving." actions={<select className="input" value={status} onChange={(e) => setStatus(e.target.value)}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>} />
+      <PageHeader title="Payments" subtitle="Check each receipt against the bank or blockchain record before approving." />
+      <div className="mb-4"><SlideTabs label="Status" value={status} onChange={setStatus} items={[{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }]} /></div>
       <Card pad={false}>
         {!data ? <Spinner /> : !data.length ? <p className="muted p-6 text-sm">Nothing here.</p> : (
           <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Submitted</th><th className="th">Customer</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th" /></tr></thead>
@@ -130,7 +131,7 @@ function ReviewModal({ p, onClose }: { p: any; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title={`${p.tenant_name} · ${p.plan_name} · ${money(p.amount_usd)}`} wide>
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-lg bg-stone-100 p-2 dark:bg-stone-800">{!url ? <Spinner /> : p.receipt_mime === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="text-brand-600">Open PDF receipt</a> : <img src={url} alt="Receipt" className="anim-fade max-h-[60vh] w-full object-contain" />}</div>
+        <div className="rounded-lg bg-stone-100 p-2 dark:bg-stone-800">{!url ? <Spinner /> : p.receipt_mime === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="link">Open PDF receipt</a> : <img src={url} alt="Receipt" className="anim-fade max-h-[60vh] w-full object-contain" />}</div>
         <div className="space-y-3 text-sm">
           <p><span className="muted">Method:</span> {p.method === 'crypto' ? 'USDT (TRC20)' : 'Bank transfer'}</p>
           {p.crypto_tx_id && <p className="break-all"><span className="muted">TXID:</span> <span className="font-mono">{p.crypto_tx_id}</span></p>}
@@ -156,7 +157,7 @@ export function AdminAccounts() {
   const [err, setErr] = useState<string | null>(null);
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Customer accounts" actions={<><input className="input w-64" placeholder="Search name or email" value={search} onChange={(e) => setSearch(e.target.value)} /><Button onClick={() => setCreate(true)}>Create account</Button></>} />
+      <PageHeader title="Customer accounts" actions={<><SearchBox className="w-64" label="Search name or email" value={search} onChange={setSearch} /><Button onClick={() => setCreate(true)}>Create account</Button></>} />
       <Card pad={false}>{!data ? <Spinner /> : (
         <div className="overflow-x-auto"><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Customer</th><th className="th">Plan</th><th className="th">Usage</th><th className="th">Seats</th><th className="th">Pages</th><th className="th">Campaigns</th><th className="th">Billing</th><th className="th">Status</th></tr></thead>
           <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.map((t) => (
@@ -169,7 +170,7 @@ export function AdminAccounts() {
         <div className="space-y-3">
           <Field label="Business name"><input className="input" value={f.business_name} onChange={(e) => setF({ ...f, business_name: e.target.value })} /></Field>
           <Field label="Admin email" hint="They get an invite to set a password."><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-          <Field label="Plan"><select className="input" value={f.plan_key} onChange={(e) => setF({ ...f, plan_key: e.target.value })}>{['starter', 'basic', 'premium', 'business', 'custom'].map((k) => <option key={k}>{k}</option>)}</select></Field>
+          <Field label="Plan"><Select value={f.plan_key} onChange={(e) => setF({ ...f, plan_key: e.target.value })}>{['starter', 'basic', 'premium', 'business', 'custom'].map((k) => <option key={k}>{k}</option>)}</Select></Field>
           <ErrorNote error={err} />
           <div className="flex justify-end"><Button onClick={async () => { try { const r: any = await api.post('/api/admin/accounts', f); setCreate(false); reload(); setLink({ email: f.email, url: r.invite_url, emailSent: r.email_sent }); } catch (e: any) { setErr(e.message); } }}>Create</Button></div>
         </div>
@@ -205,7 +206,7 @@ export function AdminAccount() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card title="Plan, quota & limits">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Plan" hint="Changing plan activates it now and resets usage."><select className="input" value={f.plan_key} onChange={(e) => setF({ ...f, plan_key: e.target.value })}>{['starter', 'basic', 'premium', 'business', 'custom'].map((k) => <option key={k}>{k}</option>)}</select></Field>
+            <Field label="Plan" hint="Changing plan activates it now and resets usage."><Select value={f.plan_key} onChange={(e) => setF({ ...f, plan_key: e.target.value })}>{['starter', 'basic', 'premium', 'business', 'custom'].map((k) => <option key={k}>{k}</option>)}</Select></Field>
             <Field label="Monthly message quota"><input className="input" type="number" value={f.message_quota} onChange={(e) => setF({ ...f, message_quota: Number(e.target.value) })} /></Field>
             <Field label="Employee seat limit"><input className="input" type="number" value={f.employee_limit} onChange={(e) => setF({ ...f, employee_limit: Number(e.target.value) })} /></Field>
           </div>
@@ -221,7 +222,7 @@ export function AdminAccount() {
         <Card title="Users" pad={false}>
           <ul className="divide-y divide-stone-100 text-sm dark:divide-stone-800">{data.users.map((u: any) => (
             <li key={u.id} className="flex items-center justify-between px-5 py-2.5"><span>{u.email}<span className="muted ml-2 text-xs">{u.role.replace('_', ' ')}</span></span>
-              <span className="flex items-center gap-2"><StatusBadge status={u.status} />{u.status !== 'invited' && <button className="text-xs text-brand-600" onClick={() => run(() => api.post(`/api/admin/accounts/${id}/users/${u.id}/status`, { active: u.status !== 'active' }), 'User updated.')}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>}</span></li>
+              <span className="flex items-center gap-2"><StatusBadge status={u.status} />{u.status !== 'invited' && <button className="link" onClick={() => run(() => api.post(`/api/admin/accounts/${id}/users/${u.id}/status`, { active: u.status !== 'active' }), 'User updated.')}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>}</span></li>
           ))}</ul>
           <AddUser id={id!} onDone={reload} />
         </Card>
@@ -270,7 +271,7 @@ export function AdminPlans() {
             <td className="td"><input className="input" type="number" value={val(p, 'price_usd')} onChange={(e) => set(p, 'price_usd', e.target.value)} /></td>
             <td className="td"><input className="input" type="number" value={val(p, 'monthly_message_quota')} onChange={(e) => set(p, 'monthly_message_quota', e.target.value)} /></td>
             <td className="td"><input className="input" type="number" value={val(p, 'employee_seat_limit')} onChange={(e) => set(p, 'employee_seat_limit', e.target.value)} /></td>
-            <td className="td"><input type="checkbox" checked={!!val(p, 'is_public')} onChange={(e) => set(p, 'is_public', e.target.checked)} /></td>
+            <td className="td"><input type="checkbox" aria-label={`Show ${p.name} to customers`} checked={!!val(p, 'is_public')} onChange={(e) => set(p, 'is_public', e.target.checked)} /></td>
             <td className="td"><Button size="sm" disabled={!edits[p.key]} onClick={() => save(p)}>Save</Button></td></tr>
         ))}</tbody></table></Card>
       <Card title="Referral bonus (messages awarded to the referrer)" className="mt-6" pad={false}>
