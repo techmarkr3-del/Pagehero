@@ -4,7 +4,7 @@ import { fmt } from '../../lib/format';
 import { Reveal, reducedMotion, useSeen } from './motion';
 
 const pages = [
-  { name: 'Northwind Coffee Co.', people: 1240, text: 'Good news Alex: order #10482 has shipped and should arrive by Friday.' },
+  { name: 'Northwind Coffee Co.', people: 1240, text: 'Hi Alex, your account is ready to use. Reply here if you need any help.' },
   { name: 'Bluebird Fitness Studio', people: 960, text: 'Reminder: Alex, your class is on Friday at 6:00 PM.' },
   { name: 'Harbor Dental Clinic', people: 800, text: 'Reminder: Alex, your appointment is on June 3 at 2:30 PM.' },
 ];

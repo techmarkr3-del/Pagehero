@@ -6,14 +6,14 @@ import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { Badge, Button, Empty, ErrorNote, Loading, Modal, PageHeader, Pop, Presence, SlideTabs, Spinner, statusTone, useDismiss } from '../../components/ui';
 import { CHIP } from '../../components/MessageEditor';
-import { fmt, PERSON_TAGS, renderTemplate, templateTitle, toDraft } from '../../lib/format';
+import { fillsItself, fmt, PERSON_TAGS, renderTemplate, templateTitle, toDraft } from '../../lib/format';
 import { NewTemplate, type Draft } from './NewTemplate';
 
 /** One card: the same template on every Page it was sent for, with each message it compares. */
 interface Family { key: string; title: string; topic: string; rows: any[]; messages: any[]; pages: string[]; status: string; missing: string[]; reason?: string; approved?: any; draft: boolean }
 
 const TOPICS: [string, RegExp][] = [
-  ['Appointments', /appointment|booking|reserv|visit/], ['Shipping', /shipp|deliver|dispatch/], ['Payments', /payment|invoice|refund|receipt|paid/],
+  ['Appointments', /appointment|booking|reserv|visit/], ['Payments', /payment|invoice|refund|receipt|paid/],
   ['Orders', /order|pickup|pick up|collect/], ['Events', /event|class|webinar|ticket stays/], ['Support', /support|ticket|request/], ['Account', /account|member|password|profile/],
 ];
 const topicOf = (t: any) => [t.library_template_name ?? templateTitle(t), t.body_text].map((s) => TOPICS.find(([, r]) => r.test(s.toLowerCase()))?.[0]).find(Boolean) ?? 'Other';
@@ -123,7 +123,7 @@ export function Library() {
               {f.missing.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Not approved: {f.missing.join(', ')}.{f.reason && ` ${f.reason}`}</p>}
               {f.status === 'rejected' && f.reason && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{f.reason}</p>}
               <div className="mt-4 flex items-center gap-2">
-                {f.approved && can('create_campaigns') && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${f.approved.id}`)}>Start campaign</Button>}
+                {f.approved && fillsItself(f.approved) && can('create_campaigns') && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${f.approved.id}`)}>Start campaign</Button>}
                 {f.draft && manage && <Button size="sm" loading={busy === f.key} onClick={() => act(f, () => api.post(`/api/templates/${f.rows[0].id}/submit`, {}))}>Submit to Meta</Button>}
                 <Button size="sm" variant="secondary" onClick={() => setPreview(f)}>Preview</Button>
                 {manage && <CardMenu title={f.title}
@@ -218,7 +218,7 @@ function ReadyMade({ open, onClose, onAdded }: { open: boolean; onClose: () => v
   return (
     <Modal open={open} onClose={onClose} title="Ready-made templates" wide>
       <div className="space-y-3">
-        <SearchBox value={q} onChange={setQ} label="Search: order, appointment, payment…" />
+        <SearchBox value={q} onChange={setQ} label="Search: account, payment, support…" />
         {topics.length > 1 && <Topics value={on} onChange={setTopic} items={[{ name: 'All' }, ...topics.map((name) => ({ name }))]} />}
       </div>
       {!lib.data ? <Loading error={lib.error} retry={lib.reload} /> : !items.length ? <p className="muted py-10 text-center text-sm">Nothing found. Try another word.</p> : (
