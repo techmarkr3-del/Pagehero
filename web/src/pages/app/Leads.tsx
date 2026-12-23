@@ -4,7 +4,8 @@ import { Contact, Download } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
 import { download } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, Loading, PageHeader, Spinner } from '../../components/ui';
+import { Avatar, Button, Card, Empty, ErrorNote, LabelChip, Loading, PageHeader, SearchBox, Select, Spinner } from '../../components/ui';
+import { PagePicker } from '../../components/PagePicker';
 import { ago, fmt } from '../../lib/format';
 
 export function Leads() {
@@ -30,13 +31,11 @@ export function Leads() {
         actions={can('export_leads') && <Button variant="secondary" onClick={exportCsv} loading={exporting}><Download className="h-4 w-4" />Export CSV</Button>} />
       {exportErr && <div className="mb-4"><ErrorNote error={exportErr} /></div>}
       <div className="mb-4 flex flex-wrap gap-3">
-        <input className="input max-w-xs" placeholder="Search name or PSID…" value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} />
-        <select className="input max-w-[220px]" value={sp.get('page_id') ?? ''} onChange={(e) => setFilter('page_id', e.target.value)}>
-          <option value="">All Pages</option>{pageOptions.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <select className="input max-w-[200px]" value={sp.get('label_id') ?? ''} onChange={(e) => setFilter('label_id', e.target.value)}>
+        <SearchBox className="w-full sm:w-64" label="Search name or PSID" value={search} onChange={(v) => { setSearch(v); setOffset(0); }} />
+        <PagePicker className="w-full sm:w-60" pages={pageOptions} value={sp.get('page_id') ?? ''} onChange={(id) => setFilter('page_id', id)} />
+        <Select className="w-full sm:w-48" aria-label="Label" value={sp.get('label_id') ?? ''} onChange={(e) => setFilter('label_id', e.target.value)}>
           <option value="">All labels</option>{(labels.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
+        </Select>
       </div>
       <Card pad={false}>
         {error ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title="No leads found" body="They show up when people message your Pages." /> : (
@@ -51,7 +50,7 @@ export function Leads() {
                       : <span className="flex items-center gap-3 font-medium"><Avatar name={l.name} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} size={32} />{l.name || 'Messenger user'}</span>}</td>
                     <td className="td font-mono text-xs">{l.psid}</td>
                     <td className="td">{l.page_name}</td>
-                    <td className="td"><div className="flex flex-wrap gap-1">{l.labels.map((lb: any) => <span key={lb.id} className="rounded-full px-2 py-0.5 text-xs font-medium text-white" style={{ background: lb.color }}>{lb.name}</span>)}</div></td>
+                    <td className="td"><div className="flex flex-wrap gap-1">{l.labels.map((lb: any) => <LabelChip key={lb.id} color={lb.color}>{lb.name}</LabelChip>)}</div></td>
                     <td className="td muted">{ago(l.last_message_at)}</td>
                   </tr>
                 ))}

@@ -26,7 +26,7 @@ export function PagesScreen() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Facebook Pages" subtitle="Your connected Facebook Pages."
-        actions={can('connect_pages') && <Button onClick={connect} loading={busy} className="bg-[#1877F2] hover:bg-[#166fe5]">Connect with Facebook</Button>} />
+        actions={can('connect_pages') && <Button onClick={connect} loading={busy} variant="facebook">Connect with Facebook</Button>} />
       {sp.get('connected') && <p className="anim-drop mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Connected {sp.get('connected')} Page(s). New Messenger conversations will appear in your inbox.</p>}
       {sp.get('error') && <div className="mb-4"><ErrorNote error={errors[sp.get('error')!] ?? 'Could not connect Facebook.'} /></div>}
       {sp.get('welcome') && !data?.length && <p className="mb-4 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">Welcome to Page Hero! Start by connecting your first Facebook Page.</p>}
@@ -38,12 +38,12 @@ export function PagesScreen() {
             {data.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
                 <Avatar name={p.name} src={p.picture_url} size={44} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{p.name} <StatusBadge status={p.status} /></p>
-                  <p className="muted text-xs">{p.category ?? 'Page'} · {fmt(p.lead_count)} {p.lead_count === 1 ? 'lead' : 'leads'} · connected {ago(p.token_created_at)}{p.link && <> · <a href={p.link} target="_blank" rel="noreferrer" className="text-brand-600">View on Facebook</a></>}</p>
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">{p.name}<StatusBadge status={p.status} /></p>
+                  <p className="muted text-xs">{p.category ?? 'Page'} · {fmt(p.lead_count)} {p.lead_count === 1 ? 'lead' : 'leads'} · connected {ago(p.token_created_at)}{p.link && <> · <a href={p.link} target="_blank" rel="noreferrer" className="link text-xs">View on Facebook</a></>}</p>
                 </div>
                 {p.status === 'active' && p.can_simulate && <Button variant="ghost" size="sm" onClick={() => setSim(p)} title="Simulator only"><MessageSquarePlus className="h-4 w-4" />Simulate message</Button>}
-                {can('connect_pages') && (p.status === 'active' ? <Button variant="secondary" size="sm" onClick={() => disconnect(p)}>Disconnect</Button> : <Button size="sm" onClick={connect}>Reconnect</Button>)}
+                {can('connect_pages') && (p.status === 'active' ? <Button variant="secondary" size="sm" onClick={() => disconnect(p)}>Disconnect</Button> : <Button size="sm" variant="facebook" onClick={connect}>Reconnect</Button>)}
               </li>
             ))}
           </ul>

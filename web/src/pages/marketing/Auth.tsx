@@ -52,9 +52,9 @@ export function AuthPage() {
           <Button className="w-full" loading={busy}><Swap id={tab}>{tab === 'signin' ? 'Sign in' : tab === 'signup' ? 'Start my 7-day trial' : 'Send reset link'}</Swap></Button>
         </form>
         <div key={tab} className="anim-fade muted mt-5 text-center text-sm">
-          {tab === 'signin' && <button onClick={() => setTab('forgot')} className="font-medium text-brand-600">Forgot your password?</button>}
-          {tab === 'forgot' && <button onClick={() => setTab('signin')} className="font-medium text-brand-600">Back to sign in</button>}
-          {tab === 'signup' && <p>By creating an account you agree to our <Link to="/terms" className="text-brand-600">Terms</Link> and <Link to="/privacy" className="text-brand-600">Privacy policy</Link>. You'll connect Facebook after signing in.</p>}
+          {tab === 'signin' && <button onClick={() => setTab('forgot')} className="link">Forgot your password?</button>}
+          {tab === 'forgot' && <button onClick={() => setTab('signin')} className="link">Back to sign in</button>}
+          {tab === 'signup' && <p>By creating an account you agree to our <Link to="/terms" className="link">Terms</Link> and <Link to="/privacy" className="link">Privacy policy</Link>. You'll connect Facebook after signing in.</p>}
           {ref && tab === 'signup' && <p className="mt-2 text-xs">Referral code <b>{ref}</b> applied.</p>}
         </div>
       </div>
@@ -92,7 +92,7 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-16">
       <div className="card anim-page w-full max-w-md p-8">
         <h1 className="mb-4 text-lg font-semibold">{titles[kind]}</h1>
-        {state === 'done' && <p className="anim-drop text-sm">All set. <Link to="/auth" className="font-medium text-brand-600">Continue to sign in</Link></p>}
+        {state === 'done' && <p className="anim-drop text-sm">All set. <Link to="/auth" className="link">Continue to sign in</Link></p>}
         {state === 'error' && <ErrorNote error={err} />}
         {state === 'idle' && (kind === 'reset' || (kind === 'invite' && invite)) && (
           <form onSubmit={submit} className="anim-fade space-y-4">
@@ -103,7 +103,7 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
             {invite?.existing_account
               ? <Field label="Your current password"><input className="input" type="password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
               : <Field label="Password" hint="At least 8 characters"><input className="input" type="password" autoComplete="new-password" minLength={8} required value={pw} onChange={(e) => setPw(e.target.value)} /></Field>}
-            {invite?.existing_account && <p className="muted text-xs">Forgot it? <Link to="/auth?tab=forgot" className="font-medium text-brand-600">Reset your password</Link>, then open this link again.</p>}
+            {invite?.existing_account && <p className="muted text-xs">Forgot it? <Link to="/auth?tab=forgot" className="link">Reset your password</Link>, then open this link again.</p>}
             <ErrorNote error={err} />
             <Button className="w-full">{kind === 'invite' ? 'Join workspace' : 'Save password'}</Button>
           </form>
