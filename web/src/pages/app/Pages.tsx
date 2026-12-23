@@ -4,7 +4,8 @@ import { Building2, Info, MessageSquarePlus } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Presence, Spinner, StatusBadge } from '../../components/ui';
+import { Avatar, Button, Card, Empty, ErrorNote, Field, Loading, Modal, ModalFooter, Notice, PageHeader, Presence, Spinner, StatusBadge } from '../../components/ui';
+import { ask, tell } from '../../components/ask';
 import { ago, fmt } from '../../lib/format';
 
 const errors: Record<string, string> = { state: 'The Facebook sign-in expired or was tampered with. Please try again.', cancelled: 'Facebook connection was cancelled.', exchange: 'Facebook did not return any Pages. Check you granted access and try again.', forbidden: 'You do not have permission to connect Pages.' };
@@ -17,19 +18,19 @@ export function PagesScreen() {
   const [sim, setSim] = useState<any>(null);
   const connect = async () => {
     setBusy(true);
-    try { const r = await api.get('/api/pages/connect'); window.location.href = r.url; } catch (e: any) { alert(e.message); setBusy(false); }
+    try { const r = await api.get('/api/pages/connect'); window.location.href = r.url; } catch (e: any) { tell(e.message); setBusy(false); }
   };
   const disconnect = async (p: any) => {
-    if (!confirm(`Disconnect ${p.name}? Its stored token is deleted. Conversations are kept.`)) return;
-    await api.del(`/api/pages/${p.id}`); reload();
+    if (!(await ask({ title: `Disconnect ${p.name}?`, body: 'Its stored token is deleted. Conversations are kept.', action: 'Disconnect', danger: true }))) return;
+    try { await api.del(`/api/pages/${p.id}`); reload(); } catch (e: any) { tell(e.message); }
   };
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Facebook Pages" subtitle="Your connected Facebook Pages."
         actions={can('connect_pages') && <Button onClick={connect} loading={busy} variant="facebook">Connect with Facebook</Button>} />
-      {sp.get('connected') && <p className="anim-drop mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">Connected {sp.get('connected')} Page(s). New Messenger conversations will appear in your inbox.</p>}
+      {sp.get('connected') && <Notice tone="green" className="mb-4">Connected {sp.get('connected')} Page(s). New Messenger conversations will appear in your inbox.</Notice>}
       {sp.get('error') && <div className="mb-4"><ErrorNote error={errors[sp.get('error')!] ?? 'Could not connect Facebook.'} /></div>}
-      {sp.get('welcome') && !data?.length && <p className="mb-4 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">Welcome to Page Hero! Start by connecting your first Facebook Page.</p>}
+      {sp.get('welcome') && !data?.length && <Notice tone="teal" className="mb-4">Welcome to Page Hero! Start by connecting your first Facebook Page.</Notice>}
       <Card pad={false}>
         {error && !data ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.length ? (
           <Empty icon={<Building2 className="h-5 w-5" />} title="No Pages connected" body="Sign in with Facebook and pick your Pages." />
@@ -71,9 +72,9 @@ function SimulateModal({ page, onClose }: { page: any; onClose: () => void }) {
         <Field label="Customer name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Message"><textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} /></Field>
         <ErrorNote error={err} />
-        {ok && <p className="anim-drop text-sm text-emerald-600">Delivered. Check the Inbox.</p>}
-        <div className="flex justify-end"><Button onClick={send}>Send</Button></div>
+        {ok && <Notice tone="green">Delivered. Check your chats.</Notice>}
       </div>
+      <ModalFooter><Button variant="ghost" onClick={onClose}>{ok ? 'Close' : 'Cancel'}</Button><Button onClick={send}>Send</Button></ModalFooter>
     </Modal>
   );
 }

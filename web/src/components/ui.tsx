@@ -1,6 +1,6 @@
-import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
+import { Children, createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, ChevronDown, X, Loader2, Lock, Search } from 'lucide-react';
+import { Check, ChevronDown, X, Loader2, Lock, MoreHorizontal, Search } from 'lucide-react';
 import { fmt, initials } from '../lib/format';
 import { AnimalAvatar, parseAnimal } from './animals';
 
@@ -106,15 +106,28 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode }) {
+/** A row of headline numbers in one card, with a thin line between them. */
+export function NumberStrip({ children, className = '' }: { children: ReactNode; className?: string }) {
+  const n = Children.toArray(children).length;
+  const cols = n === 2 ? 'sm:grid-cols-2' : n === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-4';
+  // The 1px gaps let the grid's own color show through as the lines.
+  return <div className={`card overflow-hidden ${className}`}><div className={`grid gap-px bg-stone-200 dark:bg-stone-800 ${cols}`}>{children}</div></div>;
+}
+
+/** One number in a NumberStrip. `aside` sits right after the number, `note` at the end of the line. */
+export function NumberTile({ label, value, aside, note, title }: { label: string; value: ReactNode; aside?: ReactNode; note?: ReactNode; title?: string }) {
   return (
-    <div className="card p-5">
-      <p className="muted text-sm">{label}</p>
-      <p className="mt-3 text-[28px] font-medium leading-none tabular-nums tracking-[-0.01em]">{value}</p>
-      {hint && <p className="muted mt-3 text-xs">{hint}</p>}
+    <div className="min-w-0 bg-surface px-5 py-3 dark:bg-stone-900" title={title}>
+      <p className="muted truncate text-xs">{label}</p>
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className={numberClass}>{value}</span>
+        {aside}
+        {note && <span className="muted ml-auto text-xs">{note}</span>}
+      </p>
     </div>
   );
 }
+export const numberClass = 'text-xl font-medium leading-tight tabular-nums tracking-[-0.01em]';
 
 export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: ReactNode; action?: ReactNode }) {
   return (
@@ -221,7 +234,9 @@ export function useDismiss(open: boolean, onClose: () => void) {
   return ref;
 }
 
-export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean | 'xl' }) {
+const openModals: object[] = [];
+
+export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean | 'xl' | 'sm' }) {
   // Only an open modal listens for Escape, and the listener stays put across renders. A closed modal that still
   // listened could re-render the page mid-event and drop the open modal's listener, so Escape did nothing.
   const close = useRef(onClose);
@@ -230,9 +245,12 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   const live = open && !leaving;
   useEffect(() => {
     if (!live) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
+    const me = {};
+    openModals.push(me);
+    // Escape closes only the modal on top, not the ones behind it.
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && openModals[openModals.length - 1] === me) { e.stopImmediatePropagation(); close.current(); } };
+    window.addEventListener('keydown', k, true);
+    return () => { openModals.splice(openModals.indexOf(me), 1); window.removeEventListener('keydown', k, true); };
   }, [live]);
   const { shown, closing: shutting } = usePresence(open);
   const closing = shutting || leaving;
@@ -242,13 +260,58 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   if (!shown) return null;
   return (
     <div inert={closing} className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-950/50 p-4 pt-[8vh] backdrop-blur-sm ${closing ? 'anim-fade-out' : 'anim-fade'}`} onMouseDown={closing ? undefined : onClose}>
-      <div className={`card w-full ${closing ? 'anim-modal-out' : 'anim-modal'} ${wide === 'xl' ? 'max-w-5xl' : wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={last.current.title} className={`card w-full ${closing ? 'anim-modal-out' : 'anim-modal'} ${wide === 'xl' ? 'max-w-5xl' : wide === 'sm' ? 'max-w-sm' : wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex h-12 items-center justify-between gap-3 border-b border-stone-200 px-5 dark:border-stone-800">
           <h2 className="min-w-0 truncate font-medium">{last.current.title}</h2>
           <IconButton label="Close" onClick={onClose} className="-mr-2"><X /></IconButton>
         </header>
         <div className="p-5">{last.current.children}</div>
       </div>
+    </div>
+  );
+}
+
+/** The bottom of a modal: Cancel and the main button on the right, above a thin line. `note` sits on the left. Put it last in the modal. */
+export function ModalFooter({ note, children }: { note?: ReactNode; children: ReactNode }) {
+  return (
+    <footer className="-mx-5 -mb-5 mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-stone-200 px-5 py-3 dark:border-stone-800">
+      {note && <div className="muted mr-auto min-w-0 text-xs">{note}</div>}
+      <div className="ml-auto flex shrink-0 justify-end gap-2">{children}</div>
+    </footer>
+  );
+}
+
+/** The box of every menu and dropdown panel. The caller places it and sets its width. */
+export const menuPanel = 'rounded-xl border border-stone-200 bg-surface shadow-lg dark:border-stone-800 dark:bg-stone-900';
+/** One row in a menu: icon, then text. */
+export const menuRow = 'flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-stone-800 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg]:text-stone-400';
+export const MenuLine = () => <div className="my-1 border-t border-stone-200 dark:border-stone-800" />;
+
+export function MenuButton({ icon, label, hint, danger, onClick }: { icon: ReactNode; label: string; hint?: string; danger?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" role="menuitem" onClick={onClick} className={`${menuRow} ${danger ? 'text-rose-600 dark:text-rose-400 [&>svg]:!text-current' : ''}`}>
+      {icon}<span className="min-w-0 flex-1">{label}{hint && <span className="muted block truncate text-xs">{hint}</span>}</span>
+    </button>
+  );
+}
+
+export type MenuAction = { icon: ReactNode; label: string; danger?: boolean; onClick: () => void };
+/** A "⋯" button that opens a short list of actions. A line sets the dangerous ones apart. */
+export function MoreMenu({ label, items }: { label: string; items: (MenuAction | false)[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
+  const list = items.filter(Boolean) as MenuAction[];
+  return (
+    <div ref={ref} className="relative">
+      <IconButton label={label} on={open} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal /></IconButton>
+      <Pop open={open} role="menu" className={`${menuPanel} absolute right-0 top-full z-20 mt-1.5 w-52 origin-top-right p-1.5`}>
+        {list.map((i, at) => (
+          <Fragment key={i.label}>
+            {i.danger && at > 0 && !list[at - 1].danger && <MenuLine />}
+            <MenuButton {...i} onClick={() => { setOpen(false); i.onClick(); }} />
+          </Fragment>
+        ))}
+      </Pop>
     </div>
   );
 }
@@ -285,7 +348,25 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 
 export function ErrorNote({ error }: { error?: string | null }) {
   if (!error) return null;
-  return <p className="anim-drop rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{error}</p>;
+  return <Notice tone="red">{error}</Notice>;
+}
+
+const noticeTones = {
+  red: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
+  green: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+  yellow: 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
+  teal: 'bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200',
+};
+export type NoticeTone = keyof typeof noticeTones;
+
+/** A message in a colored box: red for a problem, green for done, yellow for a warning, teal for a tip. */
+export function Notice({ tone, icon, actions, className = '', children }: { tone: NoticeTone; icon?: ReactNode; actions?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <div role={tone === 'red' ? 'alert' : undefined} className={`anim-drop flex flex-wrap items-center gap-2 rounded-lg px-4 py-3 text-sm ${noticeTones[tone]} ${className}`}>
+      <div className="flex min-w-0 flex-1 basis-48 gap-2 [&>svg]:mt-0.5 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0">{icon}<div className="min-w-0 flex-1">{children}</div></div>
+      {actions}
+    </div>
+  );
 }
 
 /** The picture of a switch, for a row that is itself the switch. */

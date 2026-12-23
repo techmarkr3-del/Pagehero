@@ -1,10 +1,11 @@
 import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Copy, Download, Eye, LibraryBig, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Download, Eye, LibraryBig, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Loading, Modal, PageHeader, PickCard, Pop, Presence, SearchBox, SlideTabs, Spinner, statusTone, TabCount, useDismiss } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, ErrorNote, Loading, Modal, ModalFooter, MoreMenu, PageHeader, PickCard, Presence, SearchBox, SlideTabs, Spinner, statusTone, TabCount } from '../../components/ui';
+import { ask, tell } from '../../components/ask';
 import { CHIP } from '../../components/MessageEditor';
 import { fillsItself, fmt, PERSON_TAGS, renderTemplate, templateTitle, toDraft } from '../../lib/format';
 import { NewTemplate, type Draft } from './NewTemplate';
@@ -83,7 +84,9 @@ export function Library() {
     setErr(null); setBusy(f.key);
     try { await go(); } catch (e: any) { setErr(e.message); } finally { setBusy(null); reload(); }
   };
-  const remove = (f: Family) => confirm(`Remove “${f.title}”${f.pages.length > 1 ? ` from ${f.pages.length} Pages` : ''}?`) && act(f, () => api.del(`/api/templates/${f.rows[0].id}?all=1`));
+  const remove = async (f: Family) => {
+    if (await ask({ title: 'Remove this template?', body: `“${f.title}” will be removed${f.pages.length > 1 ? ` from ${f.pages.length} Pages` : ''}.`, action: 'Remove', danger: true })) act(f, () => api.del(`/api/templates/${f.rows[0].id}?all=1`));
+  };
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -120,10 +123,11 @@ export function Library() {
                 {f.approved && fillsItself(f.approved) && can('create_campaigns') && <Button size="sm" onClick={() => nav(`/campaigns/new?template=${f.approved.id}`)}>Start campaign</Button>}
                 {f.draft && manage && <Button size="sm" loading={busy === f.key} onClick={() => act(f, () => api.post(`/api/templates/${f.rows[0].id}/submit`, {}))}>Submit to Meta</Button>}
                 <Button size="sm" variant="secondary" onClick={() => setPreview(f)}>Preview</Button>
-                {manage && <CardMenu title={f.title}
-                  onDuplicate={() => act(f, () => api.post(`/api/templates/${f.rows[0].id}/duplicate`))}
-                  onEdit={() => { setCopy({ title: `${f.title.slice(0, 95)} copy`, texts: f.messages.map(toDraft) }); setCreate(true); }}
-                  onRemove={() => remove(f)} />}
+                {manage && <div className="ml-auto"><MoreMenu label={`More for ${f.title}`} items={[
+                  { icon: <Copy />, label: 'Duplicate', onClick: () => act(f, () => api.post(`/api/templates/${f.rows[0].id}/duplicate`)) },
+                  { icon: <Pencil />, label: 'Edit as a copy', onClick: () => { setCopy({ title: `${f.title.slice(0, 95)} copy`, texts: f.messages.map(toDraft) }); setCreate(true); } },
+                  { icon: <Trash2 />, label: 'Remove', danger: true, onClick: () => remove(f) },
+                ]} /></div>}
               </div>
             </div>
           ))}
@@ -131,26 +135,8 @@ export function Library() {
       )}
       <ReadyMade open={browse} onClose={() => setBrowse(false)} onAdded={reload} />
       <NewTemplate open={create} copy={copy} onClose={() => setCreate(false)} onSent={() => { setCreate(false); setTopic('All'); setFind(''); reload(); }} />
-      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onPick={async (id) => { const r = await api.post('/api/templates/import', { page_id: id }); alert(r.imported === 1 ? 'Imported 1 template.' : `Imported ${r.imported} templates.`); setImportOpen(false); reload(); }} />
+      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} onPick={async (id) => { const r = await api.post('/api/templates/import', { page_id: id }); tell(r.imported === 1 ? 'Imported 1 template.' : `Imported ${r.imported} templates.`, 'green'); setImportOpen(false); reload(); }} />
       <Presence>{preview && <Preview f={preview} onClose={() => setPreview(null)} />}</Presence>
-    </div>
-  );
-}
-
-function CardMenu({ title, onDuplicate, onEdit, onRemove }: { title: string; onDuplicate: () => void; onEdit: () => void; onRemove: () => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useDismiss(open, () => setOpen(false));
-  const item = 'flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-stone-800';
-  const pick = (go: () => void) => () => { setOpen(false); go(); };
-  return (
-    <div ref={ref} className="relative ml-auto">
-      <IconButton label={`More for ${title}`} on={open} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal /></IconButton>
-      <Pop open={open} role="menu" className="card absolute right-0 top-full z-20 mt-1.5 w-52 origin-top-right p-1.5 shadow-lg">
-        <button type="button" role="menuitem" onClick={pick(onDuplicate)} className={item}><Copy className="h-4 w-4 text-stone-400" />Duplicate</button>
-        <button type="button" role="menuitem" onClick={pick(onEdit)} className={item}><Pencil className="h-4 w-4 text-stone-400" />Edit as a copy</button>
-        <div className="my-1 border-t border-stone-200 dark:border-stone-800" />
-        <button type="button" role="menuitem" onClick={pick(onRemove)} className={`${item} text-rose-600 dark:text-rose-400`}><Trash2 className="h-4 w-4" />Remove</button>
-      </Pop>
     </div>
   );
 }
@@ -185,8 +171,8 @@ function ImportModal({ open, onClose, onPick }: { open: boolean; onClose: () => 
           <PickCard key={p.id} name="import-page" on={sel === p.id} onPick={() => setSel(p.id)} className="!p-3"><Avatar name={p.name} src={p.picture_url} size={32} /><span className="truncate text-sm font-medium">{p.name}</span></PickCard>
         ))}
         <ErrorNote error={err} />
-        <div className="flex justify-end pt-2"><Button loading={busy} disabled={!sel} onClick={async () => { setBusy(true); setErr(null); try { await onPick(sel!); setSel(null); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }}>Import templates</Button></div>
       </div>
+      <ModalFooter><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!sel} onClick={async () => { setBusy(true); setErr(null); try { await onPick(sel!); setSel(null); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }}>Import templates</Button></ModalFooter>
     </Modal>
   );
 }
@@ -218,14 +204,14 @@ function ReadyMade({ open, onClose, onAdded }: { open: boolean; onClose: () => v
       {!lib.data ? <Loading error={lib.error} retry={lib.reload} /> : !items.length ? <p className="muted py-10 text-center text-sm">Nothing found. Try another word.</p> : (
         <div className="mt-4 grid max-h-[55vh] gap-3 overflow-y-auto md:grid-cols-2">
           {items.filter((t) => on === 'All' || t.topic === on).map((t) => (
-            <div key={t.id} className="flex flex-col rounded-xl border border-stone-200 p-4 dark:border-stone-700">
+            <div key={t.id} className="card flex flex-col p-5">
               <p className="muted text-xs">{t.topic}{!t.language.startsWith('en') && `, ${t.language}`}</p>
               <p className="mt-0.5 text-sm font-medium">{templateTitle(t)}</p>
               <p className="mt-2 flex-1 text-sm leading-relaxed text-stone-600 dark:text-stone-300">{shown === t.id ? renderTemplate(t.body, t.example ?? []) : <Body t={{ body_text: t.body }} />}</p>
               {err?.id === t.id && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{err!.text}</p>}
               <div className="mt-3 flex gap-2">
                 {added.includes(t.id) ? <span className="inline-flex h-8 items-center gap-1.5 px-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"><Check className="h-3.5 w-3.5" />Added</span> : <Button size="sm" loading={busy === t.id} onClick={() => use(t)}>Use this</Button>}
-                <Button size="sm" variant="ghost" aria-pressed={shown === t.id} onClick={() => setShown(shown === t.id ? null : t.id)}><Eye className="h-3.5 w-3.5" />{shown === t.id ? 'Hide preview' : 'Preview'}</Button>
+                <Button size="sm" variant="secondary" aria-pressed={shown === t.id} onClick={() => setShown(shown === t.id ? null : t.id)}><Eye className="h-3.5 w-3.5" />{shown === t.id ? 'Hide preview' : 'Preview'}</Button>
               </div>
             </div>
           ))}
