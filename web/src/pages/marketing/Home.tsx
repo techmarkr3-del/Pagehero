@@ -6,6 +6,7 @@ import { useApi } from '../../lib/hooks';
 import { fmt, money } from '../../lib/format';
 import { useTheme } from '../../lib/theme';
 import { CampaignDemo } from './CampaignDemo';
+import { HeroPops, PhonePops } from './HeroPops';
 import { MoreFeatures } from './MoreFeatures';
 import { Reveal, useLoop, useSeen } from './motion';
 import sampleCustomer from '../../assets/sample-customer.webp';
@@ -50,10 +51,10 @@ export function Home() {
           </div>
         </div>
         <div className="shot-in relative mx-auto mt-10 max-w-[1280px] px-6 pb-16 sm:mt-14 sm:pb-24">
-          <img src={dark ? chatsDark : chatsLight} width={2000} height={1194} fetchPriority="high" className={`scroll-settle ${shot} hidden sm:block`}
-            alt="The Page Hero inbox: chats from a coffee shop, a fitness studio and a dental clinic in one list, some with their name hidden and photo blurred, and one customer’s chat open." />
-          <img src={dark ? phoneDark : phoneLight} width={780} height={1600} className={`scroll-settle ${shot} mx-auto max-w-[320px] rounded-[28px] sm:hidden`}
-            alt="A Messenger chat open in Page Hero on a phone." />
+          <HeroPops><img src={dark ? chatsDark : chatsLight} width={2000} height={1194} fetchPriority="high" className={shot}
+            alt="The Page Hero inbox: chats from a coffee shop, a fitness studio and a dental clinic in one list, some with their name hidden and photo blurred, and one customer’s chat open." /></HeroPops>
+          <PhonePops><img src={dark ? phoneDark : phoneLight} width={780} height={1600} className={`${shot} rounded-[28px]`}
+            alt="A Messenger chat open in Page Hero on a phone." /></PhonePops>
           <HeroToasts />
           <ul className="mt-10 grid grid-cols-2 gap-x-6 gap-y-5 text-ink lg:grid-cols-4">
             <Point icon={Bell}>Browser alerts</Point>
@@ -177,7 +178,6 @@ export function Home() {
 }
 
 const toasts = [
-  ['Liam Johnson', 'Do you open on Saturday?', 'Harbor Dental Clinic'],
   ['As**** ******', 'Is the Ethiopia roast back?', 'Northwind Coffee Co.'],
   ['Noah Williams', 'I paid the invoice, thank you', 'Bluebird Fitness Studio'],
   ['Emma Scott', 'Can I book a cleaning for May?', 'Harbor Dental Clinic'],
@@ -185,29 +185,17 @@ const toasts = [
   ['So**** *****', 'Thank you, see you on Tuesday', 'Harbor Dental Clinic'],
   ['Jack Harris', 'Is there a yoga class tonight?', 'Bluebird Fitness Studio'],
 ];
-const TOASTS_SHOWN = 3;
 
-/**
- * New messages flying in over the hero picture. Each one lands on top, moves the others down, and the oldest fades out.
- * A name hidden in the picture is hidden here too.
- */
+/** New-message alerts flying in over the hero picture, one at a time. A name hidden in the picture is hidden here too. */
 function HeroToasts() {
   const [ref, active] = useSeen<HTMLDivElement>(false);
-  const latest = useLoop(toasts.length * 1000, 2200, active); // counts on past the list, so every arrival has its own key
-  const first = Math.max(0, latest - TOASTS_SHOWN); // one more than is shown: the one on its way out
+  const [name, text, page] = toasts[useLoop(toasts.length, 3200, active)];
   return (
-    <div ref={ref} aria-hidden className="scroll-drift pointer-events-none relative z-10 mx-auto -mt-32 h-[17.25rem] w-[19rem] origin-top-right sm:absolute sm:right-0 sm:top-[20%] sm:mt-0 sm:scale-75 lg:top-[36%] lg:scale-100 xl:-right-4">
-      {Array.from({ length: latest - first + 1 }, (_, i) => first + i).map((n) => {
-        const [name, text, page] = toasts[n % toasts.length], place = latest - n;
-        return (
-          <div key={n} className="absolute inset-x-0 top-0 transition-[transform,opacity] duration-500 ease-out" style={{ transform: `translateY(${place * 5.875}rem)`, opacity: place < TOASTS_SHOWN ? 1 : 0 }}>
-            <div className="toast-in flex items-center gap-3 rounded-2xl border border-hair bg-paper-card px-4 py-3 text-ink shadow-[0_24px_48px_-16px_rgb(7_48_42/0.55)]">
-              <img src="/favicon.svg" alt="" className="h-10 w-10" />
-              <p className="min-w-0 text-sm leading-5"><span className="font-medium">{name}</span><span className="block truncate">{text}</span><span className="block truncate text-ink-2">{page}</span></p>
-            </div>
-          </div>
-        );
-      })}
+    <div ref={ref} aria-hidden className="scroll-drift pointer-events-none relative z-10 mx-auto -mt-9 h-[5.375rem] w-[19rem] origin-top-right sm:absolute sm:right-0 sm:top-[33%] sm:mt-0 sm:scale-[0.62] lg:top-[39%] lg:scale-[0.8] xl:-right-4 xl:scale-100">
+      <div key={name} className="toast-in flex items-center gap-3 rounded-2xl border border-hair bg-paper-card px-4 py-3 text-ink shadow-[0_24px_48px_-16px_rgb(7_48_42/0.55)]">
+        <img src="/favicon.svg" alt="" className="h-10 w-10" />
+        <p className="min-w-0 text-sm leading-5"><span className="font-medium">{name}</span><span className="block truncate">{text}</span><span className="block truncate text-ink-2">{page}</span></p>
+      </div>
     </div>
   );
 }
