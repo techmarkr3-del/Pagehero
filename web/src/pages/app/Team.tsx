@@ -417,9 +417,11 @@ type Section = 'details' | 'role' | 'pages' | 'do' | 'see';
  * The full-screen access settings, laid out like a settings app: sections on the left, one section at a time in
  * the middle, and a summary with a live preview on the right. Used for both inviting and editing.
  */
-function AccessScreen({ open, title, subtitle, value, onChange, pages, templates, who, details, detailsError, footer, onClose, mode = 'employee' }: {
+function AccessScreen({ open, title, subtitle, value, onChange, pages, templates, who, details, detailsError, footer, onClose, mode = 'employee', pageTiles }: {
   open: boolean; title: string; subtitle?: string; value: Setup; onChange: (s: Setup) => void; pages: any[]; templates: ReturnType<typeof useTemplates>;
   who?: string; details?: ReactNode; detailsError?: string | null; footer: ReactNode; onClose: () => void; mode?: 'employee' | 'role';
+  /** Pick Pages with the tiles from Add employee instead of the on/off list. */
+  pageTiles?: boolean;
 }) {
   const [tab, setTab] = useState<Section>(mode === 'role' ? 'pages' : details ? 'details' : 'role');
   const [picked, setPicked] = useState<string | null>(null);
@@ -551,15 +553,9 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                 {!current && <p className="muted text-sm">{name}’s settings don’t match a role right now. You can still change anything.</p>}
               </>)}
 
-              {tab === 'pages' && mode === 'role' && (<>
-                <Head title="Pages" />
-                <PageTiles pages={pages} value={value.page_ids} onChange={setPages} />
-                {pages.length > 0 && <p className="muted text-sm">{pageNames.length ? 'Anyone you give this role gets these Pages.' : 'No Pages picked. People keep the Pages they already have.'}</p>}
-              </>)}
-
-              {tab === 'pages' && mode !== 'role' && (<>
+              {tab === 'pages' && (<>
                 <Head title="Pages" hint={`Pick the Facebook Pages ${who ? `${who} works` : 'they work'} on. They only see chats from these Pages.`} />
-                {pages.length ? (
+                {pageTiles ? <PageTiles pages={pages} value={value.page_ids} onChange={setPages} /> : pages.length ? (
                   <div className="overflow-hidden rounded-xl border border-stone-200 dark:border-stone-800">
                     {pages.length > 1 && (
                       <label className="flex cursor-pointer items-center gap-3 border-b border-stone-200 bg-stone-50 px-4 py-3 dark:border-stone-800 dark:bg-stone-900/60">
@@ -581,6 +577,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                     </ul>
                   </div>
                 ) : <p className="muted rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm dark:border-stone-700">Connect a Facebook Page first, then come back to give access.</p>}
+                {mode === 'role' && pages.length > 0 && <p className="muted text-sm">{pageNames.length ? 'Anyone you give this role gets these Pages.' : 'No Pages picked. People keep the Pages they already have.'}</p>}
               </>)}
 
               {tab === 'do' && (<>
@@ -926,7 +923,7 @@ function RoleEditor({ role, pages, templates, onClose }: { role?: Template; page
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   };
   return (
-    <AccessScreen open mode="role" title={name.trim() || (role ? role.name : 'New role')} subtitle={role ? 'Edit role' : 'New role'} value={setup} onChange={setSetup} pages={pages} templates={templates}
+    <AccessScreen open mode="role" pageTiles={!role} title={name.trim() || (role ? role.name : 'New role')} subtitle={role ? 'Edit role' : 'New role'} value={setup} onChange={setSetup} pages={pages} templates={templates}
       onClose={() => onClose()}
       details={(
         <div className="max-w-xl space-y-6">
