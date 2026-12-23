@@ -9,6 +9,7 @@ import { config } from './config.js';
 import { HttpError } from './lib/errors.js';
 import { requireCustomerAdmin, requireUser } from './lib/session.js';
 import { auth } from './routes/auth.js';
+import { google } from './routes/google.js';
 import { pages, pagesCallback } from './routes/pages.js';
 import { leads, labels, canned } from './routes/leads.js';
 import { templates, publicLibrary } from './routes/templates.js';
@@ -84,6 +85,7 @@ export function createApp() {
     } catch { res.sendStatus(404); }
   });
 
+  app.use('/api/auth/google', google);
   app.use('/api/auth', auth);
   app.use('/api/pages', pagesCallback);
   app.use('/api/pages', requireUser, pages);
