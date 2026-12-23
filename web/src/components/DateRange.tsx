@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useDismiss, usePresence } from './ui';
+import { dropdownClass, IconButton, useDismiss, usePresence } from './ui';
 
 export interface Dates { from: string; to: string }
 const MAX_DAYS = 366;
@@ -17,9 +17,8 @@ export function datesLabel({ from, to }: Dates) {
   return from === to ? one(from) : `${one(from)} – ${one(to)}`;
 }
 
-const TRIGGER = 'flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border border-stone-200 bg-surface px-3 text-sm font-medium shadow-sm transition-colors hover:bg-stone-50 dark:border-stone-800 dark:bg-stone-900 dark:hover:bg-stone-800';
+const TRIGGER = `${dropdownClass} whitespace-nowrap px-3`;
 const PANEL = 'absolute top-full z-20 mt-2 w-[296px] rounded-2xl border border-stone-200/70 bg-surface p-3 shadow-xl shadow-stone-900/10 dark:border-stone-800 dark:bg-stone-900 dark:shadow-black/40';
-const NAV = 'grid h-8 w-8 place-items-center rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-30 dark:hover:bg-stone-800';
 const longDate = (d: string) => fromYmd(d).toLocaleDateString(undefined, { dateStyle: 'long' });
 const dayClass = (picked: boolean, off: boolean, isToday: boolean) =>
   `h-9 w-full rounded-lg tabular-nums disabled:cursor-default disabled:text-stone-300 dark:disabled:text-stone-700 ${picked ? 'bg-brand-600 font-medium text-white dark:text-stone-950' : off ? '' : 'hover:bg-stone-200/70 dark:hover:bg-stone-800'} ${isToday && !picked ? 'font-semibold text-brand-600' : ''}`;
@@ -38,9 +37,9 @@ function Month({ month, way, flip, noBefore, noNext, onMouseLeave, day }:
   return (
     <>
       <div className="mb-2 flex items-center justify-between">
-        <button type="button" className={NAV} aria-label="Month before" disabled={noBefore} onClick={() => flip(new Date(y, m - 1, 1), -1)}><ChevronLeft className="h-4 w-4" /></button>
+        <IconButton label="Month before" disabled={noBefore} onClick={() => flip(new Date(y, m - 1, 1), -1)}><ChevronLeft /></IconButton>
         <p key={`${y}-${m}`} className="anim-step text-sm font-medium" style={{ '--step-from': `${way * 8}px` } as CSSProperties} aria-live="polite">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>
-        <button type="button" className={NAV} aria-label="Next month" disabled={noNext} onClick={() => flip(new Date(y, m + 1, 1), 1)}><ChevronRight className="h-4 w-4" /></button>
+        <IconButton label="Next month" disabled={noNext} onClick={() => flip(new Date(y, m + 1, 1), 1)}><ChevronRight /></IconButton>
       </div>
       <div key={`${y}-${m}`} style={{ '--step-from': `${way * 12}px` } as CSSProperties} className="anim-step grid grid-cols-7 gap-y-0.5 text-center text-sm" onMouseLeave={onMouseLeave}>
         {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => <span key={d} className="muted pb-1 text-xs">{d}</span>)}
