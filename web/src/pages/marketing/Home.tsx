@@ -36,8 +36,8 @@ export function Home() {
   useEffect(() => { document.title = 'Page Hero: Messenger inbox for all your Facebook Pages'; }, []);
   return (
     <main>
-      {/* Hero */}
-      <section className="relative overflow-hidden">
+      {/* Hero. Clipped, not hidden: a hidden overflow would stop the scroll effects inside from following the page. */}
+      <section className="relative overflow-clip">
         <div aria-hidden className="absolute inset-x-0 top-0 bottom-72 bg-field lg:bottom-56" />
         <div className="relative mx-auto max-w-[1280px] px-6 pt-12 text-field-ink sm:pt-16">
           <h1 className="text-[clamp(3.25rem,10.4vw,9rem)] font-medium leading-[0.95] tracking-[-0.045em]"><span className="line-up"><span>All your Pages.</span></span><span className="line-up [--line-delay:110ms]"><span>One inbox.</span></span></h1>
@@ -50,9 +50,9 @@ export function Home() {
           </div>
         </div>
         <div className="shot-in relative mx-auto mt-10 max-w-[1280px] px-6 pb-16 sm:mt-14 sm:pb-24">
-          <img src={dark ? chatsDark : chatsLight} width={2000} height={1194} fetchPriority="high" className={`${shot} hidden sm:block`}
+          <img src={dark ? chatsDark : chatsLight} width={2000} height={1194} fetchPriority="high" className={`scroll-settle ${shot} hidden sm:block`}
             alt="The Page Hero inbox: chats from a coffee shop, a fitness studio and a dental clinic in one list, some with their name hidden and photo blurred, and one customer’s chat open." />
-          <img src={dark ? phoneDark : phoneLight} width={780} height={1600} className={`${shot} mx-auto max-w-[320px] rounded-[28px] sm:hidden`}
+          <img src={dark ? phoneDark : phoneLight} width={780} height={1600} className={`scroll-settle ${shot} mx-auto max-w-[320px] rounded-[28px] sm:hidden`}
             alt="A Messenger chat open in Page Hero on a phone." />
           <HeroToasts />
           <ul className="mt-10 grid grid-cols-2 gap-x-6 gap-y-5 text-ink lg:grid-cols-4">
@@ -178,20 +178,36 @@ export function Home() {
 
 const toasts = [
   ['Liam Johnson', 'Do you open on Saturday?', 'Harbor Dental Clinic'],
-  ['Ai*** ******', 'Is the Ethiopia roast back?', 'Northwind Coffee Co.'],
+  ['As**** ******', 'Is the Ethiopia roast back?', 'Northwind Coffee Co.'],
   ['Noah Williams', 'I paid the invoice, thank you', 'Bluebird Fitness Studio'],
+  ['Emma Scott', 'Can I book a cleaning for May?', 'Harbor Dental Clinic'],
+  ['Michael Anderson', 'Great, I am on my way', 'Northwind Coffee Co.'],
+  ['So**** *****', 'Thank you, see you on Tuesday', 'Harbor Dental Clinic'],
+  ['Jack Harris', 'Is there a yoga class tonight?', 'Bluebird Fitness Studio'],
 ];
+const TOASTS_SHOWN = 3;
 
-/** New messages popping up over the hero picture, one at a time. A name hidden in the picture is hidden here too. */
+/**
+ * New messages flying in over the hero picture. Each one lands on top, moves the others down, and the oldest fades out.
+ * A name hidden in the picture is hidden here too.
+ */
 function HeroToasts() {
   const [ref, active] = useSeen<HTMLDivElement>(false);
-  const [name, text, page] = toasts[useLoop(toasts.length, 3200, active)];
+  const latest = useLoop(toasts.length * 1000, 2200, active); // counts on past the list, so every arrival has its own key
+  const first = Math.max(0, latest - TOASTS_SHOWN); // one more than is shown: the one on its way out
   return (
-    <div ref={ref} aria-hidden className="pointer-events-none relative z-10 mx-auto -mt-9 h-[4.75rem] w-[19rem] sm:absolute sm:right-0 sm:top-[38%] sm:mt-0 xl:-right-4">
-      <div key={name} className="toast-in flex items-center gap-3 rounded-2xl border border-hair bg-paper-card px-4 py-3 text-ink shadow-[0_24px_48px_-16px_rgb(7_48_42/0.55)]">
-        <img src="/favicon.svg" alt="" className="h-10 w-10" />
-        <p className="min-w-0 text-sm leading-5"><span className="font-medium">{name}</span><span className="block truncate">{text}</span><span className="block truncate text-ink-2">{page}</span></p>
-      </div>
+    <div ref={ref} aria-hidden className="scroll-drift pointer-events-none relative z-10 mx-auto -mt-32 h-[17.25rem] w-[19rem] origin-top-right sm:absolute sm:right-0 sm:top-[20%] sm:mt-0 sm:scale-75 lg:top-[36%] lg:scale-100 xl:-right-4">
+      {Array.from({ length: latest - first + 1 }, (_, i) => first + i).map((n) => {
+        const [name, text, page] = toasts[n % toasts.length], place = latest - n;
+        return (
+          <div key={n} className="absolute inset-x-0 top-0 transition-[transform,opacity] duration-500 ease-out" style={{ transform: `translateY(${place * 5.875}rem)`, opacity: place < TOASTS_SHOWN ? 1 : 0 }}>
+            <div className="toast-in flex items-center gap-3 rounded-2xl border border-hair bg-paper-card px-4 py-3 text-ink shadow-[0_24px_48px_-16px_rgb(7_48_42/0.55)]">
+              <img src="/favicon.svg" alt="" className="h-10 w-10" />
+              <p className="min-w-0 text-sm leading-5"><span className="font-medium">{name}</span><span className="block truncate">{text}</span><span className="block truncate text-ink-2">{page}</span></p>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -259,6 +275,13 @@ function UseCases() {
 
 const accessParts = [['name', UserRound, 'Name'], ['photo', ImageIcon, 'Photo'], ['phone', Phone, 'Phone'], ['page', Store, 'Page']] as const;
 
+/** The same people as in the pictures above. Pointing at one shows who they are. */
+const team = [
+  { animal: 'fox', color: 'orange', name: 'Dana Lee', role: 'Owner' },
+  { animal: 'panda', color: 'emerald', name: 'Sam Carter', role: 'Agent' },
+  { animal: 'koala', color: 'blue', name: 'Chris Reed', role: 'Manager' },
+];
+
 /** A working copy of the access settings: each switch changes what the sample employee sees. Hidden text matches how the app masks it. */
 function TeamView() {
   const [show, setShow] = useState({ name: false, photo: false, phone: false, page: true });
@@ -271,9 +294,18 @@ function TeamView() {
             <Reveal><h2 className={h2}>Your team sees only what you allow</h2>
             <p className={lead}>Turn a switch on or off to see what changes for Sam.</p></Reveal>
           </div>
-          <div aria-hidden className="hidden items-end lg:flex">
-            {([['fox', 'orange'], ['panda', 'emerald'], ['koala', 'blue']] as const).map(([a, c], i) => (
-              <Reveal key={a} delay={i * 110} className={`rounded-full ring-8 ring-paper-card transition-transform hover:-translate-y-2 ${i ? '-ml-5' : ''}`}><AnimalAvatar animal={a} color={c} size={168} /></Reveal>
+          <div className="hidden items-end lg:flex">
+            {team.map((t, i) => (
+              <Reveal key={t.name} delay={i * 110} className={i ? '-ml-5' : ''}>
+                {/* The outer circle stays put, so the pointer never slips off the avatar while it rises. */}
+                <div role="img" aria-label={`${t.name}, ${t.role}`} className="group relative rounded-full">
+                  <div className="rounded-full ring-8 ring-paper-card transition-transform duration-[400ms] ease-out will-change-transform group-hover:-translate-y-2.5"><AnimalAvatar animal={t.animal} color={t.color} size={168} /></div>
+                  <span className="pointer-events-none absolute bottom-full left-1/2 mb-6 origin-bottom -translate-x-1/2 translate-y-2 scale-95 whitespace-nowrap rounded-xl bg-ink px-4 py-2 text-center leading-5 text-paper opacity-0 transition-[opacity,translate,scale] duration-200 ease-out group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100">
+                    <span className="block font-medium">{t.role}</span><span className="block text-sm opacity-80">{t.name}</span>
+                    <span className="absolute left-1/2 top-full -mt-1.5 h-3 w-3 -translate-x-1/2 rotate-45 rounded-[2px] bg-ink" />
+                  </span>
+                </div>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -291,7 +323,7 @@ function TeamView() {
                   {show.photo ? <img src={sampleCustomer} alt="Sample customer" className="anim-fade h-full w-full object-cover" /> : <UserRound className="anim-fade h-10 w-10 sm:h-14 sm:w-14" strokeWidth={1.25} />}
                 </span>
                 <div className="min-w-0">
-                  <p className="whitespace-nowrap text-[28px] font-medium leading-tight tracking-[-0.03em] sm:text-[40px]"><span key={String(show.name)} className={soft}>{show.name ? 'Maya Torres' : 'Ma** ******'}</span></p>
+                  <p className="whitespace-nowrap text-[28px] font-medium leading-tight tracking-[-0.03em] sm:text-[40px]"><span key={String(show.name)} className={soft}>{show.name ? 'Maya Turner' : 'Ma** ******'}</span></p>
                   <p className="mt-2 flex items-center gap-2 text-ink-2"><Phone className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.75} /><span key={String(show.phone)} className={soft}>{show.phone ? '+15550100142' : '+•••••••••42'}</span></p>
                   <p className="mt-1 flex items-center gap-2 text-ink-2"><Store className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.75} /><span key={String(show.page)} className={soft}>{show.page ? 'Northwind Coffee Co.' : 'No******* ****** ***'}</span></p>
                 </div>

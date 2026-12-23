@@ -8,7 +8,7 @@ const pages = [
   { name: 'Bluebird Fitness Studio', people: 960, text: 'Reminder: Alex, your class is on Friday at 6:00 PM.' },
   { name: 'Harbor Dental Clinic', people: 800, text: 'Reminder: Alex, your appointment is on June 3 at 2:30 PM.' },
 ];
-const people = ['Olivia M.', 'Liam J.', 'Ai*** ******', 'Noah W.', 'So*** *****', 'Ethan B.', 'Me* ****', 'Lucas S.', 'Priya S.', 'Omar H.'];
+const people = ['Olivia P.', 'Liam J.', 'As**** ******', 'Noah W.', 'So**** *****', 'Ethan B.', 'Me*** *****', 'Lucas B.', 'Emma S.', 'Jack H.'];
 const RUN_MS = 4200;
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4fb39c]';
 

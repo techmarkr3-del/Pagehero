@@ -151,13 +151,15 @@
 /* Landing page. Headline lines slide up out of a clip; the padding keeps descenders from being cut. */
 @keyframes line-up { from { transform: translateY(105%); } }
 @keyframes shot-in { from { opacity: 0; transform: perspective(1600px) translateY(90px) rotateX(14deg) scale(0.96); } }
-@keyframes toast-in { from { opacity: 0; transform: translateY(18px) scale(0.92); } }
+@keyframes toast-in { from { opacity: 0; transform: translateX(72px) scale(0.94); } }
 @keyframes wave { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
 @keyframes scroll-grow { from { transform: perspective(1600px) rotateX(12deg) scale(0.88); } to { transform: none; } }
+@keyframes scroll-settle { from { transform: perspective(1600px) rotateX(9deg) scale(0.94); } to { transform: none; } }
+@keyframes scroll-drift { from { transform: translateY(32px); } to { transform: translateY(-56px); } }
 .line-up { display: block; overflow: hidden; padding-bottom: 0.2em; margin-bottom: -0.2em; }
 .line-up > span { display: block; animation: line-up 800ms var(--ease-out) var(--line-delay, 0ms) backwards; }
 .shot-in { animation: shot-in 1000ms var(--ease-out) 320ms backwards; }
-.toast-in { animation: toast-in 420ms var(--ease-out) backwards; }
+.toast-in { animation: toast-in 500ms var(--ease-out) backwards; }
 .wave { animation: wave 1100ms ease-in-out infinite; }
 .reveal { opacity: 0; transform: translateY(28px); transition: opacity 700ms var(--ease-out) var(--reveal-delay, 0ms), transform 700ms var(--ease-out) var(--reveal-delay, 0ms); }
 .reveal-on { opacity: 1; transform: none; }
@@ -169,6 +171,9 @@
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .scroll-grow { animation: scroll-grow linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    /* The hero picture leans back a little and straightens as you scroll, while its pop-ups drift up faster than the page. */
+    .scroll-settle { animation: scroll-settle linear both; animation-timeline: view(); animation-range: entry 0% cover 50%; }
+    .scroll-drift { animation: scroll-drift linear both; animation-timeline: view(); }
   }
 }
 
