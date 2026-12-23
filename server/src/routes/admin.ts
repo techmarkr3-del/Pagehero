@@ -214,7 +214,7 @@ admin.delete('/accounts/:id', async (req, res) => {
     await revokeTenantSessions(t.id, db);
     await q(`UPDATE pages SET status='revoked', access_token_encrypted='' WHERE tenant_id=$1`, [t.id], db);
     // Free the emails so these people can sign up again or be invited elsewhere.
-    await q(`UPDATE users SET status='deleted', password_hash=NULL, email = 'deleted+' || id || '@removed.invalid' WHERE tenant_id=$1`, [t.id], db);
+    await q(`UPDATE users SET status='deleted', password_hash=NULL, google_sub=NULL, email = 'deleted+' || id || '@removed.invalid' WHERE tenant_id=$1`, [t.id], db);
     await q(`UPDATE campaigns SET status='cancelled' WHERE tenant_id=$1 AND status IN ('sending','scheduled','paused','pending_approval')`, [t.id], db);
   });
   closeTenantConnections(t.id);

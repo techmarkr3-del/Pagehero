@@ -147,6 +147,7 @@ workspace.post('/profile/password', async (req, res) => {
   const a = req.actor!;
   const b = parse(z.object({ current_password: z.string(), new_password: z.string().min(8).max(200) }), req.body);
   const u = await one('SELECT password_hash FROM users WHERE id=$1', [a.userId]);
+  if (!u.password_hash) throw badRequest('You sign in with Google, so you have no password yet. Use "Email me a reset link" to set one.');
   if (!(await bcrypt.compare(b.current_password, u.password_hash))) throw badRequest('Current password is incorrect');
   await q('UPDATE users SET password_hash=$2 WHERE id=$1', [a.userId, await bcrypt.hash(b.new_password, 12)]);
   // Revoke every other session; keep this one.

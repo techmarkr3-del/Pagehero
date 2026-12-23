@@ -34,6 +34,11 @@ export const config = {
     // Facebook Login for Business configuration ID. When set, it is sent instead of FB_SCOPES.
     loginConfigId: process.env.FB_LOGIN_CONFIG_ID ?? '',
   },
+  // Sign in with Google. The button shows only when both are set (docs/google-sign-in.md).
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID ?? '',
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+  },
   storage: {
     driver: (process.env.STORAGE_DRIVER ?? 'local') as 'local' | 's3',
     localDir: process.env.STORAGE_DIR ?? './storage',
