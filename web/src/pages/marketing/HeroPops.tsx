@@ -4,8 +4,8 @@ import { AnimalAvatar } from '../../components/animals';
 import { menuPanel, Pop } from '../../components/ui';
 import { useLoop, useSeen } from './motion';
 
-/** Opens one after another, stays open for a while, then everything closes and starts again. With reduced motion all of it is simply open. */
-const STEPS = 17, STEP_MS = 850;
+/** Everything opens at once while a reply is typed, the reply is sent, and after a while it all closes and starts again. With reduced motion all of it is simply open. */
+const STEPS = 18, STEP_MS = 500, SENT = 4;
 const useOpening = (active: boolean) => {
   const step = useLoop(STEPS, STEP_MS, active);
   return (from: number, to = STEPS) => step >= from && step < to;
@@ -48,8 +48,10 @@ const BTN: Box = [18, 91, 318, 57], ROW: Box = [356, 325, 443, 111];
 const Lift = ({ src, box, up, className }: { src: string; box: Box; up: boolean; className: string }) => {
   const [x, y, w, h] = box, [W, H] = SIZE;
   return (
-    <div className={`absolute transition-[scale,box-shadow] duration-700 ease-[var(--ease-out)] ${up ? `${deep} scale-[1.2] outline outline-1 outline-white/30` : 'scale-100'} ${className}`}
-      style={{ ...place(box, SIZE), backgroundImage: `url(${src})`, backgroundSize: `${(W / w) * 100}% ${(H / h) * 100}%`, backgroundPosition: `${(x / (W - w)) * 100}% ${(y / (H - h)) * 100}%` }} />
+    <div className={`absolute transition-[scale] ease-[var(--ease-out)] ${up ? 'scale-[1.2] duration-[360ms]' : 'scale-100 duration-150'} ${className}`}
+      style={{ ...place(box, SIZE), backgroundImage: `url(${src})`, backgroundSize: `${(W / w) * 100}% ${(H / h) * 100}%`, backgroundPosition: `${(x / (W - w)) * 100}% ${(y / (H - h)) * 100}%` }}>
+      <span className={`absolute inset-0 rounded-[inherit] outline outline-1 outline-white/30 transition-opacity ${deep} ${up ? 'opacity-100 duration-[360ms]' : 'opacity-0 duration-150'}`} />
+    </div>
   );
 };
 
@@ -58,7 +60,7 @@ const box = 'absolute flex items-center bg-[#f3f5f7] dark:bg-[#1b1918]';
 function Typing({ text, field, button, size }: { text: string; field: CSSProperties; button: CSSProperties; size: string }) {
   const [n, setN] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setN((v) => Math.min(v + 1, text.length)), 2000 / text.length);
+    const t = setInterval(() => setN((v) => Math.min(v + 1, text.length)), 1300 / text.length);
     return () => clearInterval(t);
   }, [text]);
   return (
@@ -78,34 +80,34 @@ export function HeroPops({ src, children }: { src: string; children: ReactNode }
   return (
     <div ref={ref} className="scroll-settle relative hidden sm:block">
       {children}
-      <div aria-hidden className="pointer-events-none absolute inset-0 [container-type:inline-size] text-stone-900 dark:text-stone-100">
+      <div aria-hidden className="hero-pops pointer-events-none absolute inset-0 [container-type:inline-size] text-stone-900 dark:text-stone-100">
         <Lift src={src} box={BTN} up={open(1)} className="origin-right rounded-[0.95cqw]" />
-        <Lift src={src} box={ROW} up={open(2)} className="rounded-[0.7cqw]" />
-        <Pop open={open(3)} className={`absolute left-[60.5%] top-[62.4%] origin-left ${fit}`}><Reactions /></Pop>
-        {open(4, 7) && <Typing text="See you both on Friday at 6 pm!" size="text-[1.06cqw]" field={place([962, 1126, 480, 38], SIZE)} button={place([1502, 1124, 44, 44], SIZE)} />}
-        <Pop open={open(7)} className="absolute right-[22.2%] top-[71.4%] origin-bottom-right text-right">
+        <Lift src={src} box={ROW} up={open(1)} className="rounded-[0.7cqw]" />
+        <Pop open={open(1)} className={`absolute left-[60.5%] top-[62.4%] origin-left ${fit}`}><Reactions /></Pop>
+        {open(1, SENT) && <Typing text="See you both on Friday at 6 pm!" size="text-[1.06cqw]" field={place([962, 1126, 480, 38], SIZE)} button={place([1502, 1124, 44, 44], SIZE)} />}
+        <Pop open={open(SENT)} className="absolute right-[22.2%] top-[71.4%] origin-bottom-right text-right">
           <p className="rounded-[1.6cqw] bg-brand-600 px-[1cqw] py-[0.6cqw] text-[1.06cqw] leading-[1.6] text-white dark:text-stone-950">See you both on Friday at 6 pm!</p>
           <p className="muted mt-[0.4cqw] text-[0.78cqw]">Sam Carter · Just now</p>
         </Pop>
-        <Pop open={open(8)} className={`absolute bottom-[7.6%] left-[42.3%] origin-bottom-left ${fit}`}><AttachMenu /></Pop>
-        <Pop open={open(9)} className={`absolute -right-[2%] top-[77%] origin-top-right ${fit}`}><AssignMenu /></Pop>
+        <Pop open={open(1)} className={`absolute bottom-[7.6%] left-[42.3%] origin-bottom-left ${fit}`}><AttachMenu /></Pop>
+        <Pop open={open(1)} className={`absolute -right-[2%] top-[77%] origin-top-right ${fit}`}><AssignMenu /></Pop>
       </div>
     </div>
   );
 }
 
-/** The same idea on the phone picture, where the menu closes before the message is typed. */
+/** The same idea on the phone picture, where the menu closes to make room for the sent message. */
 export function PhonePops({ children }: { children: ReactNode }) {
   const [ref, active] = useSeen<HTMLDivElement>(false);
   const open = useOpening(active);
   return (
     <div ref={ref} className="scroll-settle relative mx-auto max-w-[320px] sm:hidden">
       {children}
-      <div aria-hidden className="pointer-events-none absolute inset-0 [container-type:inline-size] text-stone-900 dark:text-stone-100">
+      <div aria-hidden className="hero-pops pointer-events-none absolute inset-0 [container-type:inline-size] text-stone-900 dark:text-stone-100">
         <Pop open={open(1)} className="absolute bottom-[53.4%] left-[12.3%] origin-bottom-left scale-[0.8]"><Reactions /></Pop>
-        <Pop open={open(2, 5)} className="absolute bottom-[8%] left-[3%] origin-bottom-left scale-[0.84]"><AttachMenu /></Pop>
-        {open(5, 8) && <Typing text="See you both on Friday!" size="text-[3.85cqw]" field={place([196, 1502, 410, 56], PHONE)} button={place([684, 1504, 52, 52], PHONE)} />}
-        <Pop open={open(8)} className="absolute right-[3.1%] top-[81.5%] origin-bottom-right text-right">
+        <Pop open={open(1, SENT)} className="absolute bottom-[8%] left-[3%] origin-bottom-left scale-[0.84]"><AttachMenu /></Pop>
+        {open(1, SENT) && <Typing text="See you both on Friday!" size="text-[3.85cqw]" field={place([196, 1502, 410, 56], PHONE)} button={place([684, 1504, 52, 52], PHONE)} />}
+        <Pop open={open(SENT)} className="absolute right-[3.1%] top-[81.5%] origin-bottom-right text-right">
           <p className="rounded-[5cqw] bg-brand-600 px-[3.5cqw] py-[2.1cqw] text-[3.85cqw] leading-[1.6] text-white dark:text-stone-950">See you both on Friday!</p>
           <p className="muted mt-[1cqw] text-[2.9cqw]">Sam Carter · Just now</p>
         </Pop>
