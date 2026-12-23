@@ -51,7 +51,7 @@ export function Employees() {
             action={<Button onClick={() => setInvite(true)} disabled={full}><UserPlus className="h-4 w-4" />Add employee</Button>} /> : (
             <ul ref={rows} className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.employees.map((e: any) => {
-                const role = e.access ? matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: [] }, templates) : undefined;
+                const role = e.access ? matchTemplate({ permissions: e.permissions, access: e.access, limits: e.limits ?? {}, page_ids: e.page_ids }, templates) : undefined;
                 const paused = e.status === 'suspended';
                 const pagesLabel = e.page_ids.length ? (e.page_ids.length === 1 ? pageName(e.page_ids[0]) : `${e.page_ids.length} Pages`) : 'No Pages yet';
                 return (
@@ -114,7 +114,7 @@ export function Employees() {
       {view === 'roles' && <div key="roles" className="anim-fade"><SavedTemplates templates={templates} employees={data.employees} onNew={() => setRoleEdit({})} onEdit={(t) => setRoleEdit({ role: t })} /></div>}
       <Presence>{pick && !roleEdit && <RolePicker emp={pick} templates={templates} onClose={(changed) => { setPick(null); if (changed) reload(); }}
         onNew={() => setRoleEdit({ back: pick })} onEdit={(t) => setRoleEdit({ role: t, back: pick })} onCustomize={() => { setEdit(pick); setPick(null); }} />}</Presence>
-      <Presence>{roleEdit && <RoleEditor role={roleEdit.role} templates={templates} onClose={() => { const back = roleEdit.back; setRoleEdit(null); setPick(back ?? null); }} />}</Presence>
+      <Presence>{roleEdit && <RoleEditor role={roleEdit.role} pages={pages.data ?? []} templates={templates} onClose={() => { const back = roleEdit.back; setRoleEdit(null); setPick(back ?? null); }} />}</Presence>
       <InviteModal open={invite} onClose={(r) => { setInvite(false); reload(); if (r) setLink(r); }} pages={pages.data ?? []} cat={cat.data} templates={templates} />
       <InviteLinkModal link={link} onClose={() => setLink(null)} />
       <Presence>{edit && <EditModal emp={edit} cat={cat.data} pages={pages.data ?? []} templates={templates} onClose={() => { setEdit(null); reload(); }} />}</Presence>
@@ -188,7 +188,7 @@ type Access = {
 };
 type Limits = Partial<Record<'max_campaigns_per_day' | 'max_messages_per_campaign' | 'max_messages_per_day' | 'max_scheduled_campaigns', number | null>>;
 type Setup = { permissions: string[]; access: Access; limits: Limits; page_ids: string[] };
-type Template = { id: string; name: string; description?: string; builtin: boolean; permissions: string[]; access: Access; limits: Limits; icon?: string; color?: string; image?: string | null; image_source?: string | null };
+type Template = { id: string; name: string; description?: string; builtin: boolean; permissions: string[]; access: Access; limits: Limits; icon?: string; color?: string; image?: string | null; image_source?: string | null; page_ids?: string[] };
 
 const LIMIT_KEYS = ['max_campaigns_per_day', 'max_messages_per_campaign', 'max_messages_per_day', 'max_scheduled_campaigns'] as const;
 /** Slider stops for each sending limit. The last stop is "No limit". */
@@ -203,14 +203,17 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 const sameAccess = (a: Access, b: Access) => (Object.keys(b) as (keyof Access)[]).every((k) => a[k] === b[k]);
 const sameLimits = (a: Limits, b: Limits) => { const x = cleanLimits(a), y = cleanLimits(b); return LIMIT_KEYS.every((k) => x[k] === y[k]); };
 
-/** The template whose settings match exactly, if any. Pages are never part of a template. */
-/** The role picked last if the settings still match it, otherwise your own roles before the built-in ones,
- *  so a saved role with the same settings as a built-in one still shows as chosen. */
+/** The Pages someone gets with a role: the role's own Pages, or the ones they already have when the role has none. */
+const rolePages = (t: Template, now: string[]) => (t.page_ids?.length ? [...t.page_ids] : now);
+
+/** The role whose settings match exactly, if any. Someone's Pages can differ from their role's, so Pages only decide
+ *  between roles that are otherwise the same. The role picked last wins if it still matches, then your own roles
+ *  before the built-in ones, so a saved role with the same settings as a built-in one still shows as chosen. */
 function matchTemplate(s: Setup, t: { data?: { builtin: Template[]; saved: Template[] } | null }, picked?: string | null) {
-  const same = (x: Template) => sameSet(s.permissions, x.permissions) && sameAccess(s.access, x.access) && sameLimits(s.limits, x.limits ?? {});
-  const all = [...(t.data?.saved ?? []), ...(t.data?.builtin ?? [])];
-  const p = picked ? all.find((x) => x.id === picked) : undefined;
-  return p && same(p) ? p : all.find(same);
+  const same = [...(t.data?.saved ?? []), ...(t.data?.builtin ?? [])]
+    .filter((x) => sameSet(s.permissions, x.permissions) && sameAccess(s.access, x.access) && sameLimits(s.limits, x.limits ?? {}));
+  return same.find((x) => x.id === picked) ?? same.find((x) => x.page_ids?.length && sameSet(x.page_ids, s.page_ids))
+    ?? same.find((x) => !x.page_ids?.length) ?? same[0];
 }
 
 function useTemplates() {
@@ -284,6 +287,24 @@ function PickTile({ on, onClick, art, label, title, radio }: { on: boolean; onCl
 }
 
 /** A choice card: icon, label, one short line. */
+/** Facebook Pages as one-tap tiles, used when adding someone and when making a role. */
+function PageTiles({ pages, value, onChange }: { pages: any[]; value: string[]; onChange: (ids: string[]) => void }) {
+  if (!pages.length) return <p className="muted text-sm">Connect a Facebook Page first.</p>;
+  const all = pages.every((p) => value.includes(p.id));
+  return (
+    <div role="group" aria-label="Pages" className="flex flex-wrap gap-2 sm:gap-3">
+      {pages.length > 1 && (
+        <PickTile on={all} onClick={() => onChange(all ? [] : pages.map((p) => p.id))} label="All Pages"
+          art={<span className="grid h-14 w-14 place-items-center rounded-full bg-stone-100 text-stone-500 dark:bg-stone-800"><Building2 className="h-6 w-6" /></span>} />
+      )}
+      {pages.map((p) => (
+        <PickTile key={p.id} on={value.includes(p.id)} onClick={() => onChange(value.includes(p.id) ? value.filter((x) => x !== p.id) : [...value, p.id])} label={p.name}
+          art={p.picture_url ? <img src={p.picture_url} alt="" className="h-14 w-14 rounded-full object-cover" /> : <Avatar name={p.name} size={56} />} />
+      ))}
+    </div>
+  );
+}
+
 function Choice({ on, onClick, icon, label }: { on: boolean; onClick: () => void; icon: ReactNode; label: string; hint?: string }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={on}
@@ -396,11 +417,13 @@ type Section = 'details' | 'role' | 'pages' | 'do' | 'see';
  * The full-screen access settings, laid out like a settings app: sections on the left, one section at a time in
  * the middle, and a summary with a live preview on the right. Used for both inviting and editing.
  */
-function AccessScreen({ open, title, subtitle, value, onChange, pages, templates, who, details, detailsError, footer, onClose, mode = 'employee' }: {
+function AccessScreen({ open, title, subtitle, value, onChange, pages, templates, who, details, detailsError, footer, onClose, mode = 'employee', pageTiles }: {
   open: boolean; title: string; subtitle?: string; value: Setup; onChange: (s: Setup) => void; pages: any[]; templates: ReturnType<typeof useTemplates>;
   who?: string; details?: ReactNode; detailsError?: string | null; footer: ReactNode; onClose: () => void; mode?: 'employee' | 'role';
+  /** Pick Pages with the tiles from Add employee instead of the on/off list. */
+  pageTiles?: boolean;
 }) {
-  const [tab, setTab] = useState<Section>(mode === 'role' ? 'see' : details ? 'details' : 'role');
+  const [tab, setTab] = useState<Section>(mode === 'role' ? 'pages' : details ? 'details' : 'role');
   const [picked, setPicked] = useState<string | null>(null);
   const [preview, setPreview] = useState<any>(null);
   // Details must be filled in before moving on, so an invite never goes out half-empty.
@@ -442,9 +465,10 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   };
   const apply = (t: Template) => {
     setPicked(t.id);
-    onChange({ ...value, permissions: [...t.permissions], access: { ...t.access }, limits: { ...(t.limits ?? {}) } });
+    onChange({ ...value, permissions: [...t.permissions], access: { ...t.access }, limits: { ...(t.limits ?? {}) }, page_ids: rolePages(t, value.page_ids) });
   };
   const allPages = pages.length > 0 && value.page_ids.length === pages.length;
+  const setPages = (page_ids: string[]) => onChange({ ...value, page_ids });
   const togglePage = (id: string) => onChange({ ...value, page_ids: value.page_ids.includes(id) ? value.page_ids.filter((x) => x !== id) : [...value.page_ids, id] });
   const pageNames = pages.filter((p) => value.page_ids.includes(p.id)).map((p) => p.name);
   const privacy = PRIVACY.find((p) => p.id === privacyOf(value.access));
@@ -454,14 +478,15 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   const extrasOn = EXTRAS.filter(([k]) => perm(k)).length;
   const navSee: [Section, string, ReactNode, string?] = ['see', 'Privacy', <Eye />, privacy?.label ?? 'Custom'];
   const navDo: [Section, string, ReactNode, string?] = ['do', 'Permissions', <SlidersHorizontal />, extrasOn ? `${AREAS.filter((a) => areaLevel(a, value) !== 'off').length + extrasOn} on` : undefined];
+  const navPages: [Section, string, ReactNode, string?] = ['pages', 'Pages', <Building2 />, mode === 'role' && !pageNames.length ? undefined : String(pageNames.length)];
   const nav: [Section, string, ReactNode, string?][] = mode === 'role'
-    // A new role starts with what it can see, then what it can do, then its name and avatar.
-    ? [navSee, navDo, ['details', 'Name and avatar', <Star />]]
+    // A new role starts with its Pages, then what it can see, what it can do, and its name and avatar.
+    ? [navPages, navSee, navDo, ['details', 'Name and avatar', <Star />]]
     : [
         // When adding someone, the role is picked under their email on Details, so there is no separate Role step.
         details ? ['details', 'Details', <Mail />, current?.name ?? 'Custom'] : ['role', 'Role', <Bookmark />, current?.name ?? 'Custom'],
         // When adding someone, Pages are also picked on Details.
-        ...(details ? [] : [['pages', 'Pages', <Building2 />, pageNames.length ? String(pageNames.length) : '0'] as [Section, string, ReactNode, string?]]),
+        ...(details ? [] : [navPages]),
         navSee, navDo,
       ];
 
@@ -512,24 +537,13 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                       ))}
                     </div>
                     <p className="label mt-5">Pages</p>
-                    {pages.length ? (
-                      <div role="group" aria-label="Pages" className="flex flex-wrap gap-2 sm:gap-3">
-                        {pages.length > 1 && (
-                          <PickTile on={allPages} onClick={() => onChange({ ...value, page_ids: allPages ? [] : pages.map((p) => p.id) })} label="All Pages"
-                            art={<span className="grid h-14 w-14 place-items-center rounded-full bg-stone-100 text-stone-500 dark:bg-stone-800"><Building2 className="h-6 w-6" /></span>} />
-                        )}
-                        {pages.map((p) => (
-                          <PickTile key={p.id} on={value.page_ids.includes(p.id)} onClick={() => togglePage(p.id)} label={p.name}
-                            art={p.picture_url ? <img src={p.picture_url} alt="" className="h-14 w-14 rounded-full object-cover" /> : <Avatar name={p.name} size={56} />} />
-                        ))}
-                      </div>
-                    ) : <p className="muted text-sm">Connect a Facebook Page first.</p>}
+                    <PageTiles pages={pages} value={value.page_ids} onChange={setPages} />
                   </div>
                 )}
               </>)}
 
               {tab === 'role' && (<>
-                <Head title="Role" hint="A role fills in privacy and permissions for you. Pages stay as they are. Pick one, then change anything you like." />
+                <Head title="Role" hint="A role fills in privacy and permissions for you. Pages change only if the role has its own. Pick one, then change anything you like." />
                 <div role="radiogroup" aria-label="Role" className="flex flex-wrap gap-2 sm:gap-3">
                   {[...(templates.data?.builtin ?? []), ...saved].map((t) => (
                     <PickTile key={t.id} radio on={current?.id === t.id} onClick={() => apply(t)} label={t.name} title={roleHint(t)}
@@ -541,7 +555,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
 
               {tab === 'pages' && (<>
                 <Head title="Pages" hint={`Pick the Facebook Pages ${who ? `${who} works` : 'they work'} on. They only see chats from these Pages.`} />
-                {pages.length ? (
+                {pageTiles ? <PageTiles pages={pages} value={value.page_ids} onChange={setPages} /> : pages.length ? (
                   <div className="overflow-hidden rounded-xl border border-stone-200 dark:border-stone-800">
                     {pages.length > 1 && (
                       <label className="flex cursor-pointer items-center gap-3 border-b border-stone-200 bg-stone-50 px-4 py-3 dark:border-stone-800 dark:bg-stone-900/60">
@@ -563,6 +577,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                     </ul>
                   </div>
                 ) : <p className="muted rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm dark:border-stone-700">Connect a Facebook Page first, then come back to give access.</p>}
+                {mode === 'role' && pages.length > 0 && <p className="muted text-sm">{pageNames.length ? 'Anyone you give this role gets these Pages.' : 'No Pages picked. People keep the Pages they already have.'}</p>}
               </>)}
 
               {tab === 'do' && (<>
@@ -647,7 +662,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                 <div className="rounded-2xl border border-stone-200 p-4 dark:border-stone-800">
                   <p className="text-sm font-semibold">{mode === 'role' ? 'This role can' : who ? `${who} can` : 'They can'}</p>
                   <ul className="mt-3 space-y-2.5 text-sm">
-                    {mode !== 'role' && <Sum icon={<Building2 />} label="Pages" value={pageNames.length ? (pageNames.length > 1 ? `${pageNames.length} Pages` : pageNames[0]) : 'None yet'} warn={!pageNames.length} />}
+                    <Sum icon={<Building2 />} label="Pages" value={pageNames.length ? (pageNames.length > 1 ? `${pageNames.length} Pages` : pageNames[0]) : mode === 'role' ? 'Not set' : 'None yet'} off={mode === 'role' && !pageNames.length} warn={mode !== 'role' && !pageNames.length} />
                     {AREAS.map((a) => <Sum key={a.id} icon={a.icon} label={a.title} value={LEVEL_WORD[areaLevel(a, value)]} off={areaLevel(a, value) === 'off'} />)}
                     <Sum icon={<SlidersHorizontal />} label="Extras" value={extrasOn ? `${extrasOn} on` : 'None'} off={!extrasOn} />
                     <Sum icon={<Eye />} label="Privacy" value={privacy?.label ?? 'Custom'} />
@@ -740,7 +755,10 @@ function InviteModal({ open, onClose, pages, templates }: { open: boolean; onClo
   const [sending, setSending] = useState(false);
   // Start every invite from "Inbox agent"; one Page is preselected when there is only one.
   useEffect(() => {
-    if (open && !setup && templates.data) setSetup({ ...setupFrom(templates.data.builtin[0] ?? templates.data.saved[0] ?? templates.data.hidden?.[0]), page_ids: pages.length === 1 ? [pages[0].id] : [] });
+    if (!open || setup || !templates.data) return;
+    const t = templates.data.builtin[0] ?? templates.data.saved[0] ?? templates.data.hidden?.[0];
+    const only = pages.length === 1 ? [pages[0].id] : [];
+    setSetup({ ...setupFrom(t), page_ids: t ? rolePages(t, only) : only });
   }, [open, templates.data, setup, pages]);
   const close = (link?: InviteLink) => { setF({ email: '', name: '' }); setSetup(null); setErr(null); onClose(link); };
   const send = async () => {
@@ -824,15 +842,16 @@ function RolePicker({ emp, templates, onClose, onNew, onEdit, onCustomize }: {
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const current = emp.access ? matchTemplate({ permissions: emp.permissions, access: emp.access, limits: emp.limits ?? {}, page_ids: [] }, templates) : undefined;
+  const current = emp.access ? matchTemplate({ permissions: emp.permissions, access: emp.access, limits: emp.limits ?? {}, page_ids: emp.page_ids }, templates) : undefined;
   const first = (emp.name || emp.email).split(' ')[0];
   const all = [...(templates.data?.builtin ?? []), ...(templates.data?.saved ?? [])];
   const pick = async (t: Template) => {
     if (busy) return;
-    if (current?.id === t.id) return onClose();
+    const page_ids = rolePages(t, emp.page_ids);
+    if (current?.id === t.id && sameSet(page_ids, emp.page_ids)) return onClose();
     setErr(null); setBusy(t.id);
     try {
-      await api.put(`/api/team/employees/${emp.id}`, { permissions: t.permissions, access: t.access, limits: cleanLimits(t.limits ?? {}) });
+      await api.put(`/api/team/employees/${emp.id}`, { permissions: t.permissions, access: t.access, limits: cleanLimits(t.limits ?? {}), ...(t.page_ids?.length ? { page_ids } : {}) });
       onClose(true);
     } catch (e: any) { setErr(e.message); setBusy(null); }
   };
@@ -875,8 +894,8 @@ function roleHint(t: Template) {
   return on.length ? on.map(([a, l]) => `${a.title}: ${LEVEL_WORD[l]}`).join(' · ') : 'No access';
 }
 
-/** Create or edit a role in the full settings screen: name and avatar first, then privacy and permissions. */
-function RoleEditor({ role, templates, onClose }: { role?: Template; templates: ReturnType<typeof useTemplates>; onClose: (saved?: Template) => void }) {
+/** Create or edit a role in the full settings screen: Pages, privacy and permissions, then its name and avatar. */
+function RoleEditor({ role, pages, templates, onClose }: { role?: Template; pages: any[]; templates: ReturnType<typeof useTemplates>; onClose: (saved?: Template) => void }) {
   const none = [...(templates.data?.builtin ?? []), ...(templates.data?.hidden ?? [])].find((t) => t.id === 'none') ?? templates.data?.builtin[0];
   const [name, setName] = useState(role?.name ?? '');
   const [icon, setIcon] = useState(role?.icon && ANIMALS[role.icon] ? role.icon : 'cat');
@@ -890,21 +909,21 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
     if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { setErr('Pick a PNG, JPEG or WebP picture.'); return; }
     try { setCrop(await loadPicture(f)); setErr(null); } catch { setErr('That picture couldn’t be read. Try another one.'); }
   };
-  const [setup, setSetup] = useState<Setup>(() => ({ ...setupFrom(role ?? none), page_ids: [] }));
+  const [setup, setSetup] = useState<Setup>(() => ({ ...setupFrom(role ?? none), page_ids: role?.page_ids ?? [] }));
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const save = async () => {
     if (!name.trim()) { setErr('Give the role a name.'); return; }
     setErr(null); setSaving(true);
     try {
-      const body = { name: name.trim(), icon, color, image, image_source: image ? source : null, permissions: setup.permissions, access: setup.access, limits: cleanLimits(setup.limits) };
+      const body = { name: name.trim(), icon, color, image, image_source: image ? source : null, permissions: setup.permissions, access: setup.access, limits: cleanLimits(setup.limits), page_ids: setup.page_ids };
       const r: any = role ? await api.put(`/api/team/templates/${role.id}`, body) : await api.post('/api/team/templates', body);
       await templates.reload();
       onClose(r);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   };
   return (
-    <AccessScreen open mode="role" title={name.trim() || (role ? role.name : 'New role')} subtitle={role ? 'Edit role' : 'New role'} value={setup} onChange={setSetup} pages={[]} templates={templates}
+    <AccessScreen open mode="role" pageTiles={!role} title={name.trim() || (role ? role.name : 'New role')} subtitle={role ? 'Edit role' : 'New role'} value={setup} onChange={setSetup} pages={pages} templates={templates}
       onClose={() => onClose()}
       details={(
         <div className="max-w-xl space-y-6">
@@ -947,7 +966,7 @@ function RoleEditor({ role, templates, onClose }: { role?: Template; templates: 
               ))}
             </div>
           </div>
-          <p className="muted text-sm">You can still change one person’s privacy or permissions later with Customize.</p>
+          <p className="muted text-sm">You can still change one person’s Pages, privacy or permissions later with Customize.</p>
         </div>
       )}
       footer={(
