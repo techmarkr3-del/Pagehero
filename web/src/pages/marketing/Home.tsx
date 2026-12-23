@@ -69,7 +69,7 @@ export function Home() {
         <div className="mx-auto max-w-[1280px] px-6 py-20 sm:py-32">
           <Reveal><h2 className={h2}>See Page Hero in action</h2></Reveal>
           {/* YouTube refuses to play (error 153) without a referrer, and our server's default policy sends none. */}
-          <iframe src="https://www.youtube-nocookie.com/embed/PaoTUXsV1dA?rel=0" title="Page Hero explainer video" loading="lazy"
+          <iframe src="https://www.youtube-nocookie.com/embed/H1ZRR_u9JoI?rel=0" title="Page Hero explainer video" loading="lazy"
             referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; web-share" allowFullScreen
             className={`${shot} mt-10 aspect-video bg-field sm:mt-14`} />
         </div>
