@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
-import { Check, FileText, Film, Image as ImageIcon, MessageSquareText, Send, UserCheck } from 'lucide-react';
+import { Check, FileText, Film, Image as ImageIcon, MessageSquareText, UserCheck } from 'lucide-react';
 import { AnimalAvatar } from '../../components/animals';
 import { menuPanel, Pop } from '../../components/ui';
 import { useLoop, useSeen } from './motion';
-import liam from '../../assets/landing/liam.webp';
 
 /** Opens one after another, stays open for a while, then everything closes and starts again. With reduced motion all of it is simply open. */
-const STEPS = 16, STEP_MS = 850;
+const STEPS = 14, STEP_MS = 850;
 const useOpening = (active: boolean) => {
   const step = useLoop(STEPS, STEP_MS, active);
   return (from: number) => step >= from;
@@ -39,21 +38,6 @@ const SavedReplies = () => (
   </div>
 );
 
-/** A second chat in its own small window. The answer arrives after the question. */
-const ChatWindow = ({ answered }: { answered: boolean }) => (
-  <div className={`${menuPanel} ${deep} w-64 overflow-hidden`}>
-    <p className="flex items-center gap-2.5 border-b border-stone-200 px-3 py-2 dark:border-stone-800">
-      <img src={liam} alt="" className="h-8 w-8 rounded-full" />
-      <span className="min-w-0 text-sm leading-tight"><span className="block font-semibold">Liam Johnson</span><span className="muted block truncate text-xs">Harbor Dental Clinic</span></span>
-    </p>
-    <div className="flex h-[6.75rem] flex-col gap-2 bg-canvas p-3 text-sm dark:bg-stone-950">
-      <p className="w-fit rounded-2xl rounded-bl-[4px] bg-surface px-3 py-2 dark:bg-stone-800">Do you open on Saturday?</p>
-      {answered && <p className="anim-msg ml-auto w-fit rounded-2xl rounded-br-[4px] bg-accent px-3 py-2 text-white dark:text-paper">Yes, from 9 am to 2 pm.</p>}
-    </div>
-    <p className="flex items-center justify-between px-3 py-2 text-sm text-stone-400">Aa<Send className="h-4 w-4 text-accent" /></p>
-  </div>
-);
-
 const team = [['panda', 'emerald', 'Sam Carter'], ['fox', 'orange', 'Dana Lee'], ['koala', 'blue', 'Chris Reed']] as const;
 const AssignMenu = () => (
   <div className={`${menuPanel} ${deep} w-52 p-1.5`}>
@@ -73,10 +57,9 @@ export function HeroPops({ children }: { children: ReactNode }) {
       {children}
       <div aria-hidden className="pointer-events-none absolute inset-0 text-stone-900 dark:text-stone-100">
         <Pop open={open(1)} className={`absolute left-[60.5%] top-[62.4%] origin-left ${fit}`}><Reactions /></Pop>
-        <Pop open={open(2)} className={`absolute -bottom-[3.5%] -left-[2%] origin-bottom-left ${fit}`}><ChatWindow answered={open(5)} /></Pop>
-        <Pop open={open(3)} className={`absolute bottom-[7.6%] left-[42.3%] origin-bottom-left ${fit}`}><AttachMenu /></Pop>
-        <Pop open={open(4)} className={`absolute bottom-[7.6%] left-[57.8%] origin-bottom-left ${fit}`}><SavedReplies /></Pop>
-        <Pop open={open(6)} className={`absolute -right-[2%] top-[77%] origin-top-right ${fit}`}><AssignMenu /></Pop>
+        <Pop open={open(2)} className={`absolute bottom-[7.6%] left-[42.3%] origin-bottom-left ${fit}`}><AttachMenu /></Pop>
+        <Pop open={open(3)} className={`absolute bottom-[7.6%] left-[57.8%] origin-bottom-left ${fit}`}><SavedReplies /></Pop>
+        <Pop open={open(4)} className={`absolute -right-[2%] top-[77%] origin-top-right ${fit}`}><AssignMenu /></Pop>
       </div>
     </div>
   );
@@ -91,7 +74,7 @@ export function PhonePops({ children }: { children: ReactNode }) {
       {children}
       <div aria-hidden className="pointer-events-none absolute inset-0 text-stone-900 dark:text-stone-100">
         <Pop open={open(1)} className="absolute bottom-[53.4%] left-[12.3%] origin-bottom-left scale-[0.8]"><Reactions /></Pop>
-        <Pop open={open(3)} className="absolute bottom-[8%] left-[3%] origin-bottom-left scale-[0.84]"><AttachMenu /></Pop>
+        <Pop open={open(2)} className="absolute bottom-[8%] left-[3%] origin-bottom-left scale-[0.84]"><AttachMenu /></Pop>
       </div>
     </div>
   );

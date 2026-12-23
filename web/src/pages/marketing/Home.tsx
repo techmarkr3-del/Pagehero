@@ -178,6 +178,7 @@ export function Home() {
 }
 
 const toasts = [
+  ['Liam Johnson', 'Do you open on Saturday?', 'Harbor Dental Clinic'],
   ['As**** ******', 'Is the Ethiopia roast back?', 'Northwind Coffee Co.'],
   ['Noah Williams', 'I paid the invoice, thank you', 'Bluebird Fitness Studio'],
   ['Emma Scott', 'Can I book a cleaning for May?', 'Harbor Dental Clinic'],
