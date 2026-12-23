@@ -178,7 +178,7 @@ export function Home() {
 
 const toasts = [
   ['Liam Johnson', 'Do you open on Saturday?', 'Harbor Dental Clinic'],
-  ['Ai*** ******', 'Is the Ethiopia roast back?', 'Northwind Coffee Co.'],
+  ['As**** ******', 'Is the Ethiopia roast back?', 'Northwind Coffee Co.'],
   ['Noah Williams', 'I paid the invoice, thank you', 'Bluebird Fitness Studio'],
 ];
 
@@ -291,7 +291,7 @@ function TeamView() {
                   {show.photo ? <img src={sampleCustomer} alt="Sample customer" className="anim-fade h-full w-full object-cover" /> : <UserRound className="anim-fade h-10 w-10 sm:h-14 sm:w-14" strokeWidth={1.25} />}
                 </span>
                 <div className="min-w-0">
-                  <p className="whitespace-nowrap text-[28px] font-medium leading-tight tracking-[-0.03em] sm:text-[40px]"><span key={String(show.name)} className={soft}>{show.name ? 'Maya Torres' : 'Ma** ******'}</span></p>
+                  <p className="whitespace-nowrap text-[28px] font-medium leading-tight tracking-[-0.03em] sm:text-[40px]"><span key={String(show.name)} className={soft}>{show.name ? 'Maya Turner' : 'Ma** ******'}</span></p>
                   <p className="mt-2 flex items-center gap-2 text-ink-2"><Phone className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.75} /><span key={String(show.phone)} className={soft}>{show.phone ? '+15550100142' : '+•••••••••42'}</span></p>
                   <p className="mt-1 flex items-center gap-2 text-ink-2"><Store className="h-4 w-4 shrink-0 text-ink-3" strokeWidth={1.75} /><span key={String(show.page)} className={soft}>{show.page ? 'Northwind Coffee Co.' : 'No******* ****** ***'}</span></p>
                 </div>
