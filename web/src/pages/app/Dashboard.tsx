@@ -161,9 +161,9 @@ function ReplySpeed({ r, before }: { r: any; before: string }) {
       <h2 className="sr-only">Reply speed</h2>
       <dl className="flex shrink-0 gap-6">
         <div><dt className="muted text-xs">Reply rate</dt><dd className="flex items-baseline gap-1.5"><span className="text-lg font-medium tabular-nums">{Math.round(rate * 100)}%</span>
-          {pts != null && pts !== 0 && <span className={`text-xs font-medium ${pts > 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${Math.round(rateBefore! * 100)}% ${before}. ${fmt(r.answered)} of ${fmt(r.asked)} questions answered.`}>{pts > 0 ? '+' : ''}{pts} pts</span>}</dd></div>
+          {pts != null && pts !== 0 && <span className={`text-xs font-medium ${pts > 0 ? 'text-brand-600' : 'text-rose-600 dark:text-rose-400'}`} title={`Compared with ${Math.round(rateBefore! * 100)}% ${before}. ${fmt(r.answered)} of ${fmt(r.asked)} questions answered.`}>{pts > 0 ? '+' : ''}{pts} pts</span>}</dd></div>
         <div><dt className="muted text-xs">Average reply</dt><dd className="flex items-baseline gap-1.5"><span className="text-lg font-medium tabular-nums">{r.average_seconds == null ? '—' : duration(r.average_seconds)}</span>
-          {avgChange != null && avgChange !== 0 && <span className={`text-xs font-medium ${avgChange < 0 ? 'text-brand-600' : 'text-rose-600'}`} title={`Compared with ${duration(r.average_seconds_before)} ${before}`}>{avgChange < 0 ? '↓' : '↑'}{Math.abs(avgChange)}%</span>}</dd></div>
+          {avgChange != null && avgChange !== 0 && <span className={`text-xs font-medium ${avgChange < 0 ? 'text-brand-600' : 'text-rose-600 dark:text-rose-400'}`} title={`Compared with ${duration(r.average_seconds_before)} ${before}`}>{avgChange < 0 ? '↓' : '↑'}{Math.abs(avgChange)}%</span>}</dd></div>
         <div title="Half of answers are faster than this"><dt className="muted text-xs">Usual reply</dt><dd className="text-lg font-medium tabular-nums">{r.median_seconds == null ? '—' : duration(r.median_seconds)}</dd></div>
       </dl>
       <div className="min-w-0 flex-1">

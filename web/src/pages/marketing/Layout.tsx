@@ -59,18 +59,18 @@ export function MarketingLayout() {
           </div>
           <div>
             <p className="text-sm font-medium">Product</p>
-            <ul className="mt-4 space-y-2 text-sm text-ink-2">
-              <li><a href="/#features" className="transition-colors hover:text-ink">Features</a></li>
-              <li><a href="/#pricing" className="transition-colors hover:text-ink">Pricing</a></li>
-              <li><Link to="/auth" className="transition-colors hover:text-ink">Sign in</Link></li>
+            <ul className="mt-4 space-y-1 text-sm text-ink-2">
+              <li><a href="/#features" className="inline-block py-0.5 transition-colors hover:text-ink">Features</a></li>
+              <li><a href="/#pricing" className="inline-block py-0.5 transition-colors hover:text-ink">Pricing</a></li>
+              <li><Link to="/auth" className="inline-block py-0.5 transition-colors hover:text-ink">Sign in</Link></li>
             </ul>
           </div>
           <div>
             <p className="text-sm font-medium">Legal &amp; support</p>
-            <ul className="mt-4 space-y-2 text-sm text-ink-2">
-              <li><Link to="/privacy" className="transition-colors hover:text-ink">Privacy policy</Link></li>
-              <li><Link to="/terms" className="transition-colors hover:text-ink">Terms &amp; conditions</Link></li>
-              <li><a href={`mailto:${support.data?.email ?? 'support@pagehero.example'}`} className="transition-colors hover:text-ink">Email support</a></li>
+            <ul className="mt-4 space-y-1 text-sm text-ink-2">
+              <li><Link to="/privacy" className="inline-block py-0.5 transition-colors hover:text-ink">Privacy policy</Link></li>
+              <li><Link to="/terms" className="inline-block py-0.5 transition-colors hover:text-ink">Terms &amp; conditions</Link></li>
+              <li><a href={`mailto:${support.data?.email ?? 'support@pagehero.example'}`} className="inline-block py-0.5 transition-colors hover:text-ink">Email support</a></li>
             </ul>
           </div>
         </div>

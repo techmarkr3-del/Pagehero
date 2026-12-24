@@ -23,6 +23,7 @@ const ALERT: Record<string, { text: (n: number) => string; to: string; admin?: b
   low_messages: { text: (n) => `Only ${fmt(n)} messages left this cycle`, to: '/billing', admin: true },
 };
 
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const short = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n ?? 0);
 
 export function AppShell() {
@@ -117,7 +118,7 @@ export function AppShell() {
         )}
         {groups.map((g) => (
           <div key={g.title}>
-            <p className="px-3 pb-2 text-xs text-stone-400 dark:text-stone-500">{g.title}</p>
+            <p className="px-3 pb-2 text-xs text-stone-500 dark:text-stone-400">{g.title}</p>
             {g.items.filter((i) => i.show !== false).map((i) => (
               <NavLink key={i.to} to={i.to} onClick={() => setMobile(false)}
                 className={({ isActive }) => `${sideRow} ${sideItem(isActive)}`}>
@@ -141,7 +142,7 @@ export function AppShell() {
           <span className="hidden lg:block"><IconButton label={navOpen ? 'Hide menu' : 'Show menu'} aria-pressed={navOpen} onClick={toggleNav}>
             <Swap id={navOpen}>{navOpen ? <PanelLeftClose /> : <PanelLeftOpen />}</Swap></IconButton></span>
           <button onClick={() => setPalette('click')} className={`${dropdownClass} w-full max-w-sm px-3 !font-normal text-stone-500 dark:text-stone-400`}>
-            <Search className="h-4 w-4 text-stone-400" />Search<kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-surface px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
+            <Search className="h-4 w-4 text-stone-400" />Search<kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-surface px-1.5 font-mono text-[11px] text-stone-500 max-sm:hidden dark:border-stone-600 dark:bg-stone-900 dark:text-stone-400">{MAC ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
             {loc.pathname.startsWith('/inbox') && <span className="hidden sm:block"><IconLink label="Talk to support" href={supportHref(me.supportWhatsapp, me.supportEmail)}><Headset /></IconLink></span>}

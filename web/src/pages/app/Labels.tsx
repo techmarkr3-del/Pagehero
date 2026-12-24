@@ -34,7 +34,7 @@ export function Labels() {
       {can('manage_labels') && (
         <Card className="mb-6">
           <div className="flex flex-wrap items-end gap-3">
-            <input className="input max-w-xs" placeholder="New label name" value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="input max-w-xs" aria-label="New label name" placeholder="New label name" value={name} onChange={(e) => setName(e.target.value)} />
             <div className="flex flex-wrap gap-1.5">{COLORS.map(([c, name]) => <ColorDot key={c} label={name} on={color === c} onPick={() => setColor(c)} style={{ background: c }} />)}</div>
             <Button onClick={add} disabled={!name.trim()}>Add label</Button>
           </div>
@@ -48,7 +48,7 @@ export function Labels() {
               <li key={l.id} data-row={l.id} className="flex flex-wrap items-center gap-4 px-5 py-3">
                 {edit?.id === l.id ? (
                   <>
-                    <input className="anim-fade input max-w-xs" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+                    <input className="anim-fade input max-w-xs" aria-label="Label name" autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
                     <div className="flex flex-wrap gap-1.5">{COLORS.map(([c, name]) => <ColorDot key={c} label={name} on={edit.color === c} onPick={() => setEdit({ ...edit, color: c })} style={{ background: c }} />)}</div>
                     <Button size="sm" onClick={save} loading={saving} disabled={!edit.name.trim()}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
                     {editErr && <div className="w-full"><ErrorNote error={editErr} /></div>}
@@ -56,7 +56,7 @@ export function Labels() {
                 ) : (
                   <>
                     <LabelChip color={l.color}>{l.name}</LabelChip>
-                    <Link to={`/leads?label_id=${l.id}`} className="muted text-sm hover:text-brand-600">{l.lead_count} lead{l.lead_count === 1 ? '' : 's'} →</Link>
+                    <Link to={`/leads?label_id=${l.id}`} className="muted inline-block py-0.5 text-sm hover:text-brand-600">{l.lead_count} lead{l.lead_count === 1 ? '' : 's'} →</Link>
                     {can('manage_labels') && <div className="ml-auto flex gap-1"><Button size="sm" variant="ghost" onClick={() => setEdit(l)}>Edit</Button><Button size="sm" variant="ghost" onClick={() => remove(l)}>Delete</Button></div>}
                   </>
                 )}

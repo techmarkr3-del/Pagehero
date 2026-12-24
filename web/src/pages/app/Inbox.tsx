@@ -214,7 +214,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const canReply = can('reply_conversations');
   const customer = lead.name || 'Messenger user';
   const emojiRef = useDismiss(emojiOpen, () => setEmojiOpen(false));
-  const savedRef = useDismiss(savedOpen, () => setSavedOpen(false));
+  const savedRef = useDismiss(savedOpen, () => { if (savedRef.current?.contains(document.activeElement)) box.current?.focus(); setSavedOpen(false); });
   const attachRef = useDismiss(attachOpen, () => setAttachOpen(false));
   const choose = (accept: string) => {
     setAttachOpen(false);
@@ -227,6 +227,13 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const typed = useRef(false);
   if (slash !== null) typed.current = true; else if (savedOpen) typed.current = false;
   const savedMatches = (canned.data ?? []).filter((c: any) => !slash || c.title.toLowerCase().includes(slash) || c.body.toLowerCase().includes(slash)).slice(0, 20);
+  // The highlighted saved reply: the first match until the arrow keys move it.
+  const [slashAt, setSlashAt] = useState(0);
+  useEffect(() => setSlashAt(0), [slash]);
+  const slashPick = slash === null ? undefined : savedMatches[Math.min(slashAt, savedMatches.length - 1)];
+  useEffect(() => { if (slashPick) document.getElementById(`saved-${slashPick.id}`)?.scrollIntoView({ block: 'nearest' }); }, [slashPick?.id]);
+  // Opened from the Attach menu, the list itself takes the focus.
+  useEffect(() => { if (savedOpen) savedRef.current?.querySelector<HTMLElement>('button')?.focus(); }, [savedOpen]);
   const pickSaved = (c: any) => {
     setText(c.body); setSavedOpen(false);
     requestAnimationFrame(() => { const el = box.current; if (el) { el.focus(); el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; el.setSelectionRange(c.body.length, c.body.length); } });
@@ -366,6 +373,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
         onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFiles(e.dataTransfer.files); }}>
         {dragging && <div className="anim-fade pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-surface/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop photos, videos or PDFs to send</div>}
+        <h1 className="sr-only md:hidden">{`Chat with ${customer}`}</h1>
         <header className="flex items-center gap-2.5 border-b border-stone-200 bg-surface px-3 py-2 sm:px-4 dark:border-stone-800 dark:bg-stone-900">
           <span className="md:hidden"><IconButton label="Back to chats" onClick={onBack}><ArrowLeft /></IconButton></span>
           <span className="hidden md:block"><IconButton label={listOpen ? 'Hide chat list' : 'Show chat list'} on={!listOpen} aria-pressed={!listOpen} onClick={onToggleList}><Swap id={listOpen}>{listOpen ? <PanelLeftClose /> : <PanelLeftOpen />}</Swap></IconButton></span>
@@ -479,12 +487,12 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   <MenuLine />
                   <MenuButton icon={<MessageSquareText />} label="Saved replies" hint="or type / in the box" onClick={() => { setAttachOpen(false); setSavedOpen(true); }} />
               </Pop>
-              <Pop open={savedOpen || slash !== null} still={typed.current} ref={savedRef} role="listbox" aria-label="Saved replies" className={`${menuPanel} absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm origin-bottom-left overflow-hidden`}>
+              <Pop open={savedOpen || slash !== null} still={typed.current} ref={savedRef} className={`${menuPanel} absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm origin-bottom-left overflow-hidden`}>
                   <div className="flex items-center justify-between px-3 pb-1 pt-2.5"><p className="text-xs font-medium text-stone-500">Saved replies{slash ? ` matching “${slash}”` : ''}</p><span className="muted text-[11px]">Type / in the box</span></div>
-                  <div className="max-h-64 overflow-y-auto px-1.5 pb-1.5">
-                    {savedMatches.map((c, i) => (
-                      <button key={c.id} role="option" aria-selected={slash !== null && i === 0} onClick={() => pickSaved(c)}
-                        className={`block w-full rounded-lg px-2.5 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${slash !== null && i === 0 ? 'bg-stone-100 dark:bg-stone-800' : ''}`}>
+                  <div id="saved-replies" role="listbox" aria-label="Saved replies" className="max-h-64 overflow-y-auto px-1.5 pb-1.5">
+                    {savedMatches.map((c) => (
+                      <button key={c.id} id={`saved-${c.id}`} role="option" aria-selected={c === slashPick} onClick={() => pickSaved(c)}
+                        className={`block w-full rounded-lg px-2.5 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${c === slashPick ? 'bg-stone-100 dark:bg-stone-800' : ''}`}>
                         <span className="block truncate text-sm font-medium">{c.title}</span><span className="muted block truncate text-xs">{c.body}</span>
                       </button>
                     ))}
@@ -512,10 +520,14 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-stone-200/70 dark:hover:bg-stone-800 ${attachOpen ? 'bg-stone-200/70 text-brand-600 dark:bg-stone-800' : 'text-stone-500 hover:text-brand-600'}`}><Paperclip className="h-[18px] w-[18px]" /></button>
                 <input ref={fileInput} type="file" accept={ACCEPT_ALL} className="hidden" multiple onChange={(e) => { pickFiles(e.target.files); e.target.value = ''; e.target.accept = ACCEPT_ALL; }} />
                 <button onPointerDown={(e) => emojiOpen && e.stopPropagation()} onClick={() => setEmojiOpen((o) => !o)} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200/70 hover:text-brand-600 dark:hover:bg-stone-800"><Smile className="h-[18px] w-[18px]" /></button>
-                <textarea ref={box} className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] leading-6 outline-none" rows={1} placeholder="Aa" aria-label="Message" maxLength={2000} value={text}
+                <textarea ref={box} className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] leading-6 outline-none" rows={1} placeholder="Aa" aria-label="Message" aria-controls={slash !== null ? 'saved-replies' : undefined} aria-activedescendant={slashPick ? `saved-${slashPick.id}` : undefined} maxLength={2000} value={text}
                   onChange={(e) => { setText(e.target.value); if (e.target.value && !e.target.value.startsWith('/')) typing(); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
                   onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); pickFiles(e.clipboardData.files); } }}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (slash !== null && savedMatches[0]) pickSaved(savedMatches[0]); else send(); } if (e.key === 'Escape' && slash !== null) setText(''); if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
+                  onKeyDown={(e) => {
+                    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+                    if (step && slashPick) { e.preventDefault(); setSlashAt((savedMatches.indexOf(slashPick) + step + savedMatches.length) % savedMatches.length); }
+                    // A slash that matches nothing is a mistyped search, not a message for the customer.
+                    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (slashPick) pickSaved(slashPick); else if (slash === null) send(); } if (e.key === 'Escape' && slash !== null) setText(''); if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
                 {!text.trim() && !files.length && <button onClick={voice.start} disabled={sending} title="Record a voice message" aria-label="Record a voice message" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200/70 hover:text-brand-600 disabled:opacity-40 dark:hover:bg-stone-800"><Mic className="h-[18px] w-[18px]" /></button>}
                 {text.trim() || files.length
                   ? <button key="send" onClick={() => send()} disabled={sending} title="Send" aria-label="Send" className="anim-badge grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
@@ -564,8 +576,8 @@ function CannedManager({ replies, onSaved, open, onClose }: { replies: any[]; on
                 <IconButton label={`Delete ${c.title}`} danger onClick={() => remove(c)}><Trash2 /></IconButton></li>)}
             </ul>
           )}
-          <input className="input" placeholder="Title, e.g. Opening hours" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <textarea className="input" rows={4} placeholder="Reply text" value={body} onChange={(e) => setBody(e.target.value)} />
+          <input className="input" aria-label="Title" placeholder="Title, e.g. Opening hours" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <textarea className="input" rows={4} aria-label="Reply text" placeholder="Reply text" value={body} onChange={(e) => setBody(e.target.value)} />
           <ErrorNote error={err} />
         </div>
         <ModalFooter><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={async () => { setErr(null); try { await api.post('/api/canned-replies', { title, body }); setTitle(''); setBody(''); onSaved(); } catch (e: any) { setErr(e.message); } }} disabled={!title || !body}><BookmarkPlus className="h-4 w-4" />Save</Button></ModalFooter>
@@ -640,7 +652,7 @@ function LeadPanel({ lead, isAdmin, onChanged, onClose }: { lead: any; isAdmin: 
       {'notes' in lead && (
         <>
           <p className="mb-1.5 mt-6 flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400"><StickyNote className="h-3.5 w-3.5" />Notes</p>
-          <textarea className="input" rows={4} value={notes} disabled={!can('add_notes')} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} placeholder="Only your team sees this" />
+          <textarea className="input" rows={4} aria-label="Notes" value={notes} disabled={!can('add_notes')} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} placeholder="Only your team sees this" />
           {can('add_notes') && <Button size="sm" variant="secondary" className="mt-2" onClick={async () => { setNoteErr(null); try { await api.put(`/api/leads/${lead.id}/notes`, { notes }); sessionStorage.removeItem(`draft:note:${lead.id}`); setSaved(true); onChanged(); } catch (e: any) { setNoteErr(e.message); } }}><Swap id={saved}>{saved ? <><Check className="h-3.5 w-3.5" />Saved</> : 'Save'}</Swap></Button>}
           {unsaved && !saved && <span className="muted ml-2 text-xs">Not saved yet</span>}
           <ErrorNote error={noteErr} />
