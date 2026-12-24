@@ -7,7 +7,7 @@ import { assertPageAccess, leadScope } from '../lib/actor.js';
 import { alerts, dashboard, datesProblem, type DashboardRange } from '../services/dashboard.js';
 import { SUB_STATUS, workspaceUsage } from '../lib/quota.js';
 import { REPLY_ALERT_MINUTES } from '../services/replyAlerts.js';
-import { pageQuery, parse, z } from '../lib/validate.js';
+import { likeTerm, pageQuery, parse, z } from '../lib/validate.js';
 import { ROLE_COLORS } from '../lib/access.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { presentLead, visibilityFor } from '../lib/masking.js';
@@ -49,14 +49,14 @@ workspace.get('/search', async (req, res) => {
   let leadsOut: any[] = [];
   if ((a.can('view_leads') || a.can('view_inbox')) && (v.fullName || v.psid)) {
     const params: unknown[] = []; const scope = leadScope(a, params);
-    params.push(`%${term}%`);
+    params.push(`%${likeTerm(term)}%`);
     const cond = v.fullName ? `(lower(l.name) LIKE $${params.length} OR l.psid LIKE $${params.length})` : `l.psid LIKE $${params.length}`;
     leadsOut = (await q(`SELECT l.id, l.name, l.psid, l.page_id, l.profile_pic_url FROM leads l WHERE ${scope} AND ${cond} LIMIT 8`, params)).map((l) => presentLead({ ...l, labels: [] }, v));
   }
-  const templatesOut = await q(`SELECT id, COALESCE(title, name) AS name, meta_status FROM templates WHERE tenant_id=$1 AND rejection_reason IS DISTINCT FROM 'Archived' AND (lower(COALESCE(title, name)) LIKE $2 OR lower(body_text) LIKE $2) LIMIT 5`, [a.tenantId, `%${term}%`]);
+  const templatesOut = await q(`SELECT id, COALESCE(title, name) AS name, meta_status FROM templates WHERE tenant_id=$1 AND rejection_reason IS DISTINCT FROM 'Archived' AND (lower(COALESCE(title, name)) LIKE $2 OR lower(body_text) LIKE $2) LIMIT 5`, [a.tenantId, `%${likeTerm(term)}%`]);
   const ownOnly = a.role === 'employee' && !a.can('view_employee_activity');
   const campaignsOut = a.can('view_campaign_results') ? await q(`SELECT id, name, status FROM campaigns WHERE tenant_id=$1 AND lower(name) LIKE $2 ${ownOnly ? 'AND created_by=$3' : ''} LIMIT 5`,
-    [a.tenantId, `%${term}%`, ...(ownOnly ? [a.userId] : [])]) : [];
+    [a.tenantId, `%${likeTerm(term)}%`, ...(ownOnly ? [a.userId] : [])]) : [];
   res.json({ leads: leadsOut, templates: templatesOut, campaigns: campaignsOut });
 });
 

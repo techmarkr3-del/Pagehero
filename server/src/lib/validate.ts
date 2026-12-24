@@ -20,6 +20,9 @@ function friendly(i: z.ZodIssue): string {
 }
 
 export const uuid = z.string().uuid();
+/** Part of a LIKE pattern that matches exactly what was typed, so % and _ are not wildcards. */
+export const likeTerm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[\\%_]/g, '\\$&');
+
 export const pageQuery = (q: any) => ({
   limit: Math.min(Math.max(Number(q.limit) || 50, 1), 200),
   offset: Math.max(Number(q.offset) || 0, 0),

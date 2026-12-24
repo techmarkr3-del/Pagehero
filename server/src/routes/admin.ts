@@ -4,7 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import QRCode from 'qrcode';
 import { generateSecret, generateURI, verifySync } from 'otplib';
 import { q, one, tx } from '../db.js';
-import { parse, uuid, z, pageQuery } from '../lib/validate.js';
+import { likeTerm, parse, uuid, z, pageQuery } from '../lib/validate.js';
 import { badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors.js';
 import { ADMIN_COOKIE, adminSessionFromRequest, createAdminSession, requireAdmin, revokeTenantSessions, revokeUserSessions } from '../lib/session.js';
 import { decryptSecret, encryptSecret, randomToken, sha256 } from '../lib/crypto.js';
@@ -116,7 +116,7 @@ admin.post('/payments/:id/review', async (req, res) => {
 // ───── Customer accounts ─────
 admin.get('/accounts', async (req, res) => {
   const { limit, offset } = pageQuery(req.query);
-  const search = `%${String(req.query.search ?? '').toLowerCase()}%`;
+  const search = `%${likeTerm(req.query.search)}%`;
   res.json(await q(`SELECT t.id, t.name, t.status, t.message_quota, t.bonus_message_quota, t.messages_used, t.employee_limit, t.created_at,
         p.key AS plan_key, p.name AS plan_name, p.price_usd,
         (SELECT email FROM users WHERE tenant_id=t.id AND role='customer_admin' ORDER BY created_at LIMIT 1) AS admin_email,

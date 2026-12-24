@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { q, one, tx } from '../db.js';
 import { assertLeadAccess, leadScope, assertPageAccess } from '../lib/actor.js';
 import { hideNameIn, presentLead, visibilityFor } from '../lib/masking.js';
-import { pageQuery, parse, uuid, z } from '../lib/validate.js';
+import { likeTerm, pageQuery, parse, uuid, z } from '../lib/validate.js';
 import { audit } from '../lib/audit.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { decryptSecret } from '../lib/crypto.js';
@@ -36,7 +36,7 @@ function buildLeadQuery(req: any, params: unknown[]) {
     // Employees without full-name access can only search by PSID, so search can't be used to unmask names.
     if (!v.fullName && !v.psid) where += ' AND false';
     else {
-      params.push(`%${String(search).toLowerCase()}%`);
+      params.push(`%${likeTerm(search)}%`);
       where += v.fullName ? ` AND (lower(l.name) LIKE $${params.length} OR l.psid LIKE $${params.length})` : ` AND l.psid LIKE $${params.length}`;
     }
   }
@@ -122,9 +122,9 @@ leads.get('/:id/messages', async (req, res) => {
   // Without history, a quoted earlier message would show history they may not see.
   if (!v.history) for (const m of rows) m.reply_to = null;
   await backfillAttachments(req.params.id, rows);
-  const lead = await one('SELECT last_inbound_at, name FROM leads WHERE id=$1', [req.params.id]);
+  const lead = await one('SELECT l.last_inbound_at, l.name, p.status AS page_status FROM leads l JOIN pages p ON p.id=l.page_id WHERE l.id=$1', [req.params.id]);
   // Campaigns fill in {name}, so the message text can hold the full name an employee may not see.
-  res.json({ messages: rows.map((m) => presentMessage(m, lead.name, v.fullName)), window_open: !!lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000 });
+  res.json({ messages: rows.map((m) => presentMessage(m, lead.name, v.fullName)), page_active: lead.page_status === 'active', window_open: !!lead.last_inbound_at && Date.now() - new Date(lead.last_inbound_at).getTime() < 24 * 3600 * 1000 });
 });
 
 leads.post('/:id/read', async (req, res) => {
@@ -396,7 +396,8 @@ labels.post('/', async (req, res) => {
 labels.put('/:id', async (req, res) => {
   const a = req.actor!; a.require('manage_labels');
   const b = parse(labelBody, req.body);
-  const r = await one(`UPDATE labels SET name=$3, color=$4 WHERE id::text=$1 AND tenant_id=$2 RETURNING *`, [req.params.id, a.tenantId, b.name, b.color]);
+  const r = await one(`UPDATE labels SET name=$3, color=$4 WHERE id::text=$1 AND tenant_id=$2 RETURNING *`, [req.params.id, a.tenantId, b.name, b.color])
+    .catch((e) => { throw e.code === '23505' ? badRequest('A label with that name already exists') : e; });
   if (!r) throw notFound();
   res.json(r);
 });

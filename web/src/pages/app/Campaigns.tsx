@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Download, Megaphone, Plus, Users } from 'lucide-react';
+import { Building2, Download, Megaphone, Plus, Users } from 'lucide-react';
 import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
@@ -86,6 +86,8 @@ export function CampaignWizard() {
   const [when, setWhen] = useState('');
   const [agree, setAgree] = useState(false);
   const [count, setCount] = useState<number | null>(null);
+  const [countErr, setCountErr] = useState(false);
+  const [countTry, setCountTry] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -115,9 +117,10 @@ export function CampaignWizard() {
   }, [draft.data, pages.data, templates.data, filled]);
 
   useEffect(() => {
-    if (!pageIds.length) { setCount(0); return; }
-    api.post('/api/campaigns/audience-preview', { page_ids: pageIds, include_label_ids: include, exclude_label_ids: exclude }).then((r) => setCount(r.count)).catch(() => setCount(null));
-  }, [pageIds, include, exclude]);
+    if (!pageIds.length) { setCount(0); setCountErr(false); return; }
+    setCountErr(false);
+    api.post('/api/campaigns/audience-preview', { page_ids: pageIds, include_label_ids: include, exclude_label_ids: exclude }).then((r) => setCount(r.count)).catch(() => { setCount(null); setCountErr(true); });
+  }, [pageIds, include, exclude, countTry]);
 
   // A template is usable only if one of its messages is approved on every selected Page.
   const groups = new Map<string, any[]>();
@@ -147,6 +150,7 @@ export function CampaignWizard() {
   };
   const needsApproval = me?.user.role === 'employee' && !can('run_campaigns');
   const canNext = [pageIds.length > 0, (count ?? 0) > 0, !!chosen && values.slice(0, chosen.variables_count).every((v) => v?.trim())][step] ?? true;
+  const activePages = (pages.data ?? []).filter((p) => p.status === 'active');
   const from = pages.data?.find((p) => pageIds.includes(p.id));
   const togg = (arr: string[], set: (v: string[]) => void, id: string) => set(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
 
@@ -164,25 +168,29 @@ export function CampaignWizard() {
       </ol>
       <Card>
         <div key={step} className="anim-step" style={{ '--step-from': back ? '-16px' : '16px' } as CSSProperties}>
-        {step === 0 && (
+        {step === 0 && !pages.data && <Loading error={pages.error} retry={pages.reload} />}
+        {step === 0 && pages.data && !activePages.length && <Empty icon={<Building2 className="h-5 w-5" />} title={pages.data.length ? 'No Page is connected right now' : 'Connect a Page first'} body="Campaigns go out from your Facebook Pages."
+          action={can('view_pages') && <ButtonLink to="/pages">{pages.data.length ? 'Reconnect a Page' : 'Connect a Page'}</ButtonLink>} />}
+        {step === 0 && activePages.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
-            {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
+            {activePages.map((p) => (
               <PickCard key={p.id} many on={pageIds.includes(p.id)} onPick={() => togg(pageIds, setPageIds, p.id)}>
                 <Avatar name={p.name} src={p.picture_url} size={32} /><span className="min-w-0"><span className="block truncate font-medium">{p.name}</span><span className="muted block text-xs">{fmt(p.lead_count)} leads</span></span>
               </PickCard>
             ))}
-            {!pages.data?.length && <p className="muted">Connect a Page first.</p>}
           </div>
         )}
         {step === 1 && (
           <div className="space-y-5">
             <p className="text-sm">By default the audience is <b>everyone</b> on the selected Pages, except customers who opted out. Narrow it with labels:</p>
-            <div><p className="label">Include labels</p><LabelPicker labels={labels.data ?? []} sel={include} onToggle={(id) => togg(include, setInclude, id)} /></div>
-            <div><p className="label">Exclude labels</p><LabelPicker labels={labels.data ?? []} sel={exclude} onToggle={(id) => togg(exclude, setExclude, id)} /></div>
-            <div className="rounded-xl bg-stone-50 p-4 dark:bg-stone-800"><p className="muted text-xs">Audience size</p><p className={numberClass}>{count == null ? '…' : fmt(count)}</p><p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
+            {!labels.data ? <Loading error={labels.error} retry={labels.reload} /> : <>
+            <div><p className="label">Include labels</p><LabelPicker labels={labels.data} sel={include} onToggle={(id) => togg(include, setInclude, id)} /></div>
+            <div><p className="label">Exclude labels</p><LabelPicker labels={labels.data} sel={exclude} onToggle={(id) => togg(exclude, setExclude, id)} /></div></>}
+            <div className="rounded-xl bg-stone-50 p-4 dark:bg-stone-800"><p className="muted text-xs">Audience size</p>{countErr ? <p className="py-1 text-sm">Could not count the audience. <button type="button" className="link" onClick={() => setCountTry((n) => n + 1)}>Try again</button></p> : <p className={numberClass}>{count == null ? '…' : fmt(count)}</p>}<p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
           </div>
         )}
-        {step === 2 && (
+        {step === 2 && !templates.data && <Loading error={templates.error} retry={templates.reload} />}
+        {step === 2 && templates.data && (
           <div className="space-y-4">
             {usable.length === 0 && <p className="muted text-sm">{chatOnly ? 'No template is ready for campaigns yet.' : 'No template is approved on every selected Page.'} <Link to="/library" className="link">Add one in the Library.</Link></p>}
             <div className="grid gap-3 md:grid-cols-2">

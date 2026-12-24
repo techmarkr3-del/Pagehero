@@ -4,7 +4,7 @@ import { Activity, Building, CreditCard, LogOut, Moon, Settings, ShieldAlert, Sl
 import { useTheme } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Button, Card, Empty, rowOpens, sideItem, sideRow, ErrorNote, Field, InviteLinkModal, Logo, Modal, ModalFooter, Notice, NumberStrip, NumberTile, PageHeader, Loading, Presence, SearchBox, Select, SlideTabs, Spinner, StatusBadge, Swap, type InviteLink } from '../../components/ui';
+import { Button, Card, Empty, rowOpens, sideItem, sideRow, ErrorNote, Field, InviteLinkModal, Logo, Modal, ModalFooter, Notice, NumberStrip, NumberTile, NoMatch, PageHeader, Loading, Presence, SearchBox, Select, SlideTabs, StatusBadge, Swap, type InviteLink } from '../../components/ui';
 import { ask, tell } from '../../components/ask';
 import { dt, fmt, money } from '../../lib/format';
 
@@ -51,8 +51,10 @@ export function AdminLayout() {
   const me = useApi<any>('/api/admin/me');
   const nav = useNavigate();
   const loc = useLocation();
-  useEffect(() => { if (me.error) nav('/admin/login'); }, [me.error]);
-  if (!me.data) return <Spinner />;
+  // Only a refusal means signed out; after any other error, offer a retry.
+  const refused = me.status === 401 || me.status === 403;
+  useEffect(() => { if (refused) nav('/admin/login'); }, [refused]);
+  if (!me.data) return <Loading error={refused || me.loading ? null : me.error} retry={me.reload} />;
   const items = [['/admin', 'Overview', Activity], ['/admin/payments', 'Payments', CreditCard], ['/admin/accounts', 'Accounts', Building], ['/admin/plans', 'Plans & pricing', SlidersHorizontal], ['/admin/settings', 'Settings', Settings], ['/admin/audit', 'Audit log', ShieldAlert]] as const;
   return (
     <div className="flex h-full">
@@ -100,14 +102,14 @@ export function AdminOverview() {
 
 export function AdminPayments() {
   const [status, setStatus] = useState('pending');
-  const { data, reload } = useApi<any[]>(`/api/admin/payments?status=${status}`);
+  const { data, error, loading, reload } = useApi<any[]>(`/api/admin/payments?status=${status}`);
   const [review, setReview] = useState<any>(null);
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Payments" subtitle="Check each receipt against the bank or blockchain record before approving." />
       <div className="mb-4"><SlideTabs label="Status" value={status} onChange={setStatus} items={[{ value: 'pending', label: 'Pending' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }]} /></div>
       <Card pad={false}>
-        {!data ? <Spinner /> : !data.length ? <Empty icon={<CreditCard className="h-5 w-5" />} title={`No ${status} payments`} /> : (
+        {!data || error ? <Loading error={loading ? null : error} retry={reload} /> : !data.length ? <Empty icon={<CreditCard className="h-5 w-5" />} title={`No ${status} payments`} /> : (
           <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Submitted</th><th className="th">Customer</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.map((p) => (
               <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td"><Link to={`/admin/accounts/${p.tenant_id}`} className="font-medium hover:text-brand-600">{p.tenant_name}</Link><p className="muted text-xs">{p.user_email}</p></td>
@@ -123,15 +125,15 @@ export function AdminPayments() {
 }
 
 function ReviewModal({ p, onClose }: { p: any; onClose: () => void }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const receipt = useApi<{ url: string }>(`/api/admin/payments/${p.id}/receipt`);
+  const url = receipt.data?.url;
   const [note, setNote] = useState('');
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { api.get(`/api/admin/payments/${p.id}/receipt`).then((r) => setUrl(r.url)); }, [p.id]);
   const decide = async (decision: string) => { try { await api.post(`/api/admin/payments/${p.id}/review`, { decision, note }); onClose(); } catch (e: any) { setErr(e.message); } };
   return (
     <Modal open onClose={onClose} title={`${p.tenant_name} · ${p.plan_name} · ${money(p.amount_usd)}`} wide>
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-lg bg-stone-100 p-2 dark:bg-stone-800">{!url ? <Spinner /> : p.receipt_mime === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="link">Open PDF receipt</a> : <img src={url} alt="Receipt" className="anim-fade max-h-[60vh] w-full object-contain" />}</div>
+        <div className="rounded-lg bg-stone-100 p-2 dark:bg-stone-800">{!url ? <Loading error={receipt.loading ? null : receipt.error} retry={receipt.reload} /> : p.receipt_mime === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="link">Open PDF receipt</a> : <img src={url} alt="Receipt" className="anim-fade max-h-[60vh] w-full object-contain" />}</div>
         <div className="space-y-3 text-sm">
           <p><span className="muted">Method:</span> {p.method === 'crypto' ? 'USDT (TRC20)' : 'Bank transfer'}</p>
           {p.crypto_tx_id && <p className="break-all"><span className="muted">TXID:</span> <span className="font-mono">{p.crypto_tx_id}</span></p>}
@@ -157,7 +159,7 @@ function ReviewModal({ p, onClose }: { p: any; onClose: () => void }) {
 export function AdminAccounts() {
   const nav = useNavigate();
   const [search, setSearch] = useState('');
-  const { data, reload } = useApi<any[]>(`/api/admin/accounts?search=${encodeURIComponent(search)}`);
+  const { data, error, loading, reload } = useApi<any[]>(`/api/admin/accounts?search=${encodeURIComponent(search)}`);
   const [create, setCreate] = useState(false);
   const [link, setLink] = useState<InviteLink | null>(null);
   const [f, setF] = useState({ business_name: '', email: '', plan_key: 'starter' });
@@ -165,7 +167,7 @@ export function AdminAccounts() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Customer accounts" subtitle="Every business using Page Hero." actions={<><SearchBox className="w-64" label="Search name or email" value={search} onChange={setSearch} /><Button onClick={() => setCreate(true)}>Create account</Button></>} />
-      <Card pad={false}>{!data ? <Spinner /> : (
+      <Card pad={false}>{!data || error ? <Loading error={loading ? null : error} retry={reload} /> : !data.length && search ? <NoMatch what="accounts" term={search} onClear={() => setSearch('')} /> : !data.length ? <Empty icon={<Building className="h-5 w-5" />} title="No customer accounts yet" /> : (
         <div className="overflow-x-auto"><table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Customer</th><th className="th">Plan</th><th className="th">Usage</th><th className="th">Seats</th><th className="th">Pages</th><th className="th">Campaigns</th><th className="th">Billing</th><th className="th">Status</th></tr></thead>
           <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.map((t) => (
             <tr key={t.id} {...rowOpens(() => nav(`/admin/accounts/${t.id}`))}><td className="td"><Link to={`/admin/accounts/${t.id}`} className="font-medium hover:text-brand-600">{t.name}</Link><p className="muted text-xs">{t.admin_email}</p></td>

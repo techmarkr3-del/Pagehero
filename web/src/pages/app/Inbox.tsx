@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, Pause, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, Pause, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Unplug, Reply, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi, useDraft, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { handlesSound } from '../../lib/sounds';
-import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, LabelToggle, Loading, MessageBubble, titleClass, MenuButton, MenuLine, menuPanel, Modal, ModalFooter, Notice, Pop, SearchBox, Select, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Empty, ErrorNote, IconButton, LabelToggle, Loading, MessageBubble, NoMatch, titleClass, MenuButton, MenuLine, menuPanel, Modal, ModalFooter, Notice, Pop, SearchBox, Select, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
 import { ask } from '../../components/ask';
 import { PagePicker } from '../../components/PagePicker';
 import { ago, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
@@ -108,7 +108,8 @@ export function Inbox() {
           </div>
         </div>
         <div ref={rows} className="relative flex-1 overflow-y-auto" onScroll={(e) => { const el = e.currentTarget; if (more === 'idle' && el.scrollHeight - el.scrollTop - el.clientHeight < 600) loadMore(); }}>
-          {list.error && !list.data ? <Loading error={list.error} retry={list.reload} /> : list.loading && !list.data ? <Spinner /> : !list.data?.items.length ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No chats yet" body="New Messenger chats show up here." /> :
+          {list.error && !list.data ? <Loading error={list.error} retry={list.reload} /> : list.loading && !list.data ? <Spinner /> : !list.data?.items.length && search ? <NoMatch what="chats" term={search} onClear={() => setSearch('')} /> : !list.data?.items.length && view === 'unread' ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No unread chats" action={<Button variant="secondary" size="sm" onClick={() => setView('all')}>Show all chats</Button>} />
+            : !list.data?.items.length && pageId ? <NoMatch what="chats" onClear={() => setPageId('')} /> : !list.data?.items.length ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No chats yet" body="New Messenger chats show up here." /> :
             list.data.items.map((l: any) => (
               <button key={l.id} data-row={l.id} onClick={() => select(l.id)}
                 className={`flex w-full gap-3 border-b border-stone-100 px-3 py-3 text-left transition-colors dark:border-stone-800 ${l.id === active ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-50 dark:hover:bg-stone-800/50'}`}>
@@ -204,7 +205,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const fileInput = useRef<HTMLInputElement>(null);
   const lastTyping = useRef(0);
   // A reply that was left unfinished may be several lines long.
-  useEffect(() => { const el = box.current; if (el && text) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } }, []);
+  useEffect(() => { const el = box.current; if (el && text) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } }, [!!msgs.data]);
   const canReply = can('reply_conversations');
   const customer = lead.name || 'Messenger user';
   const emojiRef = useDismiss(emojiOpen, () => setEmojiOpen(false));
@@ -377,7 +378,7 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         </header>
         <div className="flex-1 overflow-y-auto px-3 py-5 sm:px-8">
           <div className="mx-auto max-w-3xl">
-            {msgs.loading && !msgs.data ? <Spinner /> : messages.map((m: any, i: number) => {
+            {!msgs.data ? <Loading error={msgs.loading ? null : msgs.error} retry={msgs.reload} /> : messages.map((m: any, i: number) => {
               const out = m.direction === 'out';
               const prev = messages[i - 1], next = messages[i + 1];
               const newDay = i === 0 || dayOf(prev.created_at) !== dayOf(m.created_at);
@@ -435,7 +436,15 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
             <div ref={bottom} />
           </div>
         </div>
-        {canReply && (
+        {canReply && msgs.data?.page_active === false && (
+          <div className="px-3 pb-3 pt-1 sm:px-8">
+            <Notice tone="yellow" className="mx-auto max-w-3xl" icon={<Unplug />} actions={can('connect_pages') && <ButtonLink size="sm" to="/pages">Go to Pages</ButtonLink>}>
+              {can('connect_pages') ? 'This Page is disconnected. Reconnect it to reply.' : 'This Page is disconnected. Ask your admin to reconnect it.'}
+            </Notice>
+          </div>
+        )}
+        {/* No reply box until the chat is on screen: nobody should answer messages they can't see. */}
+        {canReply && msgs.data && msgs.data.page_active !== false && (
           <div className="px-3 pb-3 pt-1 sm:px-8">
             <div className="relative mx-auto max-w-3xl">
               {needsAgent && (
@@ -573,6 +582,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
   const [noteErr, setNoteErr] = useState<string | null>(null);
   const unsaved = notes !== (lead.notes ?? '');
   const [saved, setSaved] = useState(false);
+  const [labelErr, setLabelErr] = useState<string | null>(null);
   // Labels can change outside this panel, such as when the customer writes STOP.
   const labelKey = lead.labels.map((l: any) => l.id).join();
   useEffect(() => {
@@ -583,9 +593,9 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
   const optedOut = !!lead.opted_out_at || lead.labels.some((l: any) => l.name.toLowerCase() === 'opted out');
   const toggle = async (id: string) => {
     const next = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
-    setSel(next);
-    await api.put(`/api/leads/${lead.id}/labels`, { label_ids: next });
-    onChanged();
+    setSel(next); setLabelErr(null);
+    try { await api.put(`/api/leads/${lead.id}/labels`, { label_ids: next }); onChanged(); }
+    catch (e: any) { setSel(sel); setLabelErr(e.message); }
   };
   const assignees: string[] = useMemo(() => (lead.assignees ?? []).map((a: any) => a.id), [lead]);
   const assign = async (id: string) => {
@@ -614,8 +624,9 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
           const on = sel.includes(l.id);
           return <LabelToggle key={l.id} color={l.color} on={on} disabled={!can('manage_labels')} onClick={() => toggle(l.id)}>{l.name}</LabelToggle>;
         })}
-        {!labels.data?.length && <p className="muted text-xs">None yet</p>}
+        {!labels.data?.length && <p className="muted text-xs">{labels.error ? 'Could not load labels.' : labels.data ? 'None yet' : 'Loading…'}</p>}
       </div>
+      {labelErr && <div className="mt-2"><ErrorNote error={labelErr} /></div>}
       {'notes' in lead && (
         <>
           <p className="mb-1.5 mt-6 flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400"><StickyNote className="h-3.5 w-3.5" />Notes</p>

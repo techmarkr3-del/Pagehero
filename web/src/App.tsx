@@ -3,10 +3,11 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { newBuildAvailable } from './lib/api';
 import { useAuth } from './lib/auth';
 import { AppShell } from './components/AppShell';
-import { NoAccess, Spinner } from './components/ui';
+import { Loading, NoAccess, Spinner } from './components/ui';
 import { MarketingLayout } from './pages/marketing/Layout';
 import { Home } from './pages/marketing/Home';
 import { AuthPage, TokenPage } from './pages/marketing/Auth';
+import { NotFound } from './pages/marketing/NotFound';
 import { Privacy, Terms } from './pages/marketing/Legal';
 import { Dashboard } from './pages/app/Dashboard';
 import { PagesScreen } from './pages/app/Pages';
@@ -22,9 +23,10 @@ import { Employees } from './pages/app/Team';
 import { AdminAccount, AdminAccounts, AdminAudit, AdminLayout, AdminLogin, AdminOverview, AdminPayments, AdminPlans, AdminSettings } from './pages/admin/Admin';
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { me, loading } = useAuth();
+  const { me, loading, failed, refresh } = useAuth();
   const loc = useLocation();
   if (loading) return <Spinner />;
+  if (!me && failed) return <Loading error={failed} retry={refresh} />;
   if (!me) return <Navigate to={`/auth?next=${encodeURIComponent(loc.pathname)}`} replace />;
   return <>{children}</>;
 }
@@ -72,6 +74,7 @@ export default function App() {
         <Route path="/verify-email" element={<TokenPage kind="verify" />} />
         <Route path="/confirm-email" element={<TokenPage kind="confirm" />} />
         <Route path="/invite" element={<TokenPage kind="invite" />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route path="/app" element={<Landing />} />
@@ -104,7 +107,6 @@ export default function App() {
         <Route path="settings" element={<AdminSettings />} />
         <Route path="audit" element={<AdminAudit />} />
       </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </>);
 }

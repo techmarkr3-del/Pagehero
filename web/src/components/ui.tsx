@@ -132,15 +132,23 @@ export function NumberTile({ label, value, aside, note, title }: { label: string
 }
 export const numberClass = 'text-xl font-medium leading-tight tabular-nums tracking-[-0.01em]';
 
-export function Empty({ icon, title, body, action, small }: { icon?: ReactNode; title: string; body?: ReactNode; action?: ReactNode; small?: boolean }) {
+/** `heading` makes the title the page's main heading, for a page that is only this message. */
+export function Empty({ icon, title, body, action, small, heading }: { icon?: ReactNode; title: string; body?: ReactNode; action?: ReactNode; small?: boolean; heading?: boolean }) {
+  const Title = heading ? 'h1' : 'p';
   return (
     <div className={`flex flex-col items-center justify-center px-6 text-center ${small ? 'py-8' : 'py-14'}`}>
       {icon && <div className="mb-4 rounded-xl border border-stone-200 p-3 text-stone-500 dark:border-stone-800 dark:text-stone-400">{icon}</div>}
-      <p className="font-medium">{title}</p>
+      <Title className="max-w-full break-words font-medium">{title}</Title>
       {body && <p className="muted mt-1 max-w-sm text-sm">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
+}
+
+/** A search or filter that found nothing, with a way back to the full list. */
+export function NoMatch({ what, term, onClear }: { what: string; term?: string; onClear: () => void }) {
+  return <Empty icon={<Search className="h-5 w-5" />} title={term ? `No ${what} match “${term}”` : `No ${what} match these filters`}
+    action={<Button variant="secondary" size="sm" onClick={onClear}>{term ? 'Clear search' : 'Clear filters'}</Button>} />;
 }
 
 /** How long a closing dialog or menu stays on screen to fade out; matches the "-out" classes in index.css. */
