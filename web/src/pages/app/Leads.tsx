@@ -4,7 +4,7 @@ import { Contact, Download } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
 import { download } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, LabelChip, Loading, PageHeader, rowOpens, SearchBox, Select, Spinner } from '../../components/ui';
+import { Avatar, Button, Card, Empty, ErrorNote, LabelChip, Loading, NoMatch, PageHeader, rowOpens, SearchBox, Select, Spinner } from '../../components/ui';
 import { PagePicker } from '../../components/PagePicker';
 import { ago, fmt } from '../../lib/format';
 
@@ -26,6 +26,9 @@ export function Leads() {
   };
   const pageOptions = pages.data ?? [...new Map((data?.items ?? []).map((l: any) => [l.page_id, { id: l.page_id, name: l.page_name }])).values()];
   const setFilter = (k: string, v: string) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); setSp(n); setOffset(0); };
+  const filtered = !!(sp.get('page_id') || sp.get('label_id'));
+  // A search inside a filter clears first; the filters stay until they are cleared too.
+  const clear = () => { if (search) setSearch(''); else setSp({}); setOffset(0); };
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Leads" subtitle="Everyone who messaged your Pages."
@@ -39,7 +42,7 @@ export function Leads() {
         </Select>
       </div>
       <Card pad={false}>
-        {error ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title="No leads found" body="They show up when people message your Pages." /> : (
+        {error ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.items.length && (search || filtered) ? <NoMatch what="leads" term={search} onClear={clear} /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title="No leads yet" body="They show up when people message your Pages." /> : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Lead</th><th className="th">PSID</th><th className="th">Page</th><th className="th">Labels</th><th className="th">Last message</th></tr></thead>

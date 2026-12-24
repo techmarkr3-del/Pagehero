@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 
-/** Small data-fetching hook: { data, error, loading, reload }. */
+/** Small data-fetching hook: { data, error, status, loading, reload }. `status` is the HTTP status of the error; 0 means the server wasn't reached. */
 export function useApi<T = any>(url: string | null, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<number | null>(null);
   const [loading, setLoading] = useState(!!url);
   const seq = useRef(0);
   const reload = useCallback(async () => {
@@ -13,15 +14,15 @@ export function useApi<T = any>(url: string | null, deps: unknown[] = []) {
     setLoading(true);
     try {
       const d = await api.get<T>(url);
-      if (id === seq.current) { setData(d); setError(null); }
+      if (id === seq.current) { setData(d); setError(null); setStatus(null); }
     } catch (e: any) {
-      if (id === seq.current) setError(e.message);
+      if (id === seq.current) { setError(e.message); setStatus(e.status ?? null); }
     } finally {
       if (id === seq.current) setLoading(false);
     }
   }, [url]);
   useEffect(() => { reload(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [reload, ...deps]);
-  return { data, setData, error, loading, reload };
+  return { data, setData, error, status, loading, reload };
 }
 
 /**
