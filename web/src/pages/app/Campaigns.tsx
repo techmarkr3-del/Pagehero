@@ -5,7 +5,7 @@ import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { DateTimePick } from '../../components/DateRange';
-import { Avatar, Badge, Button, ButtonLink, Card, Empty, ErrorNote, LabelToggle, MessageBubble, numberClass, ProgressBar, rowOpens, StepDot, Notice, NumberStrip, NumberTile, PageHeader, Loading, PickCard, Spinner, StatusBadge } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Card, Empty, ErrorNote, LabelToggle, MessageBubble, numberClass, ProgressBar, rowOpens, StepDot, Notice, NumberStrip, NumberTile, PageHeader, Loading, PickCard, ScrollX, Spinner, StatusBadge } from '../../components/ui';
 import { ask, tell } from '../../components/ask';
 import { ago, dt, fillsItself, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 
@@ -21,7 +21,7 @@ export function CampaignList() {
         actions={can('create_campaigns') && <ButtonLink to="/campaigns/new"><Plus className="h-4 w-4" />New campaign</ButtonLink>} />
       <Card pad={false}>
         {error && !data ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Megaphone className="h-5 w-5" />} title="No campaigns yet" body="Send a template to many leads at once." action={can('create_campaigns') && <ButtonLink to="/campaigns/new">Create campaign</ButtonLink>} /> : (
-          <div className="overflow-x-auto"><table className="w-full">
+          <ScrollX label="Campaigns"><table className="stack-table w-full">
             <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Campaign</th><th className="th">Status</th><th className="th">Progress</th><th className="th">Pages</th><th className="th">Created</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.map((c) => {
@@ -30,10 +30,10 @@ export function CampaignList() {
                 return (
                   <tr key={c.id} {...rowOpens(() => nav(`/campaigns/${c.id}`))}>
                     <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted text-xs">{c.template_name}</p></td>
-                    <td className="td"><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</td>
-                    <td className="td w-56"><ProgressBar pct={pct} /><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
-                    <td className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
-                    <td className="td muted text-xs">{ago(c.created_at)}<br />{c.created_by_name}</td>
+                    <td data-label="Status" className="td"><span><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</span></td>
+                    <td data-label="Progress" className="td w-56"><span><ProgressBar pct={pct} /><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></span></td>
+                    <td data-label="Pages" className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
+                    <td data-label="Created" className="td muted text-xs"><span>{ago(c.created_at)}<br />{c.created_by_name}</span></td>
                     <td className="td text-right">
                       {c.status === 'draft' && can('create_campaigns') && <ButtonLink size="sm" to={`/campaigns/new?draft=${c.id}`}>Continue</ButtonLink>}
                       {isAdmin && c.status === 'pending_approval' && <Button size="sm" onClick={() => act(c.id, 'approve')}>Approve</Button>}
@@ -46,7 +46,7 @@ export function CampaignList() {
                 );
               })}
             </tbody>
-          </table></div>
+          </table></ScrollX>
         )}
       </Card>
     </div>
@@ -327,16 +327,16 @@ export function CampaignDetail() {
       )}
       {can('view_campaign_recipients') && (
         <Card title="Recipients" className="mt-6" pad={false}>
-          <div className="max-h-[60vh] overflow-auto"><table className="w-full">
+          <ScrollX label="Recipients" className="max-h-[60vh] overflow-auto"><table className="stack-table w-full">
             <thead className="sticky top-0 border-b border-stone-200 bg-surface dark:border-stone-800 dark:bg-stone-900"><tr><th className="th">Lead</th><th className="th">Status</th><th className="th">Message ID</th><th className="th">Error</th><th className="th">Sent</th></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.recipients.map((r: any) => (
-                <tr key={r.id}><td className="td"><span className="flex items-center gap-2"><Avatar name={r.name || '?'} src={r.profile_pic_url} size={24} />{r.name}</span></td><td className="td"><StatusBadge status={r.status} /></td>
-                  <td className="td font-mono text-xs">{r.message_id ?? '—'}</td><td className="td text-xs text-rose-600">{r.error}</td><td className="td muted text-xs">{dt(r.sent_at)}</td></tr>
+                <tr key={r.id}><td className="td"><span className="flex items-center gap-2"><Avatar name={r.name || '?'} src={r.profile_pic_url} size={24} />{r.name}</span></td><td data-label="Status" className="td"><span><StatusBadge status={r.status} /></span></td>
+                  <td data-label="Message ID" className="td font-mono text-xs">{r.message_id ?? '—'}</td><td data-label="Error" className="td text-xs text-rose-600">{r.error}</td><td data-label="Sent" className="td muted text-xs">{dt(r.sent_at)}</td></tr>
               ))}
               {!data.recipients.length && <tr><td colSpan={5}><Empty small icon={<Users className="h-5 w-5" />} title="No recipients yet" body="They are added when the campaign starts." /></td></tr>}
             </tbody>
-          </table></div>
+          </table></ScrollX>
         </Card>
       )}
     </div>

@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, Pause, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Unplug, Reply, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
-import { useApi, useDraft, useRealtime } from '../../lib/hooks';
+import { useApi, useDraft, useMedia, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { handlesSound } from '../../lib/sounds';
-import { Avatar, Badge, Button, ButtonLink, Empty, ErrorNote, IconButton, LabelToggle, Loading, MessageBubble, NoMatch, titleClass, MenuButton, MenuLine, menuPanel, Modal, ModalFooter, Notice, Pop, SearchBox, Select, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Empty, ErrorNote, IconButton, LabelToggle, Loading, MessageBubble, NoMatch, titleClass, MenuButton, MenuLine, menuPanel, Modal, ModalFooter, Notice, Pop, SearchBox, Select, SideDrawer, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
 import { ask } from '../../components/ask';
 import { PagePicker } from '../../components/PagePicker';
 import { ago, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
@@ -65,6 +65,8 @@ export function Inbox() {
   const openMissing = () => { setOpenErr(null); if (active) refreshLead(active).catch((e) => { if (latest.current === active) setOpenErr(e.message); }); };
   useEffect(() => { setOpenErr(null); if (active && !current && (list.data || list.error)) openMissing(); }, [active, !!current, !!list.data, !!list.error]);
 
+  const closeChat = () => { sp.delete('lead'); setSp(sp); };
+
   // More chats load as the list is scrolled. Read chats have left the server's Unread list, so they don't count there.
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [ended, setEnded] = useState(false);
@@ -89,10 +91,10 @@ export function Inbox() {
   const rows = useListMotion<HTMLDivElement>(list.data?.items.map((l: any) => l.id));
 
   return (
-    <div className="-m-4 flex h-[calc(100vh-3.5rem)] lg:-m-8">
+    <div className="-m-4 flex h-[calc(100dvh-3.5rem)] lg:-m-8">
       
       {/* Hiding the list slides it shut, so the open chat widens smoothly. */}
-      <div inert={!!current && !listOpen} className={`${current ? 'hidden md:flex' : 'flex'} w-full shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${current && !listOpen ? 'md:w-0' : 'md:w-80'}`}>
+      <div inert={!!current && !listOpen} className={`${current || openErr ? 'hidden md:flex' : 'flex'} w-full shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${current && !listOpen ? 'md:w-0' : 'md:w-80'}`}>
       <aside className="flex w-full shrink-0 flex-col border-r border-stone-200 bg-surface md:w-80 dark:border-stone-800 dark:bg-stone-900">
         <div className="space-y-2 border-b border-stone-200 px-3 py-2.5 dark:border-stone-800">
           <div className="flex items-center justify-between gap-2">
@@ -130,7 +132,7 @@ export function Inbox() {
         </div>
       </aside>
       </div>
-      {current ? <Thread key={current.id} lead={current} onChanged={() => refreshLead(current.id).catch(() => {})} onBack={() => { sp.delete('lead'); setSp(sp); }} listOpen={listOpen} onToggleList={toggleList} /> : openErr ? <div className="hidden flex-1 md:block"><Loading error={openErr} retry={openMissing} /></div> : (
+      {current ? <Thread key={current.id} lead={current} onChanged={() => refreshLead(current.id).catch(() => {})} onBack={closeChat} listOpen={listOpen} onToggleList={toggleList} /> : openErr ? <div className="min-w-0 flex-1"><span className="block p-2 md:hidden"><IconButton label="Back to chats" onClick={closeChat}><ArrowLeft /></IconButton></span><Loading error={openErr} retry={openMissing} /></div> : (
         <div className="hidden flex-1 items-center justify-center md:flex"><Empty icon={<MessagesSquare className="h-5 w-5" />} title="Pick a chat" /></div>
       )}
     </div>
@@ -190,6 +192,9 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const [sending, setSending] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
   const [details, setDetails] = useState(localStorage.chatDetails !== '0');
+  // Next to the chat there is only room for the details on a wide screen. Below that they slide in over it.
+  const wide = useMedia('(width >= 80rem)');
+  const [sheet, setSheet] = useState(false);
   const [replyTo, setReplyTo] = useState<any | null>(null);
   const [files, setFiles] = useState<{ id: number; file: File; url: string | null }[]>([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -364,17 +369,18 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         <header className="flex items-center gap-2.5 border-b border-stone-200 bg-surface px-3 py-2 sm:px-4 dark:border-stone-800 dark:bg-stone-900">
           <span className="md:hidden"><IconButton label="Back to chats" onClick={onBack}><ArrowLeft /></IconButton></span>
           <span className="hidden md:block"><IconButton label={listOpen ? 'Hide chat list' : 'Show chat list'} on={!listOpen} aria-pressed={!listOpen} onClick={onToggleList}><Swap id={listOpen}>{listOpen ? <PanelLeftClose /> : <PanelLeftOpen />}</Swap></IconButton></span>
-          <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={34} />
+          <span className="shrink-0 max-[359px]:hidden"><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={34} /></span>
           <div className="min-w-0 leading-tight"><p className="truncate text-sm font-semibold">{customer}</p><p className="muted flex items-center gap-1 truncate text-xs"><Building2 className="h-3 w-3 shrink-0" />{lead.page_name}</p></div>
           <span className="flex-1" />
           {msgs.data && (
-            <span className="hidden items-center gap-2 sm:flex">
+            <span className="flex shrink-0 items-center gap-1 sm:gap-2">
               {msgs.data.window_open
                 ? <span title="You can reply freely for 24 hours after their last message"><Badge tone="green"><Clock />Open</Badge></span>
                 : <span title="Over 24 hours since their last message"><Badge tone="yellow"><Clock />Closed</Badge></span>}
-              {!msgs.data.window_open && can('send_individual') && <Button size="sm" variant="secondary" title="Send an approved template" className="!gap-1.5 !px-2.5" onClick={() => setTplOpen(true)}><Zap className="h-3.5 w-3.5" />Template</Button>}
+              {!msgs.data.window_open && can('send_individual') && <Button size="sm" variant="secondary" title="Send an approved template" className="!gap-1.5 !px-2.5" onClick={() => setTplOpen(true)}><Zap className="h-3.5 w-3.5" /><span className="max-sm:sr-only">Template</span></Button>}
             </span>)}
-          <span className="hidden xl:block"><IconButton label={details ? 'Hide details' : 'Show details'} on={details} aria-pressed={details} onClick={toggleDetails}><PanelRight /></IconButton></span>
+          {wide ? <IconButton label={details ? 'Hide details' : 'Show details'} on={details} aria-pressed={details} onClick={toggleDetails}><PanelRight /></IconButton>
+            : <IconButton label="Show details" aria-haspopup="dialog" aria-expanded={sheet} onClick={() => setSheet(true)}><PanelRight /></IconButton>}
         </header>
         <div className="flex-1 overflow-y-auto px-3 py-5 sm:px-8">
           <div className="mx-auto max-w-3xl">
@@ -521,11 +527,14 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         )}
       </section>
       {/* The details panel slides open and shut; once opened it stays mounted so closing can animate. */}
-      {(details || panelOpened.current) && (
-        <div inert={!details} className={`hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out xl:block ${details ? 'w-72' : 'w-0'}`}>
+      {wide && (details || panelOpened.current) && (
+        <div inert={!details} className={`shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${details ? 'w-72' : 'w-0'}`}>
           <LeadPanel lead={lead} isAdmin={isAdmin} onChanged={onChanged} />
         </div>
       )}
+      <SideDrawer open={sheet && !wide} onClose={() => setSheet(false)} label={`Details for ${customer}`} side="right">
+        <LeadPanel lead={lead} isAdmin={isAdmin} onChanged={onChanged} onClose={() => setSheet(false)} />
+      </SideDrawer>
       <CannedManager replies={canned.data ?? []} onSaved={canned.reload} open={manageOpen} onClose={() => setManageOpen(false)} />
       <SendTemplateModal open={tplOpen} onClose={() => setTplOpen(false)} lead={lead} />
       <Modal open={!!pickerMsg} onClose={() => setPickerFor(null)} title="Pick a reaction">
@@ -569,7 +578,7 @@ function Detail({ icon, children, title }: { icon: React.ReactNode; children: Re
   return <div className="flex items-center gap-2.5 text-sm" title={title}><span className="text-stone-400 [&_svg]:h-4 [&_svg]:w-4">{icon}</span><span className="min-w-0 truncate">{children}</span></div>;
 }
 
-function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; onChanged: () => void }) {
+function LeadPanel({ lead, isAdmin, onChanged, onClose }: { lead: any; isAdmin: boolean; onChanged: () => void; onClose?: () => void }) {
   const { can } = useAuth();
   const labels = useApi<any[]>('/api/labels');
   const team = useApi<any>(isAdmin ? '/api/team/employees' : null);
@@ -604,7 +613,8 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
     try { await api.put(`/api/leads/${lead.id}/assignees`, { user_ids: next }); onChanged(); } catch (x: any) { setAssignErr(x.message); }
   };
   return (
-    <aside className="h-full w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-surface p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
+    <aside className="relative h-full w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-surface p-5 max-xl:w-80 max-xl:max-w-full dark:border-stone-800 dark:bg-stone-900">
+      {onClose && <span className="absolute right-3 top-3"><IconButton label="Close details" onClick={onClose}><X /></IconButton></span>}
       <div className="text-center">
         <div className="flex justify-center"><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={64} /></div>
         <p className="mt-3 font-semibold">{lead.name || 'Messenger user'}</p>

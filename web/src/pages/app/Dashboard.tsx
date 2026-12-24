@@ -75,7 +75,7 @@ export function Dashboard() {
               <Tile label="New leads" value={fmt(stats.new_leads.now)} change={stats.new_leads} before={before} note={`${fmt(stats.new_leads.total)} in total`} />
             </NumberStrip>
             {stats.replies && asked > 0 && <ReplySpeed r={stats.replies} before={before} />}
-            <div className={`grid gap-4 ${waiting?.total ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''}`}>
+            <div className={`grid grid-cols-1 gap-4 ${waiting?.total ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''}`}>
               <Card title="Messages over time" actions={<div className="flex items-center gap-4 text-xs">
                 {stats.received && <Key color="var(--chart-in)">Received</Key>}<Key color="var(--chart-out)">Sent</Key>
                 <IconButton label={table ? 'Show chart' : 'Show as table'} on={table} aria-pressed={table} onClick={() => setTable(!table)}><Table2 /></IconButton>
@@ -99,7 +99,7 @@ export function Dashboard() {
               )}
             </div>
             {lower > 0 && (
-              <div className={`grid items-start gap-4 ${lower > 1 ? 'xl:grid-cols-2' : ''}`}>
+              <div className={`grid grid-cols-1 items-start gap-4 ${lower > 1 ? 'xl:grid-cols-2' : ''}`}>
                 {campaigns && (
                   <Card title={dates ? 'Campaigns created in this period' : 'Latest campaigns'} pad={false} actions={<Link to="/campaigns" className="link">All campaigns</Link>}>
                     {campaigns.length === 0 ? (
@@ -111,21 +111,21 @@ export function Dashboard() {
                 )}
                 {team && (
                   <Card title="Team reply times" pad={false} actions={<Link to="/employees" className="link">Manage team</Link>}>
-                    <table className="w-full">
+                    <table className="stack-table w-full">
                       <thead className="border-b border-stone-200 dark:border-stone-800"><tr>
                         <th className="th">Person</th><th className="th whitespace-nowrap !text-right">Replies</th>
                         <th className="th whitespace-nowrap !text-right" title="Average time from a customer's message to this person's answer">Average time</th>
-                        <th className="th hidden whitespace-nowrap !text-right sm:table-cell" title="Half of this person's answers were faster than this">Usually</th>
+                        <th className="th whitespace-nowrap !text-right" title="Half of this person's answers were faster than this">Usually</th>
                         <th className="th whitespace-nowrap !text-right" title="Share of this person's answers sent within 1 hour">In 1 hour</th>
                       </tr></thead>
                       <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                         {team.map((u: any) => (
                           <tr key={u.id}>
                             <td className="td"><span className="flex min-w-0 items-center gap-3"><Avatar name={u.name || u.email} src={u.avatar} size={28} /><span className="min-w-0 truncate font-medium">{u.name || u.email}</span></span></td>
-                            <td className="td text-right tabular-nums">{fmt(u.replies)}</td>
-                            <td className="td text-right tabular-nums">{u.average_seconds == null ? <span className="muted">—</span> : duration(u.average_seconds)}</td>
-                            <td className="td hidden text-right tabular-nums sm:table-cell">{u.median_seconds == null ? <span className="muted">—</span> : duration(u.median_seconds)}</td>
-                            <td className="td text-right tabular-nums">{u.answered ? `${Math.round((u.within_1h / u.answered) * 100)}%` : <span className="muted">—</span>}</td>
+                            <td data-label="Replies" className="td text-right tabular-nums">{fmt(u.replies)}</td>
+                            <td data-label="Average time" className="td text-right tabular-nums">{u.average_seconds == null ? <span className="muted">—</span> : duration(u.average_seconds)}</td>
+                            <td data-label="Usually" className="td text-right tabular-nums">{u.median_seconds == null ? <span className="muted">—</span> : duration(u.median_seconds)}</td>
+                            <td data-label="In 1 hour" className="td text-right tabular-nums">{u.answered ? `${Math.round((u.within_1h / u.answered) * 100)}%` : <span className="muted">—</span>}</td>
                           </tr>
                         ))}
                       </tbody>

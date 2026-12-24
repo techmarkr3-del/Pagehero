@@ -322,6 +322,35 @@ export function useDismiss(open: boolean, onClose: () => void) {
   return ref;
 }
 
+/** A panel that slides in from the side over a dimmed page. The caller hides it, with `className`, where the panel has room to stay open. */
+export function SideDrawer({ open, onClose, label, side = 'left', className = '', children }: { open: boolean; onClose: () => void; label: string; side?: 'left' | 'right'; className?: string; children: ReactNode }) {
+  const { shown, closing } = usePresence(open, 200);
+  const ref = useDismiss(open, onClose);
+  if (!shown) return null;
+  return (
+    <div inert={closing} className={`fixed inset-0 z-40 flex ${side === 'right' ? 'justify-end' : ''} ${className}`}>
+      <div className={`absolute inset-0 bg-stone-950/40 ${closing ? 'anim-fade-out' : 'anim-fade'}`} />
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} style={side === 'right' ? { '--drawer-from': '100%' } as CSSProperties : undefined}
+        className={`relative h-full max-w-[85vw] ${closing ? 'anim-drawer-out' : 'anim-drawer'}`}>{children}</div>
+    </div>
+  );
+}
+
+/** Lets a wide table scroll sideways. When it does, the keyboard can reach it too. */
+export function ScrollX({ label, className = 'overflow-x-auto', children }: { label: string; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const see = () => setScrolls(el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+    const o = new ResizeObserver(see);
+    o.observe(el); if (el.firstElementChild) o.observe(el.firstElementChild);
+    return () => o.disconnect();
+  }, []);
+  return <div ref={ref} className={`${className} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600`} {...(scrolls ? { tabIndex: 0, role: 'region', 'aria-label': label } : {})}>{children}</div>;
+}
+
 const openModals: object[] = [];
 
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean | 'xl' | 'sm' }) {
