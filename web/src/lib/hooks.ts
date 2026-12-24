@@ -69,3 +69,15 @@ export function useRealtime(event: string, handler: Handler) {
     return () => { listeners.get(event)!.delete(h); };
   }, [event]);
 }
+
+/** True while the screen matches a media query, such as `(min-width: 80rem)`. */
+export function useMedia(query: string) {
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const see = () => setOn(m.matches);
+    see(); m.addEventListener('change', see);
+    return () => m.removeEventListener('change', see);
+  }, [query]);
+  return on;
+}

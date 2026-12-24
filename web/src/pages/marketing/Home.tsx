@@ -192,7 +192,7 @@ function HeroToasts() {
   const [ref, active] = useSeen<HTMLDivElement>(false);
   const [name, text, page] = toasts[useLoop(toasts.length, 3200, active)];
   return (
-    <div ref={ref} aria-hidden className="scroll-drift pointer-events-none relative z-10 mx-auto -mt-9 h-[5.375rem] w-[19rem] origin-top-right sm:absolute sm:right-0 sm:top-[33%] sm:mt-0 sm:scale-[0.62] lg:top-[39%] lg:scale-[0.8] xl:-right-4 xl:scale-100">
+    <div ref={ref} aria-hidden className="scroll-drift pointer-events-none relative z-10 mx-auto -mt-9 h-[5.375rem] w-[19rem] max-w-full origin-top-right sm:absolute sm:right-0 sm:top-[33%] sm:mt-0 sm:scale-[0.62] lg:top-[39%] lg:scale-[0.8] xl:-right-4 xl:scale-100">
       <div key={name} className="toast-in flex items-center gap-3 rounded-2xl border border-hair bg-paper-card px-4 py-3 text-ink shadow-[0_24px_48px_-16px_rgb(7_48_42/0.55)]">
         <img src="/favicon.svg" alt="" className="h-10 w-10" />
         <p className="min-w-0 text-sm leading-5"><span className="font-medium">{name}</span><span className="block truncate">{text}</span><span className="block truncate text-ink-2">{page}</span></p>

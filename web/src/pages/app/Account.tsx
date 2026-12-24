@@ -7,7 +7,7 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { customSound, getSound, MAX_CLIP_SECONDS, previewSound, removeSound, setSound, SOUNDS, uploadSound, type SoundKind } from '../../lib/sounds';
-import { Avatar, Badge, PremiumFrame, Button, ButtonLink, Card, Collapse, ColorDot, CopyButton, DropArea, Empty, ErrorNote, Field, IconButton, Modal, ModalFooter, Notice, numberClass, NumberStrip, NumberTile, PageHeader, PictureDot, ProgressBar, titleClass, UploadButton, Loading, Presence, Select, StatusBadge, Swap, Tabs } from '../../components/ui';
+import { Avatar, Badge, PremiumFrame, Button, ButtonLink, Card, Collapse, ColorDot, CopyButton, DropArea, Empty, ErrorNote, Field, IconButton, Modal, ModalFooter, Notice, numberClass, NumberStrip, NumberTile, PageHeader, PictureDot, ProgressBar, titleClass, UploadButton, Loading, Presence, ScrollX, Select, StatusBadge, Swap, Tabs } from '../../components/ui';
 import { tell } from '../../components/ask';
 import { ago, dt, fmt, money } from '../../lib/format';
 
@@ -355,11 +355,11 @@ export function Billing() {
       </div>
       <Card title="Payment history" className="mt-6" pad={false}>
         {!data.payments.length ? <Empty small icon={<Wallet className="h-5 w-5" />} title="No payments yet" body="Your receipts show up here after you pay for a plan." /> : (
-          <table className="w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Date</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th">Note</th><th className="th" /></tr></thead>
+          <ScrollX label="Payment history"><table className="stack-table w-full"><thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Date</th><th className="th">Plan</th><th className="th">Amount</th><th className="th">Method</th><th className="th">Status</th><th className="th">Note</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">{data.payments.map((p: any) => (
-              <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td className="td">{p.plan_name}</td><td className="td">{money(p.amount_usd)}</td><td className="td text-xs">{p.method === 'crypto' ? 'USDT TRC20' : 'Bank transfer'}</td><td className="td"><StatusBadge status={p.status} /></td><td className="td muted text-xs">{p.review_note}</td>
+              <tr key={p.id}><td className="td text-xs">{dt(p.created_at)}</td><td data-label="Plan" className="td">{p.plan_name}</td><td data-label="Amount" className="td">{money(p.amount_usd)}</td><td data-label="Method" className="td text-xs">{p.method === 'crypto' ? 'USDT TRC20' : 'Bank transfer'}</td><td data-label="Status" className="td"><span><StatusBadge status={p.status} /></span></td><td data-label="Note" className="td muted text-xs">{p.review_note}</td>
                 <td className="td"><button className="link" onClick={async () => { try { const r = await api.get(`/api/billing/payments/${p.id}/receipt`); window.open(r.url, '_blank'); } catch (e: any) { tell(e.message); } }}>Receipt</button></td></tr>
-            ))}</tbody></table>
+            ))}</tbody></table></ScrollX>
         )}
       </Card>
       <Presence>{plan && <PaymentModal plan={plan} carried={data.carried_days?.[plan.key] ?? 0} details={data.payment_details} qr={data.crypto_qr} onClose={() => { setPlan(null); reload(); }} />}</Presence>
