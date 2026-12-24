@@ -29,7 +29,7 @@ export function CampaignList() {
                 const pct = c.total_recipients ? Math.round((done / c.total_recipients) * 100) : 0;
                 return (
                   <tr key={c.id} {...rowOpens(() => nav(`/campaigns/${c.id}`))}>
-                    <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted text-xs">{c.template_name}</p></td>
+                    <td className="td"><Link to={`/campaigns/${c.id}`} className="inline-block py-0.5 font-medium hover:text-brand-600">{c.name}</Link><p className="muted text-xs">{c.template_name}</p></td>
                     <td data-label="Status" className="td"><span><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</span></td>
                     <td data-label="Progress" className="td w-56"><span><ProgressBar pct={pct} /><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></span></td>
                     <td data-label="Pages" className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
@@ -211,7 +211,7 @@ export function CampaignWizard() {
         )}
         {step === 3 && chosen && (
           <div className="space-y-5">
-            <input className="input" placeholder="Campaign name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="input" aria-label="Campaign name (optional)" placeholder="Campaign name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
             <NumberStrip>
               <NumberTile label="Recipients" value={fmt(count)} /><NumberTile label="Pages" value={pageIds.length} /><NumberTile label="Template" value={<span className="text-base">{templateTitle(chosen)}</span>} />
             </NumberStrip>
@@ -322,7 +322,7 @@ export function CampaignDetail() {
       {data.messages && <MessageResults campaign={data} onChange={reload} />}
       {data.failure_reasons.length > 0 && (
         <Card title="Failure reasons (from Meta)" className="mt-6">
-          <ul className="space-y-2 text-sm">{data.failure_reasons.map((f: any) => <li key={f.error} className="flex justify-between gap-4"><span className="text-rose-600">{f.error}</span><b>{f.n}</b></li>)}</ul>
+          <ul className="space-y-2 text-sm">{data.failure_reasons.map((f: any) => <li key={f.error} className="flex justify-between gap-4"><span className="text-rose-600 dark:text-rose-400">{f.error}</span><b>{f.n}</b></li>)}</ul>
         </Card>
       )}
       {can('view_campaign_recipients') && (
@@ -332,7 +332,7 @@ export function CampaignDetail() {
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.recipients.map((r: any) => (
                 <tr key={r.id}><td className="td"><span className="flex items-center gap-2"><Avatar name={r.name || '?'} src={r.profile_pic_url} size={24} />{r.name}</span></td><td data-label="Status" className="td"><span><StatusBadge status={r.status} /></span></td>
-                  <td data-label="Message ID" className="td font-mono text-xs">{r.message_id ?? '—'}</td><td data-label="Error" className="td text-xs text-rose-600">{r.error}</td><td data-label="Sent" className="td muted text-xs">{dt(r.sent_at)}</td></tr>
+                  <td data-label="Message ID" className="td font-mono text-xs">{r.message_id ?? '—'}</td><td data-label="Error" className="td text-xs text-rose-600 dark:text-rose-400">{r.error}</td><td data-label="Sent" className="td muted text-xs">{dt(r.sent_at)}</td></tr>
               ))}
               {!data.recipients.length && <tr><td colSpan={5}><Empty small icon={<Users className="h-5 w-5" />} title="No recipients yet" body="They are added when the campaign starts." /></td></tr>}
             </tbody>

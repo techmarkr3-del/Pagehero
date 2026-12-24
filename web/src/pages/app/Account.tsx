@@ -7,7 +7,7 @@ import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { customSound, getSound, MAX_CLIP_SECONDS, previewSound, removeSound, setSound, SOUNDS, uploadSound, type SoundKind } from '../../lib/sounds';
-import { Avatar, Badge, PremiumFrame, Button, ButtonLink, Card, Collapse, ColorDot, CopyButton, DropArea, Empty, ErrorNote, Field, IconButton, Modal, ModalFooter, Notice, numberClass, NumberStrip, NumberTile, PageHeader, PictureDot, ProgressBar, titleClass, UploadButton, Loading, Presence, ScrollX, Select, StatusBadge, Swap, Tabs } from '../../components/ui';
+import { Avatar, Badge, PremiumFrame, Button, ButtonLink, Card, Collapse, ColorDot, CopyButton, DropArea, Empty, ErrorNote, Field, IconButton, Modal, ModalFooter, Notice, numberClass, NumberStrip, NumberTile, PageHeader, PictureDot, PasswordField, ProgressBar, titleClass, UploadButton, Loading, Presence, ScrollX, Select, StatusBadge, Swap, Tabs, usePageTitle } from '../../components/ui';
 import { tell } from '../../components/ask';
 import { ago, dt, fmt, money } from '../../lib/format';
 
@@ -21,7 +21,7 @@ export function Referrals() {
         <div className="flex flex-wrap items-center gap-4">
           <Gift className="h-8 w-8 text-brand-600" />
           <div className="flex-1"><p className="muted text-xs">Your referral code</p><p className="font-mono text-xl font-semibold">{data.code}</p></div>
-          <div className="flex w-full items-center gap-2 sm:w-auto"><input readOnly className="input font-mono text-xs sm:w-80" value={data.link} /><CopyButton text={data.link} /></div>
+          <div className="flex w-full items-center gap-2 sm:w-auto"><input readOnly aria-label="Your referral link" className="input font-mono text-xs sm:w-80" value={data.link} /><CopyButton text={data.link} /></div>
         </div>
       </Card>
       <NumberStrip>
@@ -46,6 +46,7 @@ export function Referrals() {
 }
 
 export function Profile() {
+  usePageTitle('Profile');
   const { hash } = useLocation();
   // The picture menu's Settings item links to /profile#account.
   useEffect(() => { if (hash === '#account') document.getElementById('account')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [hash]);
@@ -131,7 +132,7 @@ function AccountRows() {
       <SettingRow title="Email" text={me?.user.email} action={open !== 'email' && <Button size="sm" variant="secondary" onClick={() => setOpen('email')}>Change</Button>}>
         <Collapse open={open === 'email'}>
           <form onSubmit={run('email', () => api.post('/api/profile/email', { email }), 'Check the new inbox for a confirmation link.')}>
-            <div className="flex gap-2"><input className="input" type="email" placeholder="new@email.com" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button></div>
+            <div className="flex gap-2"><input className="input" type="email" aria-label="New email" placeholder="new@email.com" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required /><Button>Send</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button></div>
             <p className="muted mt-1.5 text-xs">We'll email a link to the new address. Nothing changes until you click it.</p>
           </form>
         </Collapse>
@@ -141,8 +142,8 @@ function AccountRows() {
         <Collapse open={open === 'pw'}>
           <form onSubmit={run('pw', () => api.post('/api/profile/password', pw), 'Password updated. Other sessions were signed out.')} className="space-y-2">
             <div className="grid gap-2 sm:grid-cols-2">
-              <input className="input" type="password" placeholder="Current password" aria-label="Current password" autoFocus value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} required />
-              <input className="input" type="password" placeholder="New password (8+ characters)" aria-label="New password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required />
+              <PasswordField label="Current password" autoComplete="current-password" autoFocus value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} required />
+              <PasswordField label="New password" hint="At least 8 characters" autoComplete="new-password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required />
             </div>
             <div className="flex flex-wrap items-center gap-2"><Button>Update</Button><Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
               <button type="button" className="link ml-auto" onClick={() => run('pw', () => api.post('/api/profile/password-reset-email'), 'Reset link sent to your email.')()}>Email me a reset link</button></div>
