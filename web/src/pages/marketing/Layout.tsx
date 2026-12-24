@@ -1,35 +1,53 @@
-import { Link, Outlet } from 'react-router-dom';
-import { Moon, Sun } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Menu, Moon, Sun, X } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
-import { Logo, Swap } from '../../components/ui';
-import { SupportWidget } from '../../components/AppShell';
+import { Collapse, Logo, Swap, useDismiss } from '../../components/ui';
+import { supportHref, SupportWidget } from '../../components/AppShell';
 import { useApi } from '../../lib/hooks';
 
+const LINKS = [['/#features', 'Features'], ['/#how', 'How it works'], ['/#pricing', 'Pricing'], ['/#faq', 'FAQ']] as const;
+const iconBtn = 'h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-paper-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent';
+const menuLink = 'flex min-h-11 items-center gap-3 rounded-lg px-3 text-[15px] text-ink transition-colors hover:bg-paper-raised focus-visible:outline-2 focus-visible:outline-accent';
 const navLink = 'rounded-md px-3 py-2 text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent';
 
 export function MarketingLayout() {
   const support = useApi<any>('/api/public/support');
   const { dark, toggle } = useTheme();
+  const themeLabel = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  const [menu, setMenu] = useState(false);
+  const menuRef = useDismiss(menu, () => setMenu(false));
+  const loc = useLocation();
+  useEffect(() => setMenu(false), [loc.pathname, loc.search]);
+  // A section link opened from another page arrives before the section is drawn, so go to it once it is.
+  useEffect(() => { if (loc.hash) document.getElementById(loc.hash.slice(1))?.scrollIntoView(); }, [loc.pathname, loc.hash]);
   return (
     <div className="min-h-full bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-hair bg-paper/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-6 px-6">
-          <Link to="/" className="text-ink"><Logo /></Link>
+      <header ref={menuRef} className="sticky top-0 z-30 border-b border-hair bg-paper/85 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-4 sm:gap-6 sm:px-6">
+          <Link to="/" className="shrink-0 whitespace-nowrap text-ink"><Logo /></Link>
           <nav className="hidden items-center text-sm md:flex">
-            <a href="/#features" className={navLink}>Features</a>
-            <a href="/#how" className={navLink}>How it works</a>
-            <a href="/#pricing" className={navLink}>Pricing</a>
-            <a href="/#faq" className={navLink}>FAQ</a>
+            {LINKS.map(([to, label]) => <a key={to} href={to} className={navLink}>{label}</a>)}
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            <button onClick={toggle} title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-paper-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+            <button onClick={toggle} title={themeLabel} aria-label={themeLabel} className={`hidden md:flex ${iconBtn}`}>
               <Swap id={dark}>{dark ? <Sun className="h-4 w-4" strokeWidth={1.75} /> : <Moon className="h-4 w-4" strokeWidth={1.75} />}</Swap>
             </button>
-            <Link to="/auth" className={`${navLink} whitespace-nowrap text-sm`}>Sign in</Link>
-            <Link to="/auth?tab=signup" className="press hidden h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper sm:inline-flex">Start free trial</Link>
+            <Link to="/auth" className={`${navLink} hidden whitespace-nowrap text-sm sm:block`}>Sign in</Link>
+            <Link to="/auth?tab=signup" className="press inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-accent px-3 sm:px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-paper">Start free trial</Link>
+            <button onClick={() => setMenu(!menu)} title={menu ? 'Close menu' : 'Open menu'} aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} aria-controls="site-menu" className={`flex md:hidden ${iconBtn}`}>
+              <Swap id={menu}>{menu ? <X className="h-5 w-5" strokeWidth={1.75} /> : <Menu className="h-5 w-5" strokeWidth={1.75} />}</Swap>
+            </button>
           </div>
         </div>
+        <Collapse open={menu} className="md:hidden">
+          <nav id="site-menu" aria-label="Site" className="border-t border-hair px-3 py-2" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setMenu(false); }}>
+            {LINKS.map(([to, label]) => <a key={to} href={to} className={menuLink}>{label}</a>)}
+            <Link to="/auth" className={`${menuLink} sm:hidden`}>Sign in</Link>
+            <a href={supportHref(support.data?.whatsapp, support.data?.email)} target="_blank" rel="noreferrer" className={menuLink}>Talk to support</a>
+            <button onClick={toggle} className={`${menuLink} w-full`}>{themeLabel}</button>
+          </nav>
+        </Collapse>
       </header>
       <Outlet />
       <footer className="border-t border-hair">
@@ -41,18 +59,18 @@ export function MarketingLayout() {
           </div>
           <div>
             <p className="text-sm font-medium">Product</p>
-            <ul className="mt-4 space-y-2 text-sm text-ink-2">
-              <li><a href="/#features" className="transition-colors hover:text-ink">Features</a></li>
-              <li><a href="/#pricing" className="transition-colors hover:text-ink">Pricing</a></li>
-              <li><Link to="/auth" className="transition-colors hover:text-ink">Sign in</Link></li>
+            <ul className="mt-4 space-y-1 text-sm text-ink-2">
+              <li><a href="/#features" className="inline-block py-0.5 transition-colors hover:text-ink">Features</a></li>
+              <li><a href="/#pricing" className="inline-block py-0.5 transition-colors hover:text-ink">Pricing</a></li>
+              <li><Link to="/auth" className="inline-block py-0.5 transition-colors hover:text-ink">Sign in</Link></li>
             </ul>
           </div>
           <div>
             <p className="text-sm font-medium">Legal &amp; support</p>
-            <ul className="mt-4 space-y-2 text-sm text-ink-2">
-              <li><Link to="/privacy" className="transition-colors hover:text-ink">Privacy policy</Link></li>
-              <li><Link to="/terms" className="transition-colors hover:text-ink">Terms &amp; conditions</Link></li>
-              <li><a href={`mailto:${support.data?.email ?? 'support@pagehero.example'}`} className="transition-colors hover:text-ink">Email support</a></li>
+            <ul className="mt-4 space-y-1 text-sm text-ink-2">
+              <li><Link to="/privacy" className="inline-block py-0.5 transition-colors hover:text-ink">Privacy policy</Link></li>
+              <li><Link to="/terms" className="inline-block py-0.5 transition-colors hover:text-ink">Terms &amp; conditions</Link></li>
+              <li><a href={`mailto:${support.data?.email ?? 'support@pagehero.example'}`} className="inline-block py-0.5 transition-colors hover:text-ink">Email support</a></li>
             </ul>
           </div>
         </div>

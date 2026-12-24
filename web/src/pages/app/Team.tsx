@@ -4,7 +4,7 @@ import { Activity, Armchair, BadgeCheck, Ban, Bookmark, Building2, Contact, Down
   Tags, Trash2, UserPlus, UserRound, Users, X, Headset, Star, Shield, User, Zap, Heart, Moon, Sun, Briefcase, Crown, Rocket, Pencil, Camera, Crop } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { Avatar, Badge, Button, Card, InviteLinkModal, type InviteLink, Collapse, ColorDot, Empty, ErrorNote, Field, IconButton, Modal, ModalFooter, MoreMenu, Notice, PageHeader, PictureDot, ProgressBar, RangeSlider, sideItem, titleClass, UploadButton, Loading, pickClass, PickMark, Presence, Select, SlideTabs, Spinner, Swap, Switch, TabCount, Tabs, useLeaving } from '../../components/ui';
+import { Avatar, Badge, Button, Card, InviteLinkModal, type InviteLink, Collapse, ColorDot, Empty, ErrorNote, Field, IconButton, Modal, ModalFooter, MoreMenu, Notice, PageHeader, PictureDot, ProgressBar, RangeSlider, sideItem, titleClass, UploadButton, Loading, pickClass, PickMark, Presence, Select, SlideTabs, Spinner, Swap, Switch, TabCount, Tabs, useFocusTrap, useLeaving } from '../../components/ui';
 import { ask, tell } from '../../components/ask';
 import { ago, fmt } from '../../lib/format';
 import { useListMotion } from '../../lib/motion';
@@ -394,6 +394,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
     if (!open) return;
     api.post('/api/team/employees/preview', { permissions: value.permissions, access: value.access, seed }).then((r: any) => setPreview(r.preview)).catch(() => {});
   }, [open, value.permissions, value.access]);
+  const trap = useFocusTrap(open && !leaving);
   if (!open) return null;
 
   const current = matchTemplate(value, templates, picked);
@@ -438,7 +439,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
   const next = at >= 0 && at < nav.length - 1 ? nav[at + 1] : null;
 
   return (
-    <div inert={leaving} className={`${leaving ? 'anim-screen-out' : 'anim-screen'} fixed inset-0 z-50 flex flex-col bg-surface md:flex-row dark:bg-stone-950`} role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={trap} tabIndex={-1} inert={leaving} className={`outline-none ${leaving ? 'anim-screen-out' : 'anim-screen'} fixed inset-0 z-50 flex flex-col bg-surface md:flex-row dark:bg-stone-950`} role="dialog" aria-modal="true" aria-label={title}>
       {/* Sections */}
       <nav className="shrink-0 border-b border-stone-200 bg-surface md:w-64 md:border-b-0 md:border-r dark:border-stone-800 dark:bg-stone-900">
         <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-4 md:block md:px-5 md:pt-10">
@@ -465,7 +466,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto" data-access-scroll>
           <div className="mx-auto flex max-w-5xl gap-8 px-4 py-6 md:px-10 md:py-10">
-            <main key={tab} className={`min-w-0 flex-1 space-y-6 ${moved ? 'anim-page' : ''}`}>
+            <div key={tab} className={`min-w-0 flex-1 space-y-6 ${moved ? 'anim-page' : ''}`}>
               {tab === 'details' && (<>
                 <Head title={mode === 'role' ? 'Name and avatar' : 'Details'} hint={mode === 'role' ? 'A name and an avatar make the role easy to spot in the list.' : 'They get an email with a link to join.'} />
                 {details}
@@ -597,7 +598,7 @@ function AccessScreen({ open, title, subtitle, value, onChange, pages, templates
                   <Button variant="secondary" onClick={() => go(next[0])}>Next: {next[1].toLowerCase()}<ChevronRight className="h-4 w-4" /></Button>
                 </div>
               )}
-            </main>
+            </div>
 
             {/* Summary and preview stay in view on wide screens. */}
             <aside className="hidden w-72 shrink-0 lg:block">

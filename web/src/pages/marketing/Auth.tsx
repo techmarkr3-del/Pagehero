@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useApi } from '../../lib/hooks';
-import { Button, ButtonLink, Collapse, ErrorNote, Field, Logo, Notice, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { Button, ButtonLink, Collapse, ErrorNote, Field, Logo, Notice, PasswordField, Swap, Tabs, usePageTitle } from '../../components/ui';
 
 const googleErrors: Record<string, string> = {
   cancelled: 'Google sign-in was cancelled.',
@@ -49,7 +49,7 @@ function GoogleSignup() {
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-paper px-4 py-16">
+    <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-paper px-4 py-16">
       <div className="card anim-page w-full max-w-md p-8">
         <div className="mb-6 text-center"><Logo className="text-xl" /></div>
         {error && <div className="space-y-4"><ErrorNote error={error} /><ButtonLink to="/auth" variant="secondary" className="w-full">Back to sign in</ButtonLink></div>}
@@ -65,7 +65,7 @@ function GoogleSignup() {
           <p className="muted mt-5 text-center text-sm">By creating an account you agree to our <Link to="/terms" className="link">Terms</Link> and <Link to="/privacy" className="link">Privacy policy</Link>.</p>
         </>}
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -105,9 +105,10 @@ function AuthForm() {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-paper px-4 py-16">
+    <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-paper px-4 py-16">
       <div className="card anim-page w-full max-w-md p-8">
         <div className="mb-6 text-center"><Logo className="text-xl" /></div>
+        {tab !== 'forgot' && <h1 className="sr-only">{tab === 'signup' ? 'Create your account' : 'Sign in to Page Hero'}</h1>}
         {tab !== 'forgot' && <div className="mb-6 flex justify-center"><Tabs value={tab} onChange={(v) => { setTab(v); setErr(null); setMsg(null); setForm((f) => ({ ...f, password: '' })); }} items={[{ value: 'signin', label: 'Sign in' }, { value: 'signup', label: 'Create account' }]} /></div>}
         {tab === 'forgot' && <h1 className="mb-4 text-center text-lg font-semibold">Reset your password</h1>}
         <form onSubmit={submit} className="space-y-4">
@@ -116,9 +117,7 @@ function AuthForm() {
             <Field label="Business name"><input className="input" value={form.business_name} onChange={set('business_name')} required autoComplete="organization" /></Field>
           </div></Collapse>
           <Field label="Email"><input className="input" type="email" value={form.email} onChange={set('email')} required autoComplete="email" /></Field>
-          {tab !== 'forgot' && <Field label="Password" hint={tab === 'signup' ? 'At least 8 characters' : undefined}>
-            <input className="input" type="password" value={form.password} onChange={set('password')} required minLength={tab === 'signup' ? 8 : 1} autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} />
-          </Field>}
+          {tab !== 'forgot' && <PasswordField label="Password" hint={tab === 'signup' ? 'At least 8 characters' : undefined} value={form.password} onChange={set('password')} required minLength={tab === 'signup' ? 8 : 1} autoComplete={tab === 'signup' ? 'new-password' : 'current-password'} />}
           <ErrorNote error={err} />
           {msg && <Notice tone="green">{msg}</Notice>}
           <Button className="w-full" loading={busy}><Swap id={tab}>{tab === 'signin' ? 'Sign in' : tab === 'signup' ? 'Start my 7-day trial' : 'Send reset link'}</Swap></Button>
@@ -134,7 +133,7 @@ function AuthForm() {
           {ref && tab === 'signup' && <p className="mt-2 text-xs">Referral code <b>{ref}</b> applied.</p>}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -147,12 +146,19 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
   const [pw, setPw] = useState('');
   const [name, setName] = useState('');
   const [invite, setInvite] = useState<any>(null);
-  const { refresh } = useAuth();
+  const [resent, setResent] = useState(false);
+  const { refresh, me } = useAuth();
   const nav = useNavigate();
+  const used = useRef('');
 
   useEffect(() => {
-    if (kind === 'verify') api.post('/api/auth/verify-email', { token }).then(() => setState('done')).catch((e) => { setErr(e.message); setState('error'); });
-    if (kind === 'confirm') api.post('/api/auth/confirm-email-change', { token }).then(() => setState('done')).catch((e) => { setErr(e.message); setState('error'); });
+    // These links work once, so each is sent once.
+    if (used.current === `${kind}:${token}`) return;
+    used.current = `${kind}:${token}`;
+    setErr(null); setState('idle');
+    if (!token) { setErr('This link is incomplete. Open it again from the email.'); setState('error'); return; }
+    if (kind === 'verify') api.post('/api/auth/verify-email', { token }).then(() => { setState('done'); refresh(); }).catch((e) => { setErr(e.message); setState('error'); });
+    if (kind === 'confirm') api.post('/api/auth/confirm-email-change', { token }).then(() => { setState('done'); refresh(); }).catch((e) => { setErr(e.message); setState('error'); });
     if (kind === 'invite') api.get(`/api/auth/invite/${encodeURIComponent(token)}`).then((d) => { setInvite(d); setName(d.name ?? ''); }).catch((e) => { setErr(e.message); setState('error'); });
   }, [kind, token]);
 
@@ -163,13 +169,32 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
       if (kind === 'invite') { await api.post('/api/auth/invite/accept', { token, password: pw, name }); await refresh(); nav('/app'); }
     } catch (e: any) { setErr(e.message); }
   };
+  const resend = async () => { setErr(null); try { await api.post('/api/auth/resend-verification'); setResent(true); } catch (e: any) { setErr(e.message); } };
+  // A verify link opened a second time: nothing is wrong, the email is already confirmed.
+  const alreadyVerified = kind === 'verify' && state === 'error' && !!me?.user.email_verified;
+  const open = me ? <ButtonLink to="/app">Open Page Hero</ButtonLink> : <ButtonLink to="/auth">Sign in</ButtonLink>;
   const titles = { reset: 'Choose a new password', verify: 'Verifying your email', confirm: 'Confirming your new email', invite: 'Join your team on Page Hero' };
+  usePageTitle(titles[kind]);
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-16">
+    <main className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-16">
       <div className="card anim-page w-full max-w-md p-8">
         <h1 className="mb-4 text-lg font-semibold">{titles[kind]}</h1>
-        {state === 'done' && <p className="anim-drop text-sm">All set. <Link to="/auth" className="link">Continue to sign in</Link></p>}
-        {state === 'error' && <ErrorNote error={err} />}
+        {state === 'done' && <div className="anim-drop space-y-4"><p className="text-sm">{kind === 'reset' ? 'Your new password is saved.' : 'Your email is confirmed.'}</p>{open}</div>}
+        {alreadyVerified && <div className="space-y-4"><p className="text-sm">Your email is already confirmed.</p>{open}</div>}
+        {state === 'error' && !alreadyVerified && (
+          <div className="space-y-4">
+            <ErrorNote error={err} />
+            {resent && <Notice tone="green">A new link is on its way to {me?.user.email}.</Notice>}
+            {kind === 'verify' && !me && <p className="muted text-sm">If you already confirmed your email, just sign in. You can also ask for a new link there.</p>}
+            {kind === 'confirm' && <p className="muted text-sm">Ask for a new link in your profile.</p>}
+            {kind === 'invite' && <p className="muted text-sm">Ask the person who invited you for a new link. Already joined? Sign in.</p>}
+            <div className="flex flex-wrap gap-2">
+              {kind === 'reset' && <ButtonLink to="/auth?tab=forgot">Send a new link</ButtonLink>}
+              {kind === 'verify' && me && !resent && <Button onClick={resend}>Send a new link</Button>}
+              {kind === 'confirm' && me ? <ButtonLink to="/profile">Open my profile</ButtonLink> : kind === 'verify' && me ? <ButtonLink to="/app" variant="secondary">Open Page Hero</ButtonLink> : kind !== 'reset' && open}
+            </div>
+          </div>
+        )}
         {state === 'idle' && (kind === 'reset' || (kind === 'invite' && invite)) && (
           <form onSubmit={submit} className="anim-fade space-y-4">
             {invite && <p className="muted text-sm">You were invited to <b>{invite.workspace}</b> as <b>{invite.email}</b>.</p>}
@@ -177,15 +202,16 @@ export function TokenPage({ kind }: { kind: 'reset' | 'verify' | 'confirm' | 'in
               You already have a Page Hero account. Enter its password to join as an employee. Your own empty workspace, <b>{invite.current_workspace}</b>, will be closed.</Notice>}
             {kind === 'invite' && !invite?.existing_account && <Field label="Your name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></Field>}
             {invite?.existing_account
-              ? <Field label="Your current password"><input className="input" type="password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
-              : <Field label="Password" hint="At least 8 characters"><input className="input" type="password" autoComplete="new-password" minLength={8} required value={pw} onChange={(e) => setPw(e.target.value)} /></Field>}
+              ? <PasswordField label="Your current password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} />
+              : <PasswordField label="Password" hint="At least 8 characters" autoComplete="new-password" minLength={8} required value={pw} onChange={(e) => setPw(e.target.value)} />}
             {invite?.existing_account && <p className="muted text-xs">Forgot it? <Link to="/auth?tab=forgot" className="link">Reset your password</Link>, then open this link again.</p>}
             <ErrorNote error={err} />
+            {kind === 'reset' && err && <p className="text-sm"><Link to="/auth?tab=forgot" className="link">Send a new link</Link></p>}
             <Button className="w-full">{kind === 'invite' ? 'Join workspace' : 'Save password'}</Button>
           </form>
         )}
         {state === 'idle' && (kind === 'verify' || kind === 'confirm') && <p className="muted text-sm">One moment…</p>}
       </div>
-    </div>
+    </main>
   );
 }

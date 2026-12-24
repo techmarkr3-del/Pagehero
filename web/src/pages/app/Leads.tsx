@@ -4,7 +4,7 @@ import { Contact, Download } from 'lucide-react';
 import { useApi } from '../../lib/hooks';
 import { download } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { Avatar, Button, Card, Empty, ErrorNote, LabelChip, Loading, PageHeader, rowOpens, SearchBox, Select, Spinner } from '../../components/ui';
+import { Avatar, Button, Card, Empty, ErrorNote, LabelChip, Loading, NoMatch, PageHeader, rowOpens, ScrollX, SearchBox, Select, Spinner } from '../../components/ui';
 import { PagePicker } from '../../components/PagePicker';
 import { ago, fmt } from '../../lib/format';
 
@@ -26,6 +26,9 @@ export function Leads() {
   };
   const pageOptions = pages.data ?? [...new Map((data?.items ?? []).map((l: any) => [l.page_id, { id: l.page_id, name: l.page_name }])).values()];
   const setFilter = (k: string, v: string) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); setSp(n); setOffset(0); };
+  const filtered = !!(sp.get('page_id') || sp.get('label_id'));
+  // A search inside a filter clears first; the filters stay until they are cleared too.
+  const clear = () => { if (search) setSearch(''); else setSp({}); setOffset(0); };
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Leads" subtitle="Everyone who messaged your Pages."
@@ -39,9 +42,9 @@ export function Leads() {
         </Select>
       </div>
       <Card pad={false}>
-        {error ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title="No leads found" body="They show up when people message your Pages." /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
+        {error ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.items.length && (search || filtered) ? <NoMatch what="leads" term={search} onClear={clear} /> : !data?.items.length ? <Empty icon={<Contact className="h-5 w-5" />} title="No leads yet" body="They show up when people message your Pages." /> : (
+          <ScrollX label="Leads">
+            <table className="stack-table w-full">
               <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Lead</th><th className="th">PSID</th><th className="th">Page</th><th className="th">Labels</th><th className="th">Last message</th></tr></thead>
               <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                 {data.items.map((l: any) => (
@@ -49,15 +52,15 @@ export function Leads() {
                     <td className="td">{can('view_inbox')
                       ? <Link to={`/inbox?lead=${l.id}`} className="flex items-center gap-3 font-medium"><Avatar name={l.name} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} size={32} />{l.name || 'Messenger user'}</Link>
                       : <span className="flex items-center gap-3 font-medium"><Avatar name={l.name} src={l.profile_pic_url} blur={l.photo_mode === 'blur'} size={32} />{l.name || 'Messenger user'}</span>}</td>
-                    <td className="td font-mono text-xs">{l.psid}</td>
-                    <td className="td">{l.page_name}</td>
-                    <td className="td"><div className="flex flex-wrap gap-1">{l.labels.map((lb: any) => <LabelChip key={lb.id} color={lb.color}>{lb.name}</LabelChip>)}</div></td>
-                    <td className="td muted">{ago(l.last_message_at)}</td>
+                    <td data-label="PSID" className="td font-mono text-xs">{l.psid}</td>
+                    <td data-label="Page" className="td">{l.page_name}</td>
+                    <td data-label="Labels" className={`td ${l.labels.length ? '' : 'max-sm:!hidden'}`}><div className="flex flex-wrap gap-1">{l.labels.map((lb: any) => <LabelChip key={lb.id} color={lb.color}>{lb.name}</LabelChip>)}</div></td>
+                    <td data-label="Last message" className="td muted">{ago(l.last_message_at)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         )}
         {data && data.total > 50 && (
           <div className="flex items-center justify-between border-t border-stone-200 px-5 py-3 text-sm dark:border-stone-800">

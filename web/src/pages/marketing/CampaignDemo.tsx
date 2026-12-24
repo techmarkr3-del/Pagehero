@@ -50,7 +50,7 @@ export function CampaignDemo({ heading }: { heading: string }) {
     <section id="campaigns" className="border-y border-hair bg-[#1f1b16] text-[#efe9de]">
       <div className="mx-auto max-w-[1280px] px-6 py-20 sm:py-32">
         <Reveal><h2 className={`max-w-4xl ${heading}`}>Run one campaign on several Pages</h2></Reveal>
-        <div className="mt-12 grid gap-10 sm:mt-16 lg:grid-cols-[5fr_7fr] lg:gap-16">
+        <div className="mt-12 grid grid-cols-1 gap-10 sm:mt-16 lg:grid-cols-[5fr_7fr] lg:gap-16">
           {/* Setup */}
           <div className="rounded-[28px] bg-[#2b2620] p-5 sm:p-7">
             <div role="group" aria-label="Pages to send from" className="space-y-2">

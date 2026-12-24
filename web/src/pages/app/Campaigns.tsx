@@ -1,11 +1,11 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Download, Megaphone, Plus, Users } from 'lucide-react';
+import { Building2, Download, Megaphone, Plus, Users } from 'lucide-react';
 import { api, download } from '../../lib/api';
 import { useApi, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { DateTimePick } from '../../components/DateRange';
-import { Avatar, Badge, Button, ButtonLink, Card, Empty, ErrorNote, LabelToggle, MessageBubble, numberClass, ProgressBar, rowOpens, StepDot, Notice, NumberStrip, NumberTile, PageHeader, Loading, PickCard, Spinner, StatusBadge } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Card, Empty, ErrorNote, LabelToggle, MessageBubble, numberClass, ProgressBar, rowOpens, StepDot, Notice, NumberStrip, NumberTile, PageHeader, Loading, PickCard, ScrollX, Spinner, StatusBadge } from '../../components/ui';
 import { ask, tell } from '../../components/ask';
 import { ago, dt, fillsItself, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
 
@@ -21,7 +21,7 @@ export function CampaignList() {
         actions={can('create_campaigns') && <ButtonLink to="/campaigns/new"><Plus className="h-4 w-4" />New campaign</ButtonLink>} />
       <Card pad={false}>
         {error && !data ? <Loading error={error} retry={reload} /> : loading && !data ? <Spinner /> : !data?.length ? <Empty icon={<Megaphone className="h-5 w-5" />} title="No campaigns yet" body="Send a template to many leads at once." action={can('create_campaigns') && <ButtonLink to="/campaigns/new">Create campaign</ButtonLink>} /> : (
-          <div className="overflow-x-auto"><table className="w-full">
+          <ScrollX label="Campaigns"><table className="stack-table w-full">
             <thead className="border-b border-stone-200 dark:border-stone-800"><tr><th className="th">Campaign</th><th className="th">Status</th><th className="th">Progress</th><th className="th">Pages</th><th className="th">Created</th><th className="th" /></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.map((c) => {
@@ -29,11 +29,11 @@ export function CampaignList() {
                 const pct = c.total_recipients ? Math.round((done / c.total_recipients) * 100) : 0;
                 return (
                   <tr key={c.id} {...rowOpens(() => nav(`/campaigns/${c.id}`))}>
-                    <td className="td"><Link to={`/campaigns/${c.id}`} className="font-medium hover:text-brand-600">{c.name}</Link><p className="muted text-xs">{c.template_name}</p></td>
-                    <td className="td"><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</td>
-                    <td className="td w-56"><ProgressBar pct={pct} /><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></td>
-                    <td className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
-                    <td className="td muted text-xs">{ago(c.created_at)}<br />{c.created_by_name}</td>
+                    <td className="td"><Link to={`/campaigns/${c.id}`} className="inline-block py-0.5 font-medium hover:text-brand-600">{c.name}</Link><p className="muted text-xs">{c.template_name}</p></td>
+                    <td data-label="Status" className="td"><span><StatusBadge status={c.status} />{c.scheduled_at && c.status === 'scheduled' && <p className="muted mt-1 text-xs">{dt(c.scheduled_at)}</p>}</span></td>
+                    <td data-label="Progress" className="td w-56"><span><ProgressBar pct={pct} /><p className="muted mt-1 text-xs">{fmt(c.sent_count)} sent · {fmt(c.failed_count)} failed · {fmt(c.total_recipients)} total</p></span></td>
+                    <td data-label="Pages" className="td text-xs">{(c.page_names ?? []).join(', ')}</td>
+                    <td data-label="Created" className="td muted text-xs"><span>{ago(c.created_at)}<br />{c.created_by_name}</span></td>
                     <td className="td text-right">
                       {c.status === 'draft' && can('create_campaigns') && <ButtonLink size="sm" to={`/campaigns/new?draft=${c.id}`}>Continue</ButtonLink>}
                       {isAdmin && c.status === 'pending_approval' && <Button size="sm" onClick={() => act(c.id, 'approve')}>Approve</Button>}
@@ -46,7 +46,7 @@ export function CampaignList() {
                 );
               })}
             </tbody>
-          </table></div>
+          </table></ScrollX>
         )}
       </Card>
     </div>
@@ -86,6 +86,8 @@ export function CampaignWizard() {
   const [when, setWhen] = useState('');
   const [agree, setAgree] = useState(false);
   const [count, setCount] = useState<number | null>(null);
+  const [countErr, setCountErr] = useState(false);
+  const [countTry, setCountTry] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -115,9 +117,10 @@ export function CampaignWizard() {
   }, [draft.data, pages.data, templates.data, filled]);
 
   useEffect(() => {
-    if (!pageIds.length) { setCount(0); return; }
-    api.post('/api/campaigns/audience-preview', { page_ids: pageIds, include_label_ids: include, exclude_label_ids: exclude }).then((r) => setCount(r.count)).catch(() => setCount(null));
-  }, [pageIds, include, exclude]);
+    if (!pageIds.length) { setCount(0); setCountErr(false); return; }
+    setCountErr(false);
+    api.post('/api/campaigns/audience-preview', { page_ids: pageIds, include_label_ids: include, exclude_label_ids: exclude }).then((r) => setCount(r.count)).catch(() => { setCount(null); setCountErr(true); });
+  }, [pageIds, include, exclude, countTry]);
 
   // A template is usable only if one of its messages is approved on every selected Page.
   const groups = new Map<string, any[]>();
@@ -147,6 +150,7 @@ export function CampaignWizard() {
   };
   const needsApproval = me?.user.role === 'employee' && !can('run_campaigns');
   const canNext = [pageIds.length > 0, (count ?? 0) > 0, !!chosen && values.slice(0, chosen.variables_count).every((v) => v?.trim())][step] ?? true;
+  const activePages = (pages.data ?? []).filter((p) => p.status === 'active');
   const from = pages.data?.find((p) => pageIds.includes(p.id));
   const togg = (arr: string[], set: (v: string[]) => void, id: string) => set(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
 
@@ -164,25 +168,29 @@ export function CampaignWizard() {
       </ol>
       <Card>
         <div key={step} className="anim-step" style={{ '--step-from': back ? '-16px' : '16px' } as CSSProperties}>
-        {step === 0 && (
+        {step === 0 && !pages.data && <Loading error={pages.error} retry={pages.reload} />}
+        {step === 0 && pages.data && !activePages.length && <Empty icon={<Building2 className="h-5 w-5" />} title={pages.data.length ? 'No Page is connected right now' : 'Connect a Page first'} body="Campaigns go out from your Facebook Pages."
+          action={can('view_pages') && <ButtonLink to="/pages">{pages.data.length ? 'Reconnect a Page' : 'Connect a Page'}</ButtonLink>} />}
+        {step === 0 && activePages.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
-            {(pages.data ?? []).filter((p) => p.status === 'active').map((p) => (
+            {activePages.map((p) => (
               <PickCard key={p.id} many on={pageIds.includes(p.id)} onPick={() => togg(pageIds, setPageIds, p.id)}>
                 <Avatar name={p.name} src={p.picture_url} size={32} /><span className="min-w-0"><span className="block truncate font-medium">{p.name}</span><span className="muted block text-xs">{fmt(p.lead_count)} leads</span></span>
               </PickCard>
             ))}
-            {!pages.data?.length && <p className="muted">Connect a Page first.</p>}
           </div>
         )}
         {step === 1 && (
           <div className="space-y-5">
             <p className="text-sm">By default the audience is <b>everyone</b> on the selected Pages, except customers who opted out. Narrow it with labels:</p>
-            <div><p className="label">Include labels</p><LabelPicker labels={labels.data ?? []} sel={include} onToggle={(id) => togg(include, setInclude, id)} /></div>
-            <div><p className="label">Exclude labels</p><LabelPicker labels={labels.data ?? []} sel={exclude} onToggle={(id) => togg(exclude, setExclude, id)} /></div>
-            <div className="rounded-xl bg-stone-50 p-4 dark:bg-stone-800"><p className="muted text-xs">Audience size</p><p className={numberClass}>{count == null ? '…' : fmt(count)}</p><p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
+            {!labels.data ? <Loading error={labels.error} retry={labels.reload} /> : <>
+            <div><p className="label">Include labels</p><LabelPicker labels={labels.data} sel={include} onToggle={(id) => togg(include, setInclude, id)} /></div>
+            <div><p className="label">Exclude labels</p><LabelPicker labels={labels.data} sel={exclude} onToggle={(id) => togg(exclude, setExclude, id)} /></div></>}
+            <div className="rounded-xl bg-stone-50 p-4 dark:bg-stone-800"><p className="muted text-xs">Audience size</p>{countErr ? <p className="py-1 text-sm">Could not count the audience. <button type="button" className="link" onClick={() => setCountTry((n) => n + 1)}>Try again</button></p> : <p className={numberClass}>{count == null ? '…' : fmt(count)}</p>}<p className="muted text-xs">{fmt(me?.usage.remaining)} messages left this cycle</p></div>
           </div>
         )}
-        {step === 2 && (
+        {step === 2 && !templates.data && <Loading error={templates.error} retry={templates.reload} />}
+        {step === 2 && templates.data && (
           <div className="space-y-4">
             {usable.length === 0 && <p className="muted text-sm">{chatOnly ? 'No template is ready for campaigns yet.' : 'No template is approved on every selected Page.'} <Link to="/library" className="link">Add one in the Library.</Link></p>}
             <div className="grid gap-3 md:grid-cols-2">
@@ -203,7 +211,7 @@ export function CampaignWizard() {
         )}
         {step === 3 && chosen && (
           <div className="space-y-5">
-            <input className="input" placeholder="Campaign name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="input" aria-label="Campaign name (optional)" placeholder="Campaign name (optional)" value={name} onChange={(e) => setName(e.target.value)} />
             <NumberStrip>
               <NumberTile label="Recipients" value={fmt(count)} /><NumberTile label="Pages" value={pageIds.length} /><NumberTile label="Template" value={<span className="text-base">{templateTitle(chosen)}</span>} />
             </NumberStrip>
@@ -314,21 +322,21 @@ export function CampaignDetail() {
       {data.messages && <MessageResults campaign={data} onChange={reload} />}
       {data.failure_reasons.length > 0 && (
         <Card title="Failure reasons (from Meta)" className="mt-6">
-          <ul className="space-y-2 text-sm">{data.failure_reasons.map((f: any) => <li key={f.error} className="flex justify-between gap-4"><span className="text-rose-600">{f.error}</span><b>{f.n}</b></li>)}</ul>
+          <ul className="space-y-2 text-sm">{data.failure_reasons.map((f: any) => <li key={f.error} className="flex justify-between gap-4"><span className="text-rose-600 dark:text-rose-400">{f.error}</span><b>{f.n}</b></li>)}</ul>
         </Card>
       )}
       {can('view_campaign_recipients') && (
         <Card title="Recipients" className="mt-6" pad={false}>
-          <div className="max-h-[60vh] overflow-auto"><table className="w-full">
+          <ScrollX label="Recipients" className="max-h-[60vh] overflow-auto"><table className="stack-table w-full">
             <thead className="sticky top-0 border-b border-stone-200 bg-surface dark:border-stone-800 dark:bg-stone-900"><tr><th className="th">Lead</th><th className="th">Status</th><th className="th">Message ID</th><th className="th">Error</th><th className="th">Sent</th></tr></thead>
             <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
               {data.recipients.map((r: any) => (
-                <tr key={r.id}><td className="td"><span className="flex items-center gap-2"><Avatar name={r.name || '?'} src={r.profile_pic_url} size={24} />{r.name}</span></td><td className="td"><StatusBadge status={r.status} /></td>
-                  <td className="td font-mono text-xs">{r.message_id ?? '—'}</td><td className="td text-xs text-rose-600">{r.error}</td><td className="td muted text-xs">{dt(r.sent_at)}</td></tr>
+                <tr key={r.id}><td className="td"><span className="flex items-center gap-2"><Avatar name={r.name || '?'} src={r.profile_pic_url} size={24} />{r.name}</span></td><td data-label="Status" className="td"><span><StatusBadge status={r.status} /></span></td>
+                  <td data-label="Message ID" className="td font-mono text-xs">{r.message_id ?? '—'}</td><td data-label="Error" className="td text-xs text-rose-600 dark:text-rose-400">{r.error}</td><td data-label="Sent" className="td muted text-xs">{dt(r.sent_at)}</td></tr>
               ))}
               {!data.recipients.length && <tr><td colSpan={5}><Empty small icon={<Users className="h-5 w-5" />} title="No recipients yet" body="They are added when the campaign starts." /></td></tr>}
             </tbody>
-          </table></div>
+          </table></ScrollX>
         </Card>
       )}
     </div>

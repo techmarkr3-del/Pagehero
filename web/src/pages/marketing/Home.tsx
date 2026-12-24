@@ -46,7 +46,7 @@ export function Home() {
             <p className="max-w-[33rem] text-lg leading-7 sm:text-xl sm:leading-8">Your team answers Messenger chats from every Facebook Page in one place.</p>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5 lg:flex-row-reverse">
               <Link to="/auth?tab=signup" className={btnOnField}>Start free trial</Link>
-              <p className="text-sm opacity-80">7 days free. No card needed.</p>
+              <p className="text-sm opacity-90">7 days free. No card needed.</p>
             </div>
           </div>
         </div>
@@ -169,7 +169,7 @@ export function Home() {
           <Reveal><h2 className="text-[clamp(3rem,9vw,8rem)] font-medium leading-[0.95] tracking-[-0.045em]">Try it free<br />for 7 days.</h2></Reveal>
           <div className="mt-10 flex flex-col gap-6 sm:flex-row sm:items-center">
             <Link to="/auth?tab=signup" className={btnOnField}>Start free trial <ArrowRight className="h-5 w-5" strokeWidth={1.75} /></Link>
-            <p className="opacity-80">1,000 messages, unlimited Pages and one employee. No card needed.</p>
+            <p className="opacity-90">1,000 messages, unlimited Pages and one employee. No card needed.</p>
           </div>
         </div>
       </section>
@@ -192,7 +192,7 @@ function HeroToasts() {
   const [ref, active] = useSeen<HTMLDivElement>(false);
   const [name, text, page] = toasts[useLoop(toasts.length, 3200, active)];
   return (
-    <div ref={ref} aria-hidden className="scroll-drift pointer-events-none relative z-10 mx-auto -mt-9 h-[5.375rem] w-[19rem] origin-top-right sm:absolute sm:right-0 sm:top-[33%] sm:mt-0 sm:scale-[0.62] lg:top-[39%] lg:scale-[0.8] xl:-right-4 xl:scale-100">
+    <div ref={ref} aria-hidden className="scroll-drift pointer-events-none relative z-10 mx-auto -mt-9 h-[5.375rem] w-[19rem] max-w-full origin-top-right sm:absolute sm:right-0 sm:top-[33%] sm:mt-0 sm:scale-[0.62] lg:top-[39%] lg:scale-[0.8] xl:-right-4 xl:scale-100">
       <div key={name} className="toast-in flex items-center gap-3 rounded-2xl border border-hair bg-paper-card px-4 py-3 text-ink shadow-[0_24px_48px_-16px_rgb(7_48_42/0.55)]">
         <img src="/favicon.svg" alt="" className="h-10 w-10" />
         <p className="min-w-0 text-sm leading-5"><span className="font-medium">{name}</span><span className="block truncate">{text}</span><span className="block truncate text-ink-2">{page}</span></p>
@@ -219,7 +219,7 @@ function Updates() {
         {updates.map((u, i) => (
           <div key={u.text} style={{ transitionDelay: `${i * 90}ms` }}
             className={`flex flex-col justify-between gap-10 rounded-[32px] rounded-bl-lg p-7 transition-[opacity,transform] duration-500 ease-out sm:p-9 ${u.at} ${i % 3 === 0 ? 'bg-field text-field-ink' : 'bg-paper-card text-ink'} ${seen ? '' : 'translate-y-6 opacity-0'}`}>
-            <p className="flex items-center gap-3 text-sm opacity-80"><u.icon className="h-6 w-6" strokeWidth={1.5} />{u.from}</p>
+            <p className="flex items-center gap-3 text-sm opacity-90"><u.icon className="h-6 w-6" strokeWidth={1.5} />{u.from}</p>
             <p className="text-[22px] leading-[1.3] tracking-[-0.015em] sm:text-[30px]">{u.text}</p>
           </div>
         ))}
@@ -290,7 +290,7 @@ function TeamView() {
                 <div role="img" aria-label={`${t.name}, ${t.role}`} className="group relative rounded-full">
                   <div className="rounded-full ring-8 ring-paper-card transition-transform duration-[400ms] ease-out will-change-transform group-hover:-translate-y-2.5"><AnimalAvatar animal={t.animal} color={t.color} size={168} /></div>
                   <span className="pointer-events-none absolute bottom-full left-1/2 mb-6 origin-bottom -translate-x-1/2 translate-y-2 scale-95 whitespace-nowrap rounded-xl bg-ink px-4 py-2 text-center leading-5 text-paper opacity-0 transition-[opacity,translate,scale] duration-200 ease-out group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100">
-                    <span className="block font-medium">{t.role}</span><span className="block text-sm opacity-80">{t.name}</span>
+                    <span className="block font-medium">{t.role}</span><span className="block text-sm opacity-90">{t.name}</span>
                     <span className="absolute left-1/2 top-full -mt-1.5 h-3 w-3 -translate-x-1/2 rotate-45 rounded-[2px] bg-ink" />
                   </span>
                 </div>
@@ -303,7 +303,7 @@ function TeamView() {
             <div className="flex items-center gap-3 bg-field px-5 py-4 text-field-ink sm:px-7">
               <AnimalAvatar animal="panda" color="emerald" size={44} />
               <p className="text-lg font-medium">What Sam sees</p>
-              <span className="ml-auto text-sm opacity-80">Inbox agent</span>
+              <span className="ml-auto text-sm opacity-90">Inbox agent</span>
             </div>
 
             <div className="bg-paper px-5 py-7 sm:px-7 sm:py-9">

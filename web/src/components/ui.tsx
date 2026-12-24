@@ -1,6 +1,6 @@
-import { Children, createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
+import { Children, createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, ChevronDown, X, Loader2, Lock, MoreHorizontal, Search, Upload } from 'lucide-react';
+import { Check, ChevronDown, Eye, EyeOff, X, Loader2, Lock, MoreHorizontal, Search, Upload } from 'lucide-react';
 import { fmt, initials } from '../lib/format';
 import { AnimalAvatar, parseAnimal } from './animals';
 
@@ -10,7 +10,7 @@ const variants: Record<Variant, string> = {
   secondary: 'border border-stone-300 bg-surface hover:bg-stone-50 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800',
   ghost: 'hover:bg-stone-100 dark:hover:bg-stone-800',
   danger: 'bg-rose-600 text-white hover:bg-rose-700',
-  facebook: 'bg-[#1877F2] text-white hover:bg-[#166fe5]',
+  facebook: 'bg-[#166fe5] text-white hover:bg-[#1464cf]',
 };
 type Size = 'sm' | 'md';
 const buttonClass = (variant: Variant, size: Size, more: string) => `inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-[background-color,border-color,color,opacity,scale] duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'h-8 px-3 text-xs' : 'h-9 px-4 text-sm'} ${variants[variant]} ${more}`;
@@ -67,15 +67,26 @@ export function StatusBadge({ status }: { status: string }) {
   return <Badge tone={statusTone(status)}>{text.charAt(0).toUpperCase() + text.slice(1)}</Badge>;
 }
 
+const channel = (c: number) => { const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+/** A label's fill and a text color that can be read on it: dark text on light colors, white on the rest, deepening the fill a little where white needs it. */
+function labelFill(color: string): CSSProperties {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return { background: color, color: '#fff' };
+  let rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const onWhite = () => 1.05 / (0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]) + 0.05);
+  if (onWhite() < 3.5) return { background: color, color: '#1c1917' };
+  while (onWhite() < 4.55) rgb = rgb.map((c) => c * 0.98);
+  return { background: `rgb(${rgb.map(Math.round).join(' ')})`, color: '#fff' };
+}
+
 /** A customer label, in its own color. */
 export function LabelChip({ color, children }: { color: string; children: ReactNode }) {
-  return <span className="inline-flex h-5 items-center rounded-full px-2 text-xs font-medium text-white" style={{ background: color }}>{children}</span>;
+  return <span className="inline-flex h-5 items-center rounded-full px-2 text-xs font-medium" style={labelFill(color)}>{children}</span>;
 }
 
 /** A customer label to turn on and off: an outline when off, filled when on. */
 export function LabelToggle({ color, on, onClick, disabled, children }: { color: string; on: boolean; onClick: () => void; disabled?: boolean; children: ReactNode }) {
-  return <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick} style={on ? { background: color, borderColor: color, color: '#fff' } : { borderColor: color, color }}
-    className="rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-default">{children}</button>;
+  return <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick} style={on ? { ...labelFill(color), borderColor: color } : { borderColor: color }}
+    className="rounded-full border px-2.5 py-1 text-xs font-medium text-stone-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-default dark:text-stone-200">{children}</button>;
 }
 
 export function Card({ title, actions, children, className = '', pad = true }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
@@ -132,15 +143,23 @@ export function NumberTile({ label, value, aside, note, title }: { label: string
 }
 export const numberClass = 'text-xl font-medium leading-tight tabular-nums tracking-[-0.01em]';
 
-export function Empty({ icon, title, body, action, small }: { icon?: ReactNode; title: string; body?: ReactNode; action?: ReactNode; small?: boolean }) {
+/** `heading` makes the title the page's main heading, for a page that is only this message. */
+export function Empty({ icon, title, body, action, small, heading }: { icon?: ReactNode; title: string; body?: ReactNode; action?: ReactNode; small?: boolean; heading?: boolean }) {
+  const Title = heading ? 'h1' : 'p';
   return (
     <div className={`flex flex-col items-center justify-center px-6 text-center ${small ? 'py-8' : 'py-14'}`}>
       {icon && <div className="mb-4 rounded-xl border border-stone-200 p-3 text-stone-500 dark:border-stone-800 dark:text-stone-400">{icon}</div>}
-      <p className="font-medium">{title}</p>
+      <Title className="max-w-full break-words font-medium">{title}</Title>
       {body && <p className="muted mt-1 max-w-sm text-sm">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
+}
+
+/** A search or filter that found nothing, with a way back to the full list. */
+export function NoMatch({ what, term, onClear }: { what: string; term?: string; onClear: () => void }) {
+  return <Empty icon={<Search className="h-5 w-5" />} title={term ? `No ${what} match “${term}”` : `No ${what} match these filters`}
+    action={<Button variant="secondary" size="sm" onClick={onClear}>{term ? 'Clear search' : 'Clear filters'}</Button>} />;
 }
 
 /** How long a closing dialog or menu stays on screen to fade out; matches the "-out" classes in index.css. */
@@ -184,11 +203,21 @@ export function Presence({ children }: { children: ReactNode }) {
  * A menu or small panel that grows out of the button it belongs to. Give it the origin-* class of that corner.
  * With `still` it comes and goes at once, for panels opened by typing.
  */
-export function Pop({ open, still, className = '', children, ...rest }: HTMLAttributes<HTMLDivElement> & { open: boolean; still?: boolean; ref?: Ref<HTMLDivElement> }) {
+export function Pop({ open, still, className = '', children, ref, ...rest }: HTMLAttributes<HTMLDivElement> & { open: boolean; still?: boolean; ref?: Ref<HTMLDivElement> }) {
   const { shown, closing } = usePresence(open);
-  if (still) return open ? <div {...rest} className={className}>{children}</div> : null;
+  // A menu takes the focus when it opens, so the arrow keys work at once, and gives it back when it closes.
+  const panel = useRef<HTMLDivElement | null>(null);
+  const menu = rest.role === 'menu';
+  useEffect(() => {
+    if (!open || !menu) return;
+    const back = document.activeElement as HTMLElement | null;
+    panel.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });
+    return () => { if (panel.current?.contains(document.activeElement)) back?.focus({ preventScroll: true }); };
+  }, [open, menu]);
+  const setPanel = (el: HTMLDivElement | null) => { panel.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el; };
+  if (still) return open ? <div onKeyDown={menuKeys} {...rest} ref={setPanel} className={className}>{children}</div> : null;
   if (!shown) return null;
-  return <div {...rest} className={`${closing ? 'anim-pop-out' : 'anim-pop'} ${className}`}>{children}</div>;
+  return <div onKeyDown={menuKeys} {...rest} ref={setPanel} className={`${closing ? 'anim-pop-out' : 'anim-pop'} ${className}`}>{children}</div>;
 }
 
 /** Opens and shuts a part of the page in place. What is open when the page appears does not animate. */
@@ -305,13 +334,96 @@ export function useDismiss(open: boolean, onClose: () => void) {
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close.current(); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Escape from inside the panel goes back to the button that opened it.
+      if (ref.current?.contains(document.activeElement)) ref.current.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+      close.current();
+    };
     // Next tick, so the press that opened the panel does not close it again.
     const t = setTimeout(() => document.addEventListener('pointerdown', down), 0);
     window.addEventListener('keydown', key);
     return () => { clearTimeout(t); document.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key); };
   }, [open]);
   return ref;
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const focusable = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length > 0 && !x.closest('[inert]'));
+const traps: object[] = [];
+/**
+ * For a dialog: focus moves in when it opens, Tab stays inside, and focus goes back where it was when it closes.
+ * Put the ref on the dialog together with `tabIndex={-1}`.
+ */
+export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(open: boolean) {
+  const ref = useRef<T>(null);
+  // Read while rendering, before a field with autoFocus takes the focus.
+  const from = useRef<Element | null>(null);
+  const was = useRef(false);
+  if (open && !was.current) from.current = document.activeElement;
+  was.current = open;
+  useEffect(() => {
+    if (!open) return;
+    const me = {};
+    traps.push(me);
+    const back = from.current as HTMLElement | null;
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
+    const tab = (e: KeyboardEvent) => {
+      const el = ref.current;
+      if (e.key !== 'Tab' || !el || traps[traps.length - 1] !== me) return;
+      const all = focusable(el), at = document.activeElement;
+      const first = all[0] ?? el, last = all[all.length - 1] ?? el;
+      if (!el.contains(at) || (e.shiftKey ? at === first || at === el : at === last)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    };
+    document.addEventListener('keydown', tab);
+    return () => {
+      document.removeEventListener('keydown', tab);
+      traps.splice(traps.indexOf(me), 1);
+      const at = document.activeElement;
+      if (back?.isConnected && (!at || at === document.body || ref.current?.contains(at) || !at.isConnected)) back.focus({ preventScroll: true });
+    };
+  }, [open]);
+  return ref;
+}
+
+/** Arrow keys, Home and End move between the choices of a menu or list. */
+export function menuKeys(e: ReactKeyboardEvent<HTMLElement>) {
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem], [role=option]')];
+  const at = all.indexOf(document.activeElement as HTMLElement);
+  const to = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (at + 1) % all.length : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? (at <= 0 ? all.length : at) - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
+  if (to < 0 || !all.length) return;
+  e.preventDefault();
+  all[to].focus();
+}
+
+/** A panel that slides in from the side over a dimmed page. The caller hides it, with `className`, where the panel has room to stay open. */
+export function SideDrawer({ open, onClose, label, side = 'left', className = '', children }: { open: boolean; onClose: () => void; label: string; side?: 'left' | 'right'; className?: string; children: ReactNode }) {
+  const { shown, closing } = usePresence(open, 200);
+  const ref = useDismiss(open, onClose);
+  const trap = useFocusTrap(open);
+  if (!shown) return null;
+  return (
+    <div ref={ref} inert={closing} className={`fixed inset-0 z-40 flex ${side === 'right' ? 'justify-end' : ''} ${className}`}>
+      <div className={`absolute inset-0 bg-stone-950/40 ${closing ? 'anim-fade-out' : 'anim-fade'}`} onClick={onClose} />
+      <div ref={trap} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} style={side === 'right' ? { '--drawer-from': '100%' } as CSSProperties : undefined}
+        className={`relative h-full max-w-[85vw] outline-none ${closing ? 'anim-drawer-out' : 'anim-drawer'}`}>{children}</div>
+    </div>
+  );
+}
+
+/** Lets a wide table scroll sideways. When it does, the keyboard can reach it too. */
+export function ScrollX({ label, className = 'overflow-x-auto', children }: { label: string; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const see = () => setScrolls(el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+    const o = new ResizeObserver(see);
+    o.observe(el); if (el.firstElementChild) o.observe(el.firstElementChild);
+    return () => o.disconnect();
+  }, []);
+  return <div ref={ref} className={`${className} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600`} {...(scrolls ? { tabIndex: 0, role: 'region', 'aria-label': label } : {})}>{children}</div>;
 }
 
 const openModals: object[] = [];
@@ -332,6 +444,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
     window.addEventListener('keydown', k, true);
     return () => { openModals.splice(openModals.indexOf(me), 1); window.removeEventListener('keydown', k, true); };
   }, [live]);
+  const trap = useFocusTrap(live);
   const { shown, closing: shutting } = usePresence(open);
   const closing = shutting || leaving;
   // While it fades out, show what it held when it closed, not whatever the page has cleared since.
@@ -340,7 +453,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   if (!shown) return null;
   return (
     <div inert={closing} className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-950/50 p-4 pt-[8vh] backdrop-blur-sm ${closing ? 'anim-fade-out' : 'anim-fade'}`} onMouseDown={closing ? undefined : onClose}>
-      <div role="dialog" aria-modal="true" aria-label={last.current.title} className={`card w-full ${closing ? 'anim-modal-out' : 'anim-modal'} ${wide === 'xl' ? 'max-w-5xl' : wide === 'sm' ? 'max-w-sm' : wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={trap} tabIndex={-1} role="dialog" aria-modal="true" aria-label={last.current.title} className={`card w-full outline-none ${closing ? 'anim-modal-out' : 'anim-modal'} ${wide === 'xl' ? 'max-w-5xl' : wide === 'sm' ? 'max-w-sm' : wide ? 'max-w-3xl' : 'max-w-lg'}`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex h-12 items-center justify-between gap-3 border-b border-stone-200 px-5 dark:border-stone-800">
           <h2 className="min-w-0 truncate font-medium">{last.current.title}</h2>
           <IconButton label="Close" onClick={onClose} className="-mr-2"><X /></IconButton>
@@ -388,7 +501,7 @@ export function MoreMenu({ label, items }: { label: string; items: (MenuAction |
         {list.map((i, at) => (
           <Fragment key={i.label}>
             {i.danger && at > 0 && !list[at - 1].danger && <MenuLine />}
-            <MenuButton {...i} onClick={() => { setOpen(false); i.onClick(); }} />
+            <MenuButton {...i} onClick={() => { ref.current?.querySelector('button')?.focus(); setOpen(false); i.onClick(); }} />
           </Fragment>
         ))}
       </Pop>
@@ -424,6 +537,22 @@ export function Avatar({ name, src, size = 36, blur }: { name: string; src?: str
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
   return <label className="block"><span className="label">{label}</span>{children}{hint && <span className="muted mt-1 block text-xs">{hint}</span>}</label>;
+}
+
+/** A password box with its label and a button that shows what was typed. */
+export function PasswordField({ label, hint, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: string; hint?: ReactNode }) {
+  const id = useId();
+  const [seen, setSeen] = useState(false);
+  return (
+    <div>
+      <label htmlFor={id} className="label">{label}</label>
+      <div className="relative">
+        <input {...rest} id={id} type={seen ? 'text' : 'password'} className="input !pr-10" aria-describedby={hint ? `${id}-hint` : undefined} />
+        <IconButton label={seen ? 'Hide password' : 'Show password'} onClick={() => setSeen(!seen)} className="!absolute right-1 top-1/2 !h-8 !w-8 -translate-y-1/2">{seen ? <EyeOff /> : <Eye />}</IconButton>
+      </div>
+      {hint && <span id={`${id}-hint`} className="muted mt-1 block text-xs">{hint}</span>}
+    </div>
+  );
 }
 
 export function ErrorNote({ error }: { error?: string | null }) {
@@ -514,7 +643,7 @@ export const dropdownClass = 'flex h-[38px] items-center gap-2 rounded-lg border
 
 /** The number beside a tab's name. */
 export function TabCount({ n }: { n?: number }) {
-  return n === undefined ? null : <span className="ml-1.5 text-xs tabular-nums opacity-60">{fmt(n)}</span>;
+  return n === undefined ? null : <span className="ml-1.5 text-xs tabular-nums opacity-75">{fmt(n)}</span>;
 }
 
 /**
@@ -613,7 +742,7 @@ export function InviteLinkModal({ link, onClose }: { link: InviteLink | null; on
       {link && <div className="space-y-3 text-sm">
         <p>{link.emailSent ? <>We emailed this link to <b>{link.email}</b>. If it doesn't arrive, send them the link yourself.</> : <>No email went out: email isn't set up on this site, or the mail server refused it. Send this link to <b>{link.email}</b> yourself, on WhatsApp for example.</>}</p>
         {link.existing && <p className="muted">They already have a Page Hero account. They sign in with their own password to join your team.</p>}
-        <div className="flex gap-2"><input className="input flex-1 font-mono text-xs" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} /><CopyButton text={link.url} /></div>
+        <div className="flex gap-2"><input className="input flex-1 font-mono text-xs" aria-label="Invite link" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} /><CopyButton text={link.url} /></div>
         <p className="muted text-xs">The link works once and expires in 3 days. Getting a new link turns off the old one.</p>
       </div>}
     </Modal>

@@ -5,7 +5,7 @@ import { AlertTriangle, Bell, ChevronRight, Crown, LogOut, Settings, UserRound, 
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { useApi, useRealtime } from '../lib/hooks';
-import { ProgressBar, sideItem, sideRow, MenuLine, menuPanel, menuRow, Avatar, ButtonLink, dropdownClass, IconButton, IconLink, Logo, PremiumFrame, Swap, SwitchTrack, useDismiss, usePresence } from './ui';
+import { ProgressBar, sideItem, sideRow, MenuLine, menuPanel, menuRow, Avatar, ButtonLink, dropdownClass, IconButton, IconLink, Logo, PremiumFrame, SideDrawer, Swap, SwitchTrack, useDismiss, usePresence } from './ui';
 import { ago, fmt } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { useTheme } from '../lib/theme';
@@ -23,6 +23,7 @@ const ALERT: Record<string, { text: (n: number) => string; to: string; admin?: b
   low_messages: { text: (n) => `Only ${fmt(n)} messages left this cycle`, to: '/billing', admin: true },
 };
 
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const short = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n ?? 0);
 
 export function AppShell() {
@@ -54,7 +55,6 @@ export function AppShell() {
   const youRef = useDismiss(you, () => setYou(false));
   const youPanel = usePresence(you);
   const bellPanel = usePresence(bell);
-  const drawer = usePresence(mobile, 200);
   // A new screen starts at the top, not where the last one was scrolled to.
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [loc.pathname]);
@@ -105,7 +105,7 @@ export function AppShell() {
 
   const sidebar = (
     <aside className="flex h-full w-64 flex-col border-r border-stone-200 bg-surface dark:border-stone-800 dark:bg-stone-900">
-      <Link to="/app" className="flex h-14 items-center px-5"><Logo /></Link>
+      <Link to="/app" onClick={() => setMobile(false)} className="flex h-14 items-center px-5"><Logo /></Link>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
         {can('view_inbox') && (
           <NavLink to="/inbox" onClick={() => setMobile(false)}
@@ -118,7 +118,7 @@ export function AppShell() {
         )}
         {groups.map((g) => (
           <div key={g.title}>
-            <p className="px-3 pb-2 text-xs text-stone-400 dark:text-stone-500">{g.title}</p>
+            <p className="px-3 pb-2 text-xs text-stone-500 dark:text-stone-400">{g.title}</p>
             {g.items.filter((i) => i.show !== false).map((i) => (
               <NavLink key={i.to} to={i.to} onClick={() => setMobile(false)}
                 className={({ isActive }) => `${sideRow} ${sideItem(isActive)}`}>
@@ -135,17 +135,17 @@ export function AppShell() {
     <div className="flex h-full">
       {/* Hiding the menu slides it shut instead of making the page jump. */}
       <div inert={!navOpen} className={`hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out lg:block ${navOpen ? 'w-64' : 'w-0'}`}>{sidebar}</div>
-      {drawer.shown && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobile(false)}><div className={drawer.closing ? 'anim-drawer-out' : 'anim-drawer'} onClick={(e) => e.stopPropagation()}>{sidebar}</div><div className={`flex-1 bg-stone-950/40 ${drawer.closing ? 'anim-fade-out' : 'anim-fade'}`} /></div>}
+      <SideDrawer open={mobile} onClose={() => setMobile(false)} label="Menu" className="lg:hidden">{sidebar}</SideDrawer>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-stone-200 bg-surface px-4 dark:border-stone-800 dark:bg-stone-900 lg:px-6">
           <span className="lg:hidden"><IconButton label="Open menu" onClick={() => setMobile(true)}><Menu /></IconButton></span>
           <span className="hidden lg:block"><IconButton label={navOpen ? 'Hide menu' : 'Show menu'} aria-pressed={navOpen} onClick={toggleNav}>
             <Swap id={navOpen}>{navOpen ? <PanelLeftClose /> : <PanelLeftOpen />}</Swap></IconButton></span>
           <button onClick={() => setPalette('click')} className={`${dropdownClass} w-full max-w-sm px-3 !font-normal text-stone-500 dark:text-stone-400`}>
-            <Search className="h-4 w-4 text-stone-400" />Search<kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-surface px-1.5 font-mono text-[11px] text-stone-500 dark:border-stone-600 dark:bg-stone-900">⌘K</kbd>
+            <Search className="h-4 w-4 text-stone-400" />Search<kbd className="ml-auto flex h-5 items-center rounded border border-b-2 border-stone-200 bg-surface px-1.5 font-mono text-[11px] text-stone-500 max-sm:hidden dark:border-stone-600 dark:bg-stone-900 dark:text-stone-400">{MAC ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
           <div className="ml-auto flex items-center gap-2">
-            {loc.pathname.startsWith('/inbox') && <IconLink label="Talk to support" href={supportHref(me.supportWhatsapp, me.supportEmail)}><Headset /></IconLink>}
+            {loc.pathname.startsWith('/inbox') && <span className="hidden sm:block"><IconLink label="Talk to support" href={supportHref(me.supportWhatsapp, me.supportEmail)}><Headset /></IconLink></span>}
             <div className="relative" ref={bellRef}>
               <IconButton label="Notifications" on={bell} aria-expanded={bell} onClick={() => { setBell(!bell); if (!bell && unread) api.post('/api/notifications/read').then(() => notes.reload()); }} aria-label={badge ? `Notifications, ${badge} new` : 'Notifications'}>
                 <Bell />{badge > 0 && <span key={badge} className="anim-badge absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold tabular-nums text-white ring-2 ring-surface dark:ring-stone-900">{badge > 99 ? '99+' : badge}</span>}
@@ -221,7 +221,7 @@ export function AppShell() {
         </header>
         {me.tenant.status !== 'active' && <div className="bg-rose-600 px-6 py-2 text-sm text-white">Workspace suspended. Contact support.</div>}
         {!me.user.email_verified && <VerifyBanner />}
-        <main ref={mainRef} className="flex-1 overflow-y-auto p-4 lg:p-8"><div key={loc.pathname} className="anim-page"><Outlet /></div></main>
+        <main ref={mainRef} className="flex-1 overflow-y-auto p-4 lg:p-8"><div key={loc.pathname} className={`anim-page ${loc.pathname.startsWith('/inbox') ? '' : 'sm:pb-14'}`}><Outlet /></div></main>
       </div>
       <SupportWidget number={me.supportWhatsapp} email={me.supportEmail} />
       <CommandPalette open={!!palette} instant={palette === 'key'} onClose={() => setPalette(false)} />
@@ -242,15 +242,16 @@ function VerifyBanner() {
 function MenuItem({ to, icon, onClick, children }: { to: string; icon: ReactNode; onClick: () => void; children: ReactNode }) {
   return <Link to={to} onClick={onClick} className={menuRow}>{icon}{children}</Link>;
 }
-const supportHref = (number?: string, email?: string) => number ? `https://wa.me/${number.replace(/\D/g, '')}` : `mailto:${email || 'support@pagehero.example'}`;
+export const supportHref = (number?: string, email?: string) => number ? `https://wa.me/${number.replace(/\D/g, '')}` : `mailto:${email || 'support@pagehero.example'}`;
 
 export function SupportWidget({ number, email }: { number?: string; email?: string }) {
   const href = supportHref(number, email);
   // In Chats it moves to the top bar, so it never covers the chat or the details panel.
+  // On phones it would cover the page, so it lives in the menus there.
   if (useLocation().pathname.startsWith('/inbox')) return null;
   return (
     <a href={href} target="_blank" rel="noreferrer" title="Talk to support" aria-label="Talk to support"
-      className={`press fixed bottom-5 right-5 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600`}>
+      className={`press fixed bottom-5 right-5 z-30 hidden h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md sm:flex transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600`}>
       <Headset className="h-5 w-5" />
     </a>
   );

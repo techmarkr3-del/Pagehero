@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, Pause, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Reply, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Building2, CalendarDays, Check, CheckCheck, Clock, Copy, FileText, Hash, Film, Image as ImageIcon, ImagePlus, Mic, Play, Mail, MessageSquareText, Paperclip, Pause, PanelLeftClose, PanelLeftOpen, MessagesSquare, PanelRight, Phone, Unplug, Reply, Send, Smile, StickyNote, Tags, ThumbsUp, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import { api } from '../../lib/api';
-import { useApi, useDraft, useRealtime } from '../../lib/hooks';
+import { useApi, useDraft, useMedia, useRealtime } from '../../lib/hooks';
 import { useAuth } from '../../lib/auth';
 import { handlesSound } from '../../lib/sounds';
-import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, LabelToggle, Loading, MessageBubble, titleClass, MenuButton, MenuLine, menuPanel, Modal, ModalFooter, Notice, Pop, SearchBox, Select, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
+import { Avatar, Badge, Button, ButtonLink, Empty, ErrorNote, IconButton, LabelToggle, Loading, MessageBubble, NoMatch, titleClass, MenuButton, MenuLine, menuPanel, Modal, ModalFooter, Notice, Pop, SearchBox, Select, SideDrawer, Spinner, Swap, Tabs, usePageTitle } from '../../components/ui';
 import { ask } from '../../components/ask';
 import { PagePicker } from '../../components/PagePicker';
 import { ago, exampleHint, fmt, renderTemplate, showTags, startingValues, templateTitle } from '../../lib/format';
@@ -65,6 +65,8 @@ export function Inbox() {
   const openMissing = () => { setOpenErr(null); if (active) refreshLead(active).catch((e) => { if (latest.current === active) setOpenErr(e.message); }); };
   useEffect(() => { setOpenErr(null); if (active && !current && (list.data || list.error)) openMissing(); }, [active, !!current, !!list.data, !!list.error]);
 
+  const closeChat = () => { sp.delete('lead'); setSp(sp); };
+
   // More chats load as the list is scrolled. Read chats have left the server's Unread list, so they don't count there.
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [ended, setEnded] = useState(false);
@@ -89,10 +91,10 @@ export function Inbox() {
   const rows = useListMotion<HTMLDivElement>(list.data?.items.map((l: any) => l.id));
 
   return (
-    <div className="-m-4 flex h-[calc(100vh-3.5rem)] lg:-m-8">
+    <div className="-m-4 flex h-[calc(100dvh-3.5rem)] lg:-m-8">
       
       {/* Hiding the list slides it shut, so the open chat widens smoothly. */}
-      <div inert={!!current && !listOpen} className={`${current ? 'hidden md:flex' : 'flex'} w-full shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${current && !listOpen ? 'md:w-0' : 'md:w-80'}`}>
+      <div inert={!!current && !listOpen} className={`${current || openErr ? 'hidden md:flex' : 'flex'} w-full shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${current && !listOpen ? 'md:w-0' : 'md:w-80'}`}>
       <aside className="flex w-full shrink-0 flex-col border-r border-stone-200 bg-surface md:w-80 dark:border-stone-800 dark:bg-stone-900">
         <div className="space-y-2 border-b border-stone-200 px-3 py-2.5 dark:border-stone-800">
           <div className="flex items-center justify-between gap-2">
@@ -108,7 +110,8 @@ export function Inbox() {
           </div>
         </div>
         <div ref={rows} className="relative flex-1 overflow-y-auto" onScroll={(e) => { const el = e.currentTarget; if (more === 'idle' && el.scrollHeight - el.scrollTop - el.clientHeight < 600) loadMore(); }}>
-          {list.error && !list.data ? <Loading error={list.error} retry={list.reload} /> : list.loading && !list.data ? <Spinner /> : !list.data?.items.length ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No chats yet" body="New Messenger chats show up here." /> :
+          {list.error && !list.data ? <Loading error={list.error} retry={list.reload} /> : list.loading && !list.data ? <Spinner /> : !list.data?.items.length && search ? <NoMatch what="chats" term={search} onClear={() => setSearch('')} /> : !list.data?.items.length && view === 'unread' ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No unread chats" action={<Button variant="secondary" size="sm" onClick={() => setView('all')}>Show all chats</Button>} />
+            : !list.data?.items.length && pageId ? <NoMatch what="chats" onClear={() => setPageId('')} /> : !list.data?.items.length ? <Empty icon={<MessagesSquare className="h-5 w-5" />} title="No chats yet" body="New Messenger chats show up here." /> :
             list.data.items.map((l: any) => (
               <button key={l.id} data-row={l.id} onClick={() => select(l.id)}
                 className={`flex w-full gap-3 border-b border-stone-100 px-3 py-3 text-left transition-colors dark:border-stone-800 ${l.id === active ? 'bg-stone-100 dark:bg-stone-800' : 'hover:bg-stone-50 dark:hover:bg-stone-800/50'}`}>
@@ -129,7 +132,7 @@ export function Inbox() {
         </div>
       </aside>
       </div>
-      {current ? <Thread key={current.id} lead={current} onChanged={() => refreshLead(current.id).catch(() => {})} onBack={() => { sp.delete('lead'); setSp(sp); }} listOpen={listOpen} onToggleList={toggleList} /> : openErr ? <div className="hidden flex-1 md:block"><Loading error={openErr} retry={openMissing} /></div> : (
+      {current ? <Thread key={current.id} lead={current} onChanged={() => refreshLead(current.id).catch(() => {})} onBack={closeChat} listOpen={listOpen} onToggleList={toggleList} /> : openErr ? <div className="min-w-0 flex-1"><span className="block p-2 md:hidden"><IconButton label="Back to chats" onClick={closeChat}><ArrowLeft /></IconButton></span><Loading error={openErr} retry={openMissing} /></div> : (
         <div className="hidden flex-1 items-center justify-center md:flex"><Empty icon={<MessagesSquare className="h-5 w-5" />} title="Pick a chat" /></div>
       )}
     </div>
@@ -189,6 +192,9 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const [sending, setSending] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
   const [details, setDetails] = useState(localStorage.chatDetails !== '0');
+  // Next to the chat there is only room for the details on a wide screen. Below that they slide in over it.
+  const wide = useMedia('(width >= 80rem)');
+  const [sheet, setSheet] = useState(false);
   const [replyTo, setReplyTo] = useState<any | null>(null);
   const [files, setFiles] = useState<{ id: number; file: File; url: string | null }[]>([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -204,11 +210,11 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const fileInput = useRef<HTMLInputElement>(null);
   const lastTyping = useRef(0);
   // A reply that was left unfinished may be several lines long.
-  useEffect(() => { const el = box.current; if (el && text) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } }, []);
+  useEffect(() => { const el = box.current; if (el && text) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } }, [!!msgs.data]);
   const canReply = can('reply_conversations');
   const customer = lead.name || 'Messenger user';
   const emojiRef = useDismiss(emojiOpen, () => setEmojiOpen(false));
-  const savedRef = useDismiss(savedOpen, () => setSavedOpen(false));
+  const savedRef = useDismiss(savedOpen, () => { if (savedRef.current?.contains(document.activeElement)) box.current?.focus(); setSavedOpen(false); });
   const attachRef = useDismiss(attachOpen, () => setAttachOpen(false));
   const choose = (accept: string) => {
     setAttachOpen(false);
@@ -221,6 +227,13 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
   const typed = useRef(false);
   if (slash !== null) typed.current = true; else if (savedOpen) typed.current = false;
   const savedMatches = (canned.data ?? []).filter((c: any) => !slash || c.title.toLowerCase().includes(slash) || c.body.toLowerCase().includes(slash)).slice(0, 20);
+  // The highlighted saved reply: the first match until the arrow keys move it.
+  const [slashAt, setSlashAt] = useState(0);
+  useEffect(() => setSlashAt(0), [slash]);
+  const slashPick = slash === null ? undefined : savedMatches[Math.min(slashAt, savedMatches.length - 1)];
+  useEffect(() => { if (slashPick) document.getElementById(`saved-${slashPick.id}`)?.scrollIntoView({ block: 'nearest' }); }, [slashPick?.id]);
+  // Opened from the Attach menu, the list itself takes the focus.
+  useEffect(() => { if (savedOpen) savedRef.current?.querySelector<HTMLElement>('button')?.focus(); }, [savedOpen]);
   const pickSaved = (c: any) => {
     setText(c.body); setSavedOpen(false);
     requestAnimationFrame(() => { const el = box.current; if (el) { el.focus(); el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; el.setSelectionRange(c.body.length, c.body.length); } });
@@ -360,24 +373,26 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
         onDrop={(e) => { if (!canReply) return; e.preventDefault(); setDragging(false); pickFiles(e.dataTransfer.files); }}>
         {dragging && <div className="anim-fade pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand-500 bg-surface/80 text-sm font-medium text-brand-700 dark:bg-stone-900/80 dark:text-brand-200">Drop photos, videos or PDFs to send</div>}
+        <h1 className="sr-only md:hidden">{`Chat with ${customer}`}</h1>
         <header className="flex items-center gap-2.5 border-b border-stone-200 bg-surface px-3 py-2 sm:px-4 dark:border-stone-800 dark:bg-stone-900">
           <span className="md:hidden"><IconButton label="Back to chats" onClick={onBack}><ArrowLeft /></IconButton></span>
           <span className="hidden md:block"><IconButton label={listOpen ? 'Hide chat list' : 'Show chat list'} on={!listOpen} aria-pressed={!listOpen} onClick={onToggleList}><Swap id={listOpen}>{listOpen ? <PanelLeftClose /> : <PanelLeftOpen />}</Swap></IconButton></span>
-          <Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={34} />
+          <span className="shrink-0 max-[359px]:hidden"><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={34} /></span>
           <div className="min-w-0 leading-tight"><p className="truncate text-sm font-semibold">{customer}</p><p className="muted flex items-center gap-1 truncate text-xs"><Building2 className="h-3 w-3 shrink-0" />{lead.page_name}</p></div>
           <span className="flex-1" />
           {msgs.data && (
-            <span className="hidden items-center gap-2 sm:flex">
+            <span className="flex shrink-0 items-center gap-1 sm:gap-2">
               {msgs.data.window_open
                 ? <span title="You can reply freely for 24 hours after their last message"><Badge tone="green"><Clock />Open</Badge></span>
                 : <span title="Over 24 hours since their last message"><Badge tone="yellow"><Clock />Closed</Badge></span>}
-              {!msgs.data.window_open && can('send_individual') && <Button size="sm" variant="secondary" title="Send an approved template" className="!gap-1.5 !px-2.5" onClick={() => setTplOpen(true)}><Zap className="h-3.5 w-3.5" />Template</Button>}
+              {!msgs.data.window_open && can('send_individual') && <Button size="sm" variant="secondary" title="Send an approved template" className="!gap-1.5 !px-2.5" onClick={() => setTplOpen(true)}><Zap className="h-3.5 w-3.5" /><span className="max-sm:sr-only">Template</span></Button>}
             </span>)}
-          <span className="hidden xl:block"><IconButton label={details ? 'Hide details' : 'Show details'} on={details} aria-pressed={details} onClick={toggleDetails}><PanelRight /></IconButton></span>
+          {wide ? <IconButton label={details ? 'Hide details' : 'Show details'} on={details} aria-pressed={details} onClick={toggleDetails}><PanelRight /></IconButton>
+            : <IconButton label="Show details" aria-haspopup="dialog" aria-expanded={sheet} onClick={() => setSheet(true)}><PanelRight /></IconButton>}
         </header>
         <div className="flex-1 overflow-y-auto px-3 py-5 sm:px-8">
           <div className="mx-auto max-w-3xl">
-            {msgs.loading && !msgs.data ? <Spinner /> : messages.map((m: any, i: number) => {
+            {!msgs.data ? <Loading error={msgs.loading ? null : msgs.error} retry={msgs.reload} /> : messages.map((m: any, i: number) => {
               const out = m.direction === 'out';
               const prev = messages[i - 1], next = messages[i + 1];
               const newDay = i === 0 || dayOf(prev.created_at) !== dayOf(m.created_at);
@@ -435,7 +450,15 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
             <div ref={bottom} />
           </div>
         </div>
-        {canReply && (
+        {canReply && msgs.data?.page_active === false && (
+          <div className="px-3 pb-3 pt-1 sm:px-8">
+            <Notice tone="yellow" className="mx-auto max-w-3xl" icon={<Unplug />} actions={can('connect_pages') && <ButtonLink size="sm" to="/pages">Go to Pages</ButtonLink>}>
+              {can('connect_pages') ? 'This Page is disconnected. Reconnect it to reply.' : 'This Page is disconnected. Ask your admin to reconnect it.'}
+            </Notice>
+          </div>
+        )}
+        {/* No reply box until the chat is on screen: nobody should answer messages they can't see. */}
+        {canReply && msgs.data && msgs.data.page_active !== false && (
           <div className="px-3 pb-3 pt-1 sm:px-8">
             <div className="relative mx-auto max-w-3xl">
               {needsAgent && (
@@ -464,12 +487,12 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   <MenuLine />
                   <MenuButton icon={<MessageSquareText />} label="Saved replies" hint="or type / in the box" onClick={() => { setAttachOpen(false); setSavedOpen(true); }} />
               </Pop>
-              <Pop open={savedOpen || slash !== null} still={typed.current} ref={savedRef} role="listbox" aria-label="Saved replies" className={`${menuPanel} absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm origin-bottom-left overflow-hidden`}>
+              <Pop open={savedOpen || slash !== null} still={typed.current} ref={savedRef} className={`${menuPanel} absolute bottom-full left-0 z-30 mb-2 w-full max-w-sm origin-bottom-left overflow-hidden`}>
                   <div className="flex items-center justify-between px-3 pb-1 pt-2.5"><p className="text-xs font-medium text-stone-500">Saved replies{slash ? ` matching “${slash}”` : ''}</p><span className="muted text-[11px]">Type / in the box</span></div>
-                  <div className="max-h-64 overflow-y-auto px-1.5 pb-1.5">
-                    {savedMatches.map((c, i) => (
-                      <button key={c.id} role="option" aria-selected={slash !== null && i === 0} onClick={() => pickSaved(c)}
-                        className={`block w-full rounded-lg px-2.5 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${slash !== null && i === 0 ? 'bg-stone-100 dark:bg-stone-800' : ''}`}>
+                  <div id="saved-replies" role="listbox" aria-label="Saved replies" className="max-h-64 overflow-y-auto px-1.5 pb-1.5">
+                    {savedMatches.map((c) => (
+                      <button key={c.id} id={`saved-${c.id}`} role="option" aria-selected={c === slashPick} onClick={() => pickSaved(c)}
+                        className={`block w-full rounded-lg px-2.5 py-2 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${c === slashPick ? 'bg-stone-100 dark:bg-stone-800' : ''}`}>
                         <span className="block truncate text-sm font-medium">{c.title}</span><span className="muted block truncate text-xs">{c.body}</span>
                       </button>
                     ))}
@@ -497,10 +520,14 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
                   className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-stone-200/70 dark:hover:bg-stone-800 ${attachOpen ? 'bg-stone-200/70 text-brand-600 dark:bg-stone-800' : 'text-stone-500 hover:text-brand-600'}`}><Paperclip className="h-[18px] w-[18px]" /></button>
                 <input ref={fileInput} type="file" accept={ACCEPT_ALL} className="hidden" multiple onChange={(e) => { pickFiles(e.target.files); e.target.value = ''; e.target.accept = ACCEPT_ALL; }} />
                 <button onPointerDown={(e) => emojiOpen && e.stopPropagation()} onClick={() => setEmojiOpen((o) => !o)} title="Emoji" aria-label="Emoji" aria-expanded={emojiOpen} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200/70 hover:text-brand-600 dark:hover:bg-stone-800"><Smile className="h-[18px] w-[18px]" /></button>
-                <textarea ref={box} className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] leading-6 outline-none" rows={1} placeholder="Aa" aria-label="Message" maxLength={2000} value={text}
+                <textarea ref={box} className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] leading-6 outline-none" rows={1} placeholder="Aa" aria-label="Message" aria-controls={slash !== null ? 'saved-replies' : undefined} aria-activedescendant={slashPick ? `saved-${slashPick.id}` : undefined} maxLength={2000} value={text}
                   onChange={(e) => { setText(e.target.value); if (e.target.value && !e.target.value.startsWith('/')) typing(); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
                   onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); pickFiles(e.clipboardData.files); } }}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (slash !== null && savedMatches[0]) pickSaved(savedMatches[0]); else send(); } if (e.key === 'Escape' && slash !== null) setText(''); if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
+                  onKeyDown={(e) => {
+                    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+                    if (step && slashPick) { e.preventDefault(); setSlashAt((savedMatches.indexOf(slashPick) + step + savedMatches.length) % savedMatches.length); }
+                    // A slash that matches nothing is a mistyped search, not a message for the customer.
+                    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (slashPick) pickSaved(slashPick); else if (slash === null) send(); } if (e.key === 'Escape' && slash !== null) setText(''); if (e.key === 'Escape' && replyTo) setReplyTo(null); }} />
                 {!text.trim() && !files.length && <button onClick={voice.start} disabled={sending} title="Record a voice message" aria-label="Record a voice message" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200/70 hover:text-brand-600 disabled:opacity-40 dark:hover:bg-stone-800"><Mic className="h-[18px] w-[18px]" /></button>}
                 {text.trim() || files.length
                   ? <button key="send" onClick={() => send()} disabled={sending} title="Send" aria-label="Send" className="anim-badge grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700 disabled:opacity-40 dark:text-stone-950"><Send className="h-[18px] w-[18px]" /></button>
@@ -512,11 +539,14 @@ function Thread({ lead, onChanged, onBack, listOpen, onToggleList }: { lead: any
         )}
       </section>
       {/* The details panel slides open and shut; once opened it stays mounted so closing can animate. */}
-      {(details || panelOpened.current) && (
-        <div inert={!details} className={`hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out xl:block ${details ? 'w-72' : 'w-0'}`}>
+      {wide && (details || panelOpened.current) && (
+        <div inert={!details} className={`shrink-0 overflow-hidden transition-[width] duration-200 ease-out ${details ? 'w-72' : 'w-0'}`}>
           <LeadPanel lead={lead} isAdmin={isAdmin} onChanged={onChanged} />
         </div>
       )}
+      <SideDrawer open={sheet && !wide} onClose={() => setSheet(false)} label={`Details for ${customer}`} side="right">
+        <LeadPanel lead={lead} isAdmin={isAdmin} onChanged={onChanged} onClose={() => setSheet(false)} />
+      </SideDrawer>
       <CannedManager replies={canned.data ?? []} onSaved={canned.reload} open={manageOpen} onClose={() => setManageOpen(false)} />
       <SendTemplateModal open={tplOpen} onClose={() => setTplOpen(false)} lead={lead} />
       <Modal open={!!pickerMsg} onClose={() => setPickerFor(null)} title="Pick a reaction">
@@ -546,8 +576,8 @@ function CannedManager({ replies, onSaved, open, onClose }: { replies: any[]; on
                 <IconButton label={`Delete ${c.title}`} danger onClick={() => remove(c)}><Trash2 /></IconButton></li>)}
             </ul>
           )}
-          <input className="input" placeholder="Title, e.g. Opening hours" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <textarea className="input" rows={4} placeholder="Reply text" value={body} onChange={(e) => setBody(e.target.value)} />
+          <input className="input" aria-label="Title" placeholder="Title, e.g. Opening hours" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <textarea className="input" rows={4} aria-label="Reply text" placeholder="Reply text" value={body} onChange={(e) => setBody(e.target.value)} />
           <ErrorNote error={err} />
         </div>
         <ModalFooter><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={async () => { setErr(null); try { await api.post('/api/canned-replies', { title, body }); setTitle(''); setBody(''); onSaved(); } catch (e: any) { setErr(e.message); } }} disabled={!title || !body}><BookmarkPlus className="h-4 w-4" />Save</Button></ModalFooter>
@@ -560,7 +590,7 @@ function Detail({ icon, children, title }: { icon: React.ReactNode; children: Re
   return <div className="flex items-center gap-2.5 text-sm" title={title}><span className="text-stone-400 [&_svg]:h-4 [&_svg]:w-4">{icon}</span><span className="min-w-0 truncate">{children}</span></div>;
 }
 
-function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; onChanged: () => void }) {
+function LeadPanel({ lead, isAdmin, onChanged, onClose }: { lead: any; isAdmin: boolean; onChanged: () => void; onClose?: () => void }) {
   const { can } = useAuth();
   const labels = useApi<any[]>('/api/labels');
   const team = useApi<any>(isAdmin ? '/api/team/employees' : null);
@@ -573,6 +603,7 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
   const [noteErr, setNoteErr] = useState<string | null>(null);
   const unsaved = notes !== (lead.notes ?? '');
   const [saved, setSaved] = useState(false);
+  const [labelErr, setLabelErr] = useState<string | null>(null);
   // Labels can change outside this panel, such as when the customer writes STOP.
   const labelKey = lead.labels.map((l: any) => l.id).join();
   useEffect(() => {
@@ -583,9 +614,9 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
   const optedOut = !!lead.opted_out_at || lead.labels.some((l: any) => l.name.toLowerCase() === 'opted out');
   const toggle = async (id: string) => {
     const next = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
-    setSel(next);
-    await api.put(`/api/leads/${lead.id}/labels`, { label_ids: next });
-    onChanged();
+    setSel(next); setLabelErr(null);
+    try { await api.put(`/api/leads/${lead.id}/labels`, { label_ids: next }); onChanged(); }
+    catch (e: any) { setSel(sel); setLabelErr(e.message); }
   };
   const assignees: string[] = useMemo(() => (lead.assignees ?? []).map((a: any) => a.id), [lead]);
   const assign = async (id: string) => {
@@ -594,7 +625,8 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
     try { await api.put(`/api/leads/${lead.id}/assignees`, { user_ids: next }); onChanged(); } catch (x: any) { setAssignErr(x.message); }
   };
   return (
-    <aside className="h-full w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-surface p-5 xl:block dark:border-stone-800 dark:bg-stone-900">
+    <aside className="relative h-full w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-surface p-5 max-xl:w-80 max-xl:max-w-full dark:border-stone-800 dark:bg-stone-900">
+      {onClose && <span className="absolute right-3 top-3"><IconButton label="Close details" onClick={onClose}><X /></IconButton></span>}
       <div className="text-center">
         <div className="flex justify-center"><Avatar name={lead.name || '?'} src={lead.profile_pic_url} blur={lead.photo_mode === 'blur'} size={64} /></div>
         <p className="mt-3 font-semibold">{lead.name || 'Messenger user'}</p>
@@ -614,12 +646,13 @@ function LeadPanel({ lead, isAdmin, onChanged }: { lead: any; isAdmin: boolean; 
           const on = sel.includes(l.id);
           return <LabelToggle key={l.id} color={l.color} on={on} disabled={!can('manage_labels')} onClick={() => toggle(l.id)}>{l.name}</LabelToggle>;
         })}
-        {!labels.data?.length && <p className="muted text-xs">None yet</p>}
+        {!labels.data?.length && <p className="muted text-xs">{labels.error ? 'Could not load labels.' : labels.data ? 'None yet' : 'Loading…'}</p>}
       </div>
+      {labelErr && <div className="mt-2"><ErrorNote error={labelErr} /></div>}
       {'notes' in lead && (
         <>
           <p className="mb-1.5 mt-6 flex items-center gap-1.5 text-xs font-medium text-stone-600 dark:text-stone-400"><StickyNote className="h-3.5 w-3.5" />Notes</p>
-          <textarea className="input" rows={4} value={notes} disabled={!can('add_notes')} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} placeholder="Only your team sees this" />
+          <textarea className="input" rows={4} aria-label="Notes" value={notes} disabled={!can('add_notes')} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} placeholder="Only your team sees this" />
           {can('add_notes') && <Button size="sm" variant="secondary" className="mt-2" onClick={async () => { setNoteErr(null); try { await api.put(`/api/leads/${lead.id}/notes`, { notes }); sessionStorage.removeItem(`draft:note:${lead.id}`); setSaved(true); onChanged(); } catch (e: any) { setNoteErr(e.message); } }}><Swap id={saved}>{saved ? <><Check className="h-3.5 w-3.5" />Saved</> : 'Save'}</Swap></Button>}
           {unsaved && !saved && <span className="muted ml-2 text-xs">Not saved yet</span>}
           <ErrorNote error={noteErr} />

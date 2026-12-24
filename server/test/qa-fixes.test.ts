@@ -206,4 +206,35 @@ describe('QA fixes', () => {
       expect(r.body.error).toMatch(/runs its own Page Hero workspace/);
     });
   });
+
+  it('renaming a label to a name already used says so', async () => {
+    const A = await signup();
+    const vip = (await A.c.post('/api/labels').send({ name: 'VIP', color: '#6366f1' })).body;
+    const old = (await A.c.post('/api/labels').send({ name: 'Old', color: '#6366f1' })).body;
+    const r = await A.c.put(`/api/labels/${old.id}`).send({ name: 'VIP', color: '#6366f1' });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toContain('already exists');
+    expect((await A.c.put(`/api/labels/${vip.id}`).send({ name: 'VIP', color: '#10b981' })).status).toBe(200);
+  });
+
+  it('search treats % and _ as normal characters', async () => {
+    const A = await signup();
+    const pages = await connectPages(A.c);
+    await inbound(A.c, pages[0].id, 'Jordan');
+    await inbound(A.c, pages[0].id, 'Ann_100%');
+    const names = async (term: string) => (await A.c.get(`/api/leads?search=${encodeURIComponent(term)}`)).body.items.map((l: any) => l.name);
+    expect(await names('_')).toEqual(['Ann_100%']);
+    expect(await names('%')).toEqual(['Ann_100%']);
+    expect(await names('jord')).toEqual(['Jordan']);
+  });
+
+  it('a chat says when its Page is disconnected', async () => {
+    const A = await signup();
+    const pages = await connectPages(A.c);
+    await inbound(A.c, pages[0].id, 'Jordan');
+    const lead = await one('SELECT id FROM leads WHERE page_id=$1', [pages[0].id]);
+    expect((await A.c.get(`/api/leads/${lead.id}/messages`)).body.page_active).toBe(true);
+    await A.c.del(`/api/pages/${pages[0].id}`);
+    expect((await A.c.get(`/api/leads/${lead.id}/messages`)).body.page_active).toBe(false);
+  });
 });
